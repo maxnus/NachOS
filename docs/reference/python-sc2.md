@@ -118,9 +118,9 @@ with it.
 
 | python-sc2 | NachOS |
 |---|---|
-| `unit.move(p)`, `unit.attack(t)`, `unit(AbilityId.X, target)` | `unit.command(AbilityId.MOVE, target=p)`, or `api.commands.command(units, ...)` for several at once |
-| `unit.train(t)`, `unit.warp_in(t, p)`, `unit.build(t, p)`, `unit.research(u)` | `unit.train(t)`, `unit.train(t, target=p)` for a warp gate, `unit.build(t, target=p)`, `unit.research(u)`, or `api.commands.train(units, t)` and so on for several at once ([commands](../commands.md#training-building-and-researching)) |
-| `bot.do(action)`, `await bot._do_actions(...)` | `unit.command(...)` or `api.commands.command(...)`, sent once the turn's handlers have run |
+| `unit.move(p)`, `unit.attack(t)`, `unit(AbilityId.X, target)` | `unit.command(AbilityId.MOVE, target=p)`, or `units.command(...)` for several at once |
+| `unit.train(t)`, `unit.warp_in(t, p)`, `unit.build(t, p)`, `unit.research(u)` | `unit.train(t)`, `unit.train(t, target=p)` for a warp gate, `unit.build(t, target=p)`, `unit.research(u)`, or `units.train(t)` and so on for several at once ([commands](../commands.md#training-building-and-researching)) |
+| `bot.do(action)`, `await bot._do_actions(...)` | `unit.command(...)` or `units.command(...)`, sent once the turn's handlers have run |
 | nothing | `unit.command(..., force=True)`, `unit.staged_commands`, `unit.pending_commands`, `unit.commands(since=t)` |
 | `bot.do(action, queue=True)` | `unit.command(..., queued=True)` |
 | `unit.orders`, `unit.is_idle` | the same, each order an `Order`, which python-sc2 calls a `UnitOrder` |
@@ -153,7 +153,7 @@ with it.
 - **Nothing is subtracted as you command, and nothing is checked.** python-sc2's `subtract_cost` keeps its own
   tally; NachOS reads what the game reports, which already counts a build's cost from the step it was given
   ([game behavior](game-behavior/abilities-and-orders.md#builds-and-work-lost)). It sends every command as given,
-  whatever it costs, and `api.action_failures` lists what the game refused. Within a turn, `api.commands.staged_cost`
+  whatever it costs, and `api.action_failures` lists what the game refused. Within a turn, `api.staged_cost`
   is what the turn's commands will cost, and `api.budget` what is left once they are paid
   ([commands](../commands.md#what-a-command-needs)).
 - **A command a unit is already carrying out is left out for it**, as python-sc2's `prevent_double_actions` does for
@@ -669,7 +669,7 @@ with it.
   by side. What a player holds is `Resources`, minerals and vespene alone, which adds, subtracts, scales, divides,
   answers `covers` and takes the `minimum` and `maximum` of each resource; `cost.resources` is what to hold against it.
   `ResourcesAndSupply` holds the supply too: what is left to spend, `api.budget`, and what the turn's commands take,
-  `api.commands.staged_cost`; `api.budget.covers(cost)` asks for supply only of a cost that takes some. Each of the
+  `api.staged_cost`; `api.budget.covers(cost)` asks for supply only of a cost that takes some. Each of the
   three adds and subtracts only its own kind, but a `Cost` comes off a `ResourcesAndSupply` without its time. Its
   amounts are fractional, since half a cost and an average cost are ordinary things to want; what the game gave stays
   whole until something divides it. `cost.is_free` says whether a cost takes no minerals, vespene or supply, whatever

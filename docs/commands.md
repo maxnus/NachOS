@@ -1,9 +1,9 @@
 # Commands
 
-A bot commands a unit through `unit.command` from its handlers, and several units at once through
-`api.commands.command`: `unit.command(ability, ...)` is `api.commands.command(unit, ability, ...)`, and everything here
-holds for both. Commands are sent in one request after the turn's last handler returns, so a turn that commands nothing
-sends nothing. Every command goes out in the turn it was given, as given, and the game charges what costs then.
+A bot commands a unit through `unit.command` from its handlers, and several units at once through `command` on their
+collection, a `Units`: `unit.command(ability, ...)` is `Units([unit]).command(ability, ...)`, and everything here holds
+for both. Commands are sent in one request after the turn's last handler returns, so a turn that commands nothing sends
+nothing. Every command goes out in the turn it was given, as given, and the game charges what costs then.
 
 ```python
 @api.on(TurnEvent)
@@ -19,13 +19,14 @@ refuses is listed in `api.action_failures`.
 
 ```python
 command = marine.command(AbilityId.STIM)
-api.commands.command(squad, AbilityId.MOVE, target=ramp)
+squad.command(AbilityId.MOVE, target=ramp)
 scv.command(AbilityId.SCV_BUILD_SUPPLY_DEPOT, target=site, queued=True)
 scv.command(AbilityId.SCV_BUILD_SUPPLY_DEPOT, target=site, force=True)
 ```
 
-- **`units`**, of `api.commands.command`, is one unit or any number of them, and each carries the command out; a unit
-  given twice counts once. An ability every unit of a command carries out goes out as one action naming them all: a
+- **The units** of a collection each carry the command out, and a unit held twice counts once; a collection of none
+  raises `ValueError`, and one holding a unit of another player `TypeError`. Units picked by hand make one:
+  `Units([bunker, medivac])`. An ability every unit of a command carries out goes out as one action naming them all: a
   move, an attack, a burrow, a lift, a stim, a toggle, a siege of tanks or an unload (`AbilityData.multi_unit`, from
   what the game was seen to do).
   The game spreads such a group around the target point, where an action to each stacks them on the point, and commands
@@ -62,7 +63,7 @@ larva.train(UnitTypeId.DRONE)  # LARVA_MORPH_DRONE
 scv.build(UnitTypeId.SUPPLY_DEPOT, target=site)  # SCV_BUILD_SUPPLY_DEPOT
 drone.build(UnitTypeId.EXTRACTOR, target=geyser)  # DRONE_MORPH_EXTRACTOR
 barracks.build(UnitTypeId.TECH_LAB_BARRACKS)  # BUILD_TECH_LAB
-api.commands.train(api.units.own.of_type(UnitType.Barracks).idle, UnitTypeId.MARINE)
+api.units.own.of_type(UnitType.Barracks).idle.train(UnitTypeId.MARINE)
 if (tech_lab := barracks.add_on) is not None:
     tech_lab.research(UpgradeId.STIMPACK)  # BARRACKS_TECH_LAB_RESEARCH_STIMPACK
 ```
@@ -114,7 +115,7 @@ a point replaces them:
 
 ```python
 medivac.command(AbilityId.MOVE, target=retreat)
-api.commands.command([bunker, medivac], AbilityId.UNLOAD)  # all three actions go out
+Units([bunker, medivac]).command(AbilityId.UNLOAD)  # all three actions go out
 ```
 
 `SIEGE` and `UNSIEGE` are custom ids, which the game has no ability for: `SIEGE` goes out as the tank's, the
@@ -243,7 +244,7 @@ if api.budget.covers(cost):
 `covers` asks for supply only of a cost that takes some, so a player over its cap, once units that provided supply are
 lost, can still build what provides more. `api.resources` and `api.supply` do not change as commands are given. They
 are what the game last reported, and in a stepped game it charges the turn's commands by the next observation (in
-game), so `api.budget` takes off what they will cost, `api.commands.staged_cost`, and read again after a command it
+game), so `api.budget` takes off what they will cost, `api.staged_cost`, and read again after a command it
 takes that one off too. A bot that sets money aside for what it cannot pay for yet keeps the budget it read and takes
 the cost off itself, so that nothing cheaper spends it first:
 
@@ -317,7 +318,7 @@ may stand at a site now is for `api.placement.is_free` to say.
 
 A command goes out when the turn's request is sent, unless the turn left it out: withdrawn, overridden by a later
 command to its units, or every unit it was given already carrying it out. Until then it shows in `staged_commands` and
-`api.commands.staged`, and once sent in `pending_commands` and `commands(since=...)`. NachOS does not follow what
+`api.staged_commands`, and once sent in `pending_commands` and `commands(since=...)`. NachOS does not follow what
 becomes of it.
 
 The game answers each action as it is sent. One it refuses is listed in `api.action_failures` from the next turn,

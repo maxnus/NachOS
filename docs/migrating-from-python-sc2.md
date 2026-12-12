@@ -45,7 +45,7 @@ api = Api()
 
 @api.on(TurnEvent, once=True)
 def rush(event: TurnEvent) -> None:
-    api.commands.command(api.units.own.workers, AbilityId.ATTACK, target=api.map.opponent_start_locations[0])
+    api.units.own.workers.command(AbilityId.ATTACK, target=api.map.opponent_start_locations[0])
 
 
 @api.on(TurnEvent)
@@ -89,7 +89,7 @@ run_local("PylonAIE_v4", api, Computer(Race.ZERG, Difficulty.EASY), race=Race.TE
   Faster speed ([in detail](reference/python-sc2.md#units)).
 - **The tables are keyed by id, and the relations between them were swept in game**, replacing python-sc2's
   hand-written dicts ([in detail](reference/python-sc2.md#the-tables)).
-- **Commands are buffered and sent once a turn** through `api.commands`, and what the game refuses is listed in
+- **Commands are buffered and sent once a turn**, and what the game refuses is listed in
   `api.action_failures` ([commands](commands.md), [in detail](reference/python-sc2.md#commands)).
 - **Drawing, cheats and debug commands go through `api.debug`**, and chat through `api.chat`
   ([debugging](debugging.md), [in detail](reference/python-sc2.md#debug-chat-the-camera-and-leaving)).

@@ -74,8 +74,8 @@ The issue, discussion or pull request named holds the reasons, and the alternati
 ### Commands
 
 - **A bot gives a unit a command, and the game reports its orders** (the owner, 2026-11-27, #265, reversing #242's
-  `IssuedOrder`): `unit.command(...)` and `api.commands.command(...)` return a `Command`, held by the `CommandBook` in
-  `sc2nachos.commands`, and what goes out is an action (`ActionToSend`; the reported one is `state.UnitAction`). A
+  `IssuedOrder`): `unit.command(...)` and `units.command(...)` return a `Command`, a name of `sc2nachos.commands`, and
+  what goes out is an action (`ActionToSend`; the reported one is `state.UnitAction`). A
   command is *staged* until its turn's end, then *sent*, refused or taken, and *pending* while staged or sent and not
   refused within the last two observations. "Issued" names no stage: the game answers an action naming several units
   `Success` if any of them can take it, so nothing may claim a unit took a command. The bullets below keep the names
@@ -86,6 +86,10 @@ The issue, discussion or pull request named holds the reasons, and the alternati
   history, which no question needs. Pending is a timer, never checked against the observations; matching sent
   commands against reported orders is a step of its own (Next). `commands` keeps 60 seconds of game time and raises
   for a `since` further back, so no bot reads a cut-short answer.
+- **Several units are commanded through their collection, and the book is private** (the owner, 2026-12-12, review of
+  #265): `units.command(...)`, `units.train(...)` and `units.build(...)` on `Units`, `api.staged_commands` and
+  `api.staged_cost` on the api, and no `api.commands` nor public `CommandBook`. Over a shorthand `api.command`, a
+  second spelling that would have left `api.commands` public beside it.
 - **NachOS checks nothing an order needs** (#46): minerals, vespene, supply, queue room and tech are the game's to
   judge and the bot's to budget, and `api.action_failures` lists what the game refused. No budget, no `can_afford`,
   no `api.orders.cancel`: a built version with all of that was dropped as too complicated for what it bought.
