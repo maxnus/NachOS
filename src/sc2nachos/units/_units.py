@@ -341,12 +341,12 @@ class Units(Sequence[U]):
         in `api.action_failures` once for each unit it names, under the ability of that unit's command.
 
         Raises `ValueError` for no units, and `TypeError` for a unit that is not this player's. Raises `TypeError` for
-        a target the ability cannot be aimed at, for an add-on with no point given to a flying
-        structure, and for a transport's unload at a point aimed at one of the units itself, which is `UNLOAD` for that
-        one: a group given an unload at one of its own transports is two commands. Raises `ValueError` for a research
-        given to several units, and for an ability that places something at its target (`AbilityData.places_at_target`)
-        given to several aimed at one; and for a custom ability given to a type it has nothing to be sent as for, or
-        which this game's tables lack an ability it is sent as for.
+        a target the ability cannot be aimed at, for an add-on with no point given to a flying structure, and for a
+        transport's unload at a point aimed at one of the units itself, which is `UNLOAD` for that one: a group given
+        an unload at one of its own transports is two commands. Raises `ValueError` for a research given to several
+        units, and for an ability that places something at its target (`AbilityData.places_at_target`) given to several
+        aimed at one; and for a custom ability given to a type it has nothing to be sent as for, or which this game's
+        tables lack an ability it is sent as for.
         """
         return self._command_book().command(self._units, ability, target=target, queued=queued, force=force)
 
