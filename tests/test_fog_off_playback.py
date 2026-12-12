@@ -4,7 +4,7 @@ import pytest
 from s2clientprotocol import common_pb2, raw_pb2, sc2api_pb2
 
 from sc2nachos.api._fog_off_playback import _FogOffPlayback, _raw_data_with_unseen_units_shown_visible
-from sc2nachos.commands import CommandBook
+from sc2nachos.commands._command_book import CommandBook
 from sc2nachos.ids import AbilityId, UnitTypeId
 from sc2nachos.units import Alliance, OwnUnit, UnknownTagError, Visibility
 from support import make_bytes, make_enemy, make_observation, make_tables, make_unit

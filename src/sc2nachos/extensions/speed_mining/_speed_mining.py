@@ -357,7 +357,6 @@ class SpeedMining:
         turn is not at that work, whatever its orders show."""
         if not worker.is_commandable or worker.is_burrowed or worker.is_constructing:
             return False
-        command_book = self._api.commands
         if not _has_a_standing_command_other_than_a_hand_overs(worker.staged_commands, mining=mining):
             current_order = worker.current_order
             if current_order is not None and self._is_its_work(worker, current_order, mining=mining):
@@ -370,7 +369,7 @@ class SpeedMining:
         if carries_cargo(worker):
             self._trips.hand_in_then_gather(worker, resource)
         else:
-            command_book.command(worker, AbilityId.GATHER, target=resource)
+            worker.command(AbilityId.GATHER, target=resource)
         return True
 
     def _nearest_field_with_room(
@@ -493,7 +492,7 @@ class SpeedMining:
     def _let_go_of_the_workers_the_bot_ordered(self) -> None:
         """Let go of each worker held that the bot has commanded, as `_is_ordered_by_the_bot` says, of those the
         turn's commands name."""
-        for worker in {unit for command in self._api.commands.staged for unit in command.units}:
+        for worker in {unit for command in self._api.staged_commands for unit in command.units}:
             if worker in self._field_by_worker and self._is_ordered_by_the_bot(worker, mining=True):
                 del self._field_by_worker[worker]
             elif worker in self._gas_building_by_worker and self._is_ordered_by_the_bot(worker, mining=False):

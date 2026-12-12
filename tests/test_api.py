@@ -360,7 +360,7 @@ class TestPlaying:
             failures = api.action_failures
             listed.append([(f.time.steps, f.unit and f.unit.tag, f.ability, f.action_result) for f in failures])
             if event.time.steps == 0:
-                api.commands.command(api.units.own[0], AbilityId.MOVE, target=(20.0, 21.0))
+                api.units.own[0].command(AbilityId.MOVE, target=(20.0, 21.0))
 
         api.play(client, steps_per_turn=2)
 
@@ -387,7 +387,7 @@ class TestPlaying:
         @api.on(TurnEvent, once=True)
         def turn(event: TurnEvent) -> None:
             move = api.units.own[0].command(AbilityId.MOVE, target=(20.0, 21.0))
-            given.append((move, api.commands.staged))
+            given.append((move, api.staged_commands))
 
         api.play(client, steps_per_turn=2)
 

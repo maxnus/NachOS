@@ -14,8 +14,9 @@ import pytest
 from s2clientprotocol import common_pb2, data_pb2, debug_pb2, error_pb2, raw_pb2, sc2api_pb2
 
 from sc2nachos import Api, GameTime
-from sc2nachos.commands import Command, CommandBook
+from sc2nachos.commands import Command
 from sc2nachos.commands._action_to_send import actions_giving
+from sc2nachos.commands._command_book import CommandBook
 from sc2nachos.commands._targets import aimed_at, same_target, target_as_kept
 from sc2nachos.events import TurnEvent
 from sc2nachos.gamedata import GameData, ResourcesAndSupply
@@ -278,7 +279,7 @@ class TestGivingACommand:
 
 
 class TestCommandingAUnitThroughItself:
-    """`unit.command(ability, ...)` is `api.commands.command(unit, ability, ...)`."""
+    """`unit.command(ability, ...)` gives the unit what `Units([unit]).command(ability, ...)` would."""
 
     def test_the_command_goes_into_the_book_as_the_book_would_have_taken_it(self) -> None:
         game = _Game([ActionResult.SUCCESS])
@@ -328,6 +329,76 @@ class TestCommandingAUnitThroughItself:
         assert [parameter for parameter in book_parameters if parameter.name != "units"] == unit_parameters
 
 
+class TestCommandingUnitsTogether:
+    """`units.command(ability, ...)`, `units.train(...)` and `units.build(...)` give every unit of a collection one
+    command."""
+
+    def test_the_command_names_every_unit_and_goes_out_as_one_action(self) -> None:
+        game = _Game([ActionResult.SUCCESS])
+        game.observe(0, _marine(1), _marine(2))
+        squad = Units([game.own(1), game.own(2)])
+
+        given = squad.command(_MOVE, target=(20.0, 21.0), queued=True)
+
+        assert_type(given, Command)
+        assert game.book.staged == (given,)
+        assert (given.ability, given.units, given.target, given.queued) == (_MOVE, squad, Point((20.0, 21.0)), True)
+        (command,) = _commands(game.flush())
+        assert (command.ability_id, list(command.unit_tags), command.queue_command) == (_MOVE, [1, 2], True)
+
+    def test_a_unit_held_twice_counts_once(self) -> None:
+        game = _Game()
+        game.observe(0, _marine(1))
+
+        given = Units([game.own(1), game.own(1)]).command(_STIM)
+
+        assert given.units == Units([game.own(1)])
+
+    def test_force_sends_it_to_units_already_carrying_it_out(self) -> None:
+        game = _Game([ActionResult.SUCCESS])
+        game.observe(0, _marine(1, _moving((20.0, 21.0)), _moving((30.0, 31.0))))
+
+        Units([game.own(1)]).command(_MOVE, target=(20.0, 21.0), force=True)
+
+        assert len(_commands(game.flush())) == 1
+
+    def test_no_units_raise(self) -> None:
+        with pytest.raises(ValueError, match="^a command needs a unit to give it to$"):
+            Units[OwnUnit[Any]]().command(_MOVE, target=(20.0, 21.0))
+
+    def test_units_of_another_player_are_rejected_by_the_type_checker_and_raise(self) -> None:
+        game = _Game()
+        game.observe(0, _marine(1), make_unit(9, at=(20.0, 21.0), alliance=Alliance.ENEMY))
+        units = game.tracker.unit_tracker.present
+
+        assert_type(units, Units[Unit[Any]])
+        with pytest.raises(TypeError, match="^only this player's units take a command, and .* is not one$"):
+            units.command(_MOVE, target=(20.0, 21.0))  # type: ignore
+        assert game.book.staged == ()
+
+    def test_own_units_of_a_type_are_commanded_as_own_units(self) -> None:
+        """A collection is covariant in its units, so one of marines is one of own units."""
+        game = _Game()
+        game.observe(0, _marine(1))
+        marines: Units[OwnUnit[UnitType.Marine]] = Units([game.own(1)])
+
+        assert_type(marines.command(_STIM), Command)
+
+    def test_units_that_train_nothing_are_rejected_by_the_type_checker(self) -> None:
+        _, (made_up_marine,) = _made_up(UnitReport(1, UnitTypeId.MARINE))
+        marines: Units[OwnUnit[UnitType.Marine]] = Units([made_up_marine])
+
+        with pytest.raises(ValueError, match="^a MARINE does not make a MARINE: a BARRACKS does$"):
+            marines.train(UnitTypeId.MARINE)  # type: ignore
+
+    @pytest.mark.parametrize("method", ["command", "train", "build"])
+    def test_each_takes_the_book_s_arguments_but_the_units(self, method: str) -> None:
+        """So that an argument added to the book's method is not left out of the collection's."""
+        book_parameters = list(inspect.signature(getattr(CommandBook, method)).parameters.values())[1:]
+        units_parameters = list(inspect.signature(getattr(Units, method)).parameters.values())[1:]
+        assert [parameter for parameter in book_parameters if parameter.name != "units"] == units_parameters
+
+
 def _made_up(*reports: UnitReport) -> tuple[MadeUpUnits, list[Any]]:
     """Units of `reports` made up on the game's data NachOS ships, with the book they are commanded into."""
     made_up = MadeUpUnits()
@@ -347,7 +418,9 @@ class TestTrainingBuildingAndResearching:
         zealot = gateway.train(UnitTypeId.ZEALOT)
         warped_in = warp_gate.train(UnitTypeId.ZEALOT, target=(20.0, 21.0))
 
-        assert_type(made_up.commands.train(barracks, UnitTypeId.MARINE), Command)
+        typed_barracks: OwnUnit[UnitType.Barracks] = barracks
+        assert_type(typed_barracks.train(UnitTypeId.MARINE), Command)
+        assert_type(Units([typed_barracks]).train(UnitTypeId.MARINE), Command)
         assert (marine.ability, marine.units, marine.target) == (
             AbilityId.BARRACKS_TRAIN_MARINE,
             Units([barracks]),
@@ -366,7 +439,7 @@ class TestTrainingBuildingAndResearching:
             UnitReport(1, UnitTypeId.COMMAND_CENTER), UnitReport(2, UnitTypeId.ORBITAL_COMMAND)
         )
 
-        command = made_up.commands.train([command_center, orbital_command], UnitTypeId.SCV)
+        command = Units([command_center, orbital_command]).train(UnitTypeId.SCV)
 
         assert (command.ability, command.units) == (
             AbilityId.COMMAND_CENTER_TRAIN_SCV,
@@ -377,8 +450,8 @@ class TestTrainingBuildingAndResearching:
         made_up, (gateway, warp_gate) = _made_up(UnitReport(1, UnitTypeId.GATEWAY), UnitReport(2, UnitTypeId.WARP_GATE))
 
         with pytest.raises(ValueError, match="a GATEWAY and a WARP_GATE make a ZEALOT with different abilities"):
-            made_up.commands.train([gateway, warp_gate], UnitTypeId.ZEALOT)
-        assert made_up.commands.staged == ()
+            Units([gateway, warp_gate]).train(UnitTypeId.ZEALOT)
+        assert made_up.staged_commands == ()
 
     def test_a_unit_not_making_the_type_raises_saying_what_does(self) -> None:
         made_up, (barracks, high_templar) = _made_up(
@@ -388,7 +461,7 @@ class TestTrainingBuildingAndResearching:
         with pytest.raises(ValueError, match="^a BARRACKS does not make a ZEALOT: a GATEWAY or a WARP_GATE does$"):
             barracks.train(UnitTypeId.ZEALOT)
         with pytest.raises(ValueError, match="^nothing makes an ARCHON$"):
-            made_up.commands.train(high_templar, UnitTypeId.ARCHON)
+            high_templar.train(UnitTypeId.ARCHON)
 
     def test_what_another_method_commands_raises_naming_it(self) -> None:
         """A command center's orbital is a morph, which `command` gives, and an SCV's depot a build."""
@@ -401,9 +474,9 @@ class TestTrainingBuildingAndResearching:
         ):
             command_center.train(UnitTypeId.ORBITAL_COMMAND)
         with pytest.raises(ValueError, match="SCV_BUILD_SUPPLY_DEPOT, which `build` gives, not `train`$"):
-            made_up.commands.train(scv, UnitTypeId.SUPPLY_DEPOT)
+            scv.train(UnitTypeId.SUPPLY_DEPOT)
         with pytest.raises(ValueError, match="COMMAND_CENTER_TRAIN_SCV, which `train` gives, not `build`$"):
-            made_up.commands.build(command_center, UnitTypeId.SCV)
+            command_center.build(UnitTypeId.SCV)
 
     def test_a_unit_that_trains_nothing_is_rejected_by_the_type_checker(self) -> None:
         _, (made_up_marine,) = _made_up(UnitReport(1, UnitTypeId.MARINE))
@@ -413,10 +486,8 @@ class TestTrainingBuildingAndResearching:
             marine.train(UnitTypeId.MARINE)  # type: ignore
 
     def test_no_unit_to_command_raises_as_command_does(self) -> None:
-        made_up = MadeUpUnits()
-
         with pytest.raises(ValueError, match="a command needs a unit to give it to"):
-            made_up.commands.train([], UnitTypeId.MARINE)
+            Units[OwnUnit[UnitType.Barracks]]().train(UnitTypeId.MARINE)
 
     def test_a_worker_builds_a_structure_at_a_site_and_a_structure_its_add_on(self) -> None:
         _, (scv, drone, geyser, barracks, flying_barracks) = _made_up(
@@ -463,7 +534,7 @@ class TestTrainingBuildingAndResearching:
         made_up, (scv, other_scv) = _made_up(UnitReport(1, UnitTypeId.SCV), UnitReport(2, UnitTypeId.SCV))
 
         with pytest.raises(ValueError, match="only one of them can carry it out there"):
-            made_up.commands.build([scv, other_scv], UnitTypeId.SUPPLY_DEPOT, target=(30.0, 31.0))
+            Units([scv, other_scv]).build(UnitTypeId.SUPPLY_DEPOT, target=(30.0, 31.0))
         with pytest.raises(TypeError, match="SCV_BUILD_SUPPLY_DEPOT"):
             scv.build(UnitTypeId.SUPPLY_DEPOT)
 
@@ -473,7 +544,7 @@ class TestTrainingBuildingAndResearching:
         )
 
         stimpack = tech_lab.research(UpgradeId.STIMPACK)
-        burrow = made_up.commands.research(lair, UpgradeId.BURROW)
+        burrow = lair.research(UpgradeId.BURROW)
 
         assert (stimpack.ability, stimpack.units) == (AbilityId.BARRACKS_TECH_LAB_RESEARCH_STIMPACK, Units([tech_lab]))
         assert burrow.ability is AbilityId.LAIR_RESEARCH_BURROW
@@ -500,7 +571,7 @@ class TestTrainingBuildingAndResearching:
         stimpack = tech_lab.research(UpgradeId.STIMPACK, queued=True, force=True)
 
         assert marine.queued and stimpack.queued
-        assert {marine, stimpack} <= made_up.commands._forced
+        assert {marine, stimpack} <= made_up._command_book._forced
 
     @pytest.mark.parametrize(("method", "made_through"), [("train", "units"), ("build", "units"), ("research", "unit")])
     def test_the_unit_s_method_takes_the_book_s_arguments_but_the_units(self, method: str, made_through: str) -> None:
@@ -521,7 +592,7 @@ class TestTrainingBuildingAndResearching:
 
     def test_train_commands_trains_warp_ins_and_a_larva_s_morphs_and_build_builds_and_add_ons(self) -> None:
         """What the two methods command, by the game's names for it, over every type the game makes."""
-        book = MadeUpUnits().commands
+        book = MadeUpUnits()._command_book
         trained = {ability.name for ability in book._trained_abilities.values()}
         built = {ability.name for ability in book._built_abilities.values()}
         assert all(any(part in name for part in ("_TRAIN_", "_WARP_IN_", "LARVA_MORPH_")) for name in trained)
@@ -2140,9 +2211,9 @@ class _CommandingBot:
             return
         if self.moved is None and len(marines) >= 2:
             first, second = marines[0], marines[1]
-            self.moved = api.commands.command(first, _MOVE, target=middle + (6.0, 0.0))
-            self.stim = api.commands.command(second, _HOLD_FIRE)
-            self.stimmed_move = api.commands.command(second, _MOVE, target=middle + (0.0, 6.0))
+            self.moved = first.command(_MOVE, target=middle + (6.0, 0.0))
+            self.stim = second.command(_HOLD_FIRE)
+            self.stimmed_move = second.command(_MOVE, target=middle + (0.0, 6.0))
             return
         if self.moved is None or self.stim is None:
             return
@@ -2151,7 +2222,7 @@ class _CommandingBot:
             api.client.debug([debug_pb2.DebugCommand(kill_unit=debug_pb2.DebugKillUnit(tag=[self.killed.tag]))])
             return
         if self.at_a_dead_tag is None and self.killed.is_dead:
-            self.at_a_dead_tag = api.commands.command(self.killed, _MOVE, target=middle)
+            self.at_a_dead_tag = self.killed.command(_MOVE, target=middle)
 
 
 class _UnloadingBot:
@@ -2189,17 +2260,17 @@ class _UnloadingBot:
         if not self.loads:
             if len(marines) >= 2:
                 self.loads = [
-                    api.commands.command(medivac, AbilityId.LOAD, target=marine)
+                    medivac.command(AbilityId.LOAD, target=marine)
                     for medivac, marine in zip(medivacs, marines, strict=False)
                 ]
             return
         if all(medivac.cargo_used > 0 for medivac in medivacs):
             self.unloaded_at = {medivac.tag: medivac.position for medivac in medivacs}
             if self.unload_first:
-                self.unload = api.commands.command(medivacs, _UNLOAD)
-            self.move = api.commands.command(medivacs, _MOVE, target=middle + (12.0, 0.0))
+                self.unload = medivacs.command(_UNLOAD)
+            self.move = medivacs.command(_MOVE, target=middle + (12.0, 0.0))
             if not self.unload_first:
-                self.unload = api.commands.command(medivacs, _UNLOAD)
+                self.unload = medivacs.command(_UNLOAD)
 
 
 class _SiegingBot:
@@ -2225,7 +2296,7 @@ class _SiegingBot:
         if self.zone is None:
             self.zone = liberator.position + (4.0, 0.0)
         if self._siege_due(api.step):
-            self.sieges.append(api.commands.command(liberator, _SIEGE_AT, target=self.zone))
+            self.sieges.append(liberator.command(_SIEGE_AT, target=self.zone))
 
     def _siege_due(self, step: int) -> bool:
         """Whether to give the siege now: at once, then on two turns from 32 steps later, while the liberator still
@@ -2260,11 +2331,11 @@ class _GroupSiegingBot:
         if self.siege is None:
             tank = next(unit for unit in units if unit.type_id is UnitTypeId.SIEGE_TANK)
             liberator = next(unit for unit in units if unit.type_id is UnitTypeId.LIBERATOR)
-            self.siege = api.commands.command(tank, _SIEGE)
-            api.commands.command(liberator, _SIEGE_AT, target=liberator.position + (4.0, 0.0))
+            self.siege = tank.command(_SIEGE)
+            liberator.command(_SIEGE_AT, target=liberator.position + (4.0, 0.0))
         elif self.unsiege is None and {unit.type_id for unit in units} == _SIEGED:
             self.sieged = sorted(unit.type_id for unit in units)
-            self.unsiege = api.commands.command(units, _UNSIEGE)
+            self.unsiege = units.command(_UNSIEGE)
 
 
 class _GroupUnloadingBot:
@@ -2295,14 +2366,14 @@ class _GroupUnloadingBot:
         if not self.loads:
             if len(marines) >= 2:
                 self.loads = [
-                    api.commands.command(transport, AbilityId.LOAD, target=marine)
+                    transport.command(AbilityId.LOAD, target=marine)
                     for transport, marine in zip(transports, marines, strict=False)
                 ]
             return
         if self.unload is None and all(transport.cargo_used > 0 for transport in transports):
             # Units made by debug show up a turn or two later, so there may be more marines than were loaded.
             self.marines_left_out = len(marines)
-            self.unload = api.commands.command(transports, _UNLOAD)
+            self.unload = transports.command(_UNLOAD)
 
 
 class _ProductionBot:
@@ -2340,9 +2411,9 @@ class _ProductionBot:
             api.client.debug([*(debug_pb2.DebugCommand(game_state=cheat) for cheat in cheats), *creates])
             self.made = True
         elif not self.commanded and barracks and bays:
-            api.commands.command(barracks[0], _TRAIN_MARINE)
-            api.commands.command(barracks[0], _TRAIN_MARINE, queued=True)
-            api.commands.command(bays[0], AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_WEAPONS_1)
+            barracks[0].command(_TRAIN_MARINE)
+            barracks[0].command(_TRAIN_MARINE, queued=True)
+            bays[0].command(AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_WEAPONS_1)
             self.commanded = True
         elif self.commanded:
             research = api.researches.get(UpgradeId.TERRAN_INFANTRY_WEAPONS_1)
@@ -2387,8 +2458,8 @@ class _GroupTrainingBot:
             )
             self.made = True
         elif self.cost is None and len(barracks) == 3:
-            api.commands.command(barracks, _TRAIN_MARINE)
-            self.cost = api.commands.staged_cost
+            barracks.command(_TRAIN_MARINE)
+            self.cost = api.staged_cost
         elif self.cost is not None:
             self.in_production.append(len(api.in_production(UnitType.Marine)))
 

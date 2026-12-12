@@ -31,7 +31,7 @@ from numpy.lib.stride_tricks import sliding_window_view
 from record_corpus import GAMES
 from s2clientprotocol import raw_pb2
 
-from sc2nachos.commands import CommandBook
+from sc2nachos.commands._command_book import CommandBook
 from sc2nachos.gamedata import GameData
 from sc2nachos.gamedata._unit_type import UnitType
 from sc2nachos.gamemap import Expansion, GameMap

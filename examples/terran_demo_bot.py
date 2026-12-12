@@ -235,14 +235,14 @@ class Army:
             for marine in marines:
                 marine.command(AbilityId.ATTACK, target=threats.closest_to(marine.position).position)
         elif self.attacking:
-            api.commands.command(marines, AbilityId.ATTACK, target=self._attack_target(marines))
+            marines.command(AbilityId.ATTACK, target=self._attack_target(marines))
         elif was_attacking:
-            api.commands.command(marines, AbilityId.MOVE, target=self._defense_location())
+            marines.command(AbilityId.MOVE, target=self._defense_location())
         else:
             defense_location = self._defense_location()
             idle = marines.idle.beyond(4, of=defense_location)
             if idle:
-                api.commands.command(idle, AbilityId.ATTACK, target=defense_location)
+                idle.command(AbilityId.ATTACK, target=defense_location)
 
     def _defense_location(self) -> Point:
         """Where the army waits: toward the map's center from this player's townhall furthest from its start."""

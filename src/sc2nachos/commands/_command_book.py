@@ -20,7 +20,7 @@ from sc2nachos.ids import AbilityId, UnitTypeId, UpgradeId
 from sc2nachos.protocol import ProtocolError
 from sc2nachos.state import ActionFailure, ActionResult
 from sc2nachos.units import OwnUnit, Unit, Units, UnitType
-from sc2nachos.units._units import _unit_tuple
+from sc2nachos.units._units import COMMAND_NEEDS_A_UNIT, _unit_tuple
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
@@ -55,9 +55,9 @@ _IS_AIMED_AT_ITSELF = MappingProxyType(
 class CommandBook:
     """This player's commands for the turn.
 
-    A bot gives commands through `api.commands` while its handlers run. They are sent in one request after the turn's
-    last handler returns. A unit carries out only the last command it is given in a turn, plus any abilities it
-    carries out at once.
+    A bot gives commands through its units and their collections while its handlers run, and each goes in here. They
+    are sent in one request after the turn's last handler returns. A unit carries out only the last command it is given
+    in a turn, plus any abilities it carries out at once.
     """
 
     __slots__ = (
@@ -116,45 +116,13 @@ class CommandBook:
         queued: bool = False,
         force: bool = False,
     ) -> Command:
-        """Command `units` to use `ability`, aimed at a point, a unit or nothing, and return the `Command`.
-
-        Every unit given carries it out, and a unit given twice counts once. An ability every unit of one command
-        carries out (`AbilityData.multi_unit`) goes out as one action naming them all, so units commanded together
-        keep their spacing where the game spreads them; any other goes out as an action to each. `queued` puts the
-        command behind each unit's orders. Nothing is sent until the turn's handlers have all run.
-
-        Commands of an ability that joins other commands (`AbilityData.joins_other_commands`), given apart in one turn,
-        go out as one action where they are aimed at the same unit, or at the same point as the game keeps it, and are
-        queued alike, so units commanded one at a time keep their spacing too. A command joins the last such action
-        before it unless one of its units is named in that action or a later one, so a unit's commands go out in the
-        order it was given them; another unit's may go out ahead of commands given before them. A command aimed at one
-        of its own units, as a transport's unload where it stands is, joins nothing, and nothing joins it. The game
-        answers an action naming several units `Success` if any of them can take it, so then every command it carries
-        counts as sent: one whose units could not take it is not listed in `api.action_failures`, and the same command
-        given them again is left out as one they are carrying out until the observations would show it.
-
-        An unqueued command that replaces a unit's orders is not sent to a unit already doing it: sending it would only
-        drop what the unit has queued behind it. What a unit is doing is the last such command sent to it, while the
-        observation after its turn may not show it yet, and otherwise its first reported order. `force` sends it to
-        those units too: that is how a unit is made to drop its queue and go on with its current order. It still
-        competes with the turn's other commands like any other.
-
-        An ability that goes out as another for some types (`AbilityData.sent_as`) goes out as that one to their units,
-        in actions of its own, which join other commands' as the ability's own do. An action the game refuses is listed
-        in `api.action_failures` once for each unit it names, under the ability of that unit's command.
-
-        Raises `TypeError` for a target the ability cannot be aimed at, for an add-on with no point given to a flying
-        structure, and for a transport's unload at a point aimed at one of `units` itself, which is `UNLOAD` for that
-        one: a group given an unload at one of its own transports is two commands. Raises `ValueError` for a research
-        given to several units, and for an ability that places something at its target (`AbilityData.places_at_target`)
-        given to several aimed at one; and for a custom ability given to a type it has nothing to be sent as for, or
-        which this game's tables lack an ability it is sent as for.
-        """
+        """Command `units`, one or several, to use `ability`, as `sc2nachos.units.Units.command` says, and return the
+        `Command`. A unit given twice counts once."""
         given = _unit_tuple(units)
         if len(given) > 1:
             given = tuple(dict.fromkeys(given))
         if not given:
-            raise ValueError(_NEEDS_A_UNIT)
+            raise ValueError(COMMAND_NEEDS_A_UNIT)
         row = self._game_data.abilities.get(ability)
         sent_as = ABILITIES_SENT_AS_ANOTHER.get(ability, SENT_UNCHANGED)
         if ability.is_custom:
@@ -183,17 +151,7 @@ class CommandBook:
         queued: bool = False,
         force: bool = False,
     ) -> Command:
-        """Command `units` to make a unit of `unit_type` and return the `Command`, as `command` gives the ability
-        their type makes it with: a barracks's `BARRACKS_TRAIN_MARINE`, a warp gate's `WARP_GATE_WARP_IN_ZEALOT`, aimed
-        at a point, a larva's `LARVA_MORPH_DRONE`.
-
-        It commands what a structure or a larva makes that is not a structure; `build` commands a structure a worker
-        makes and an add-on, and `command` the rest, a morph such as an orbital command's or a baneling's among them.
-
-        Raises `ValueError` where one of `units` does not train `unit_type`, saying what does, and where two of them
-        make it with different abilities, as a gateway and a warp gate a zealot: they are commanded apart. Raises
-        otherwise as `command` does.
-        """
+        """Command `units`, one or several, to make a unit of `unit_type`, as `sc2nachos.units.Units.train` says."""
         given = _unit_tuple(units)
         ability = self._ability_making(given, unit_type, self._trained_abilities, "train")
         return self.command(given, ability, target=target, queued=queued, force=force)
@@ -207,27 +165,14 @@ class CommandBook:
         queued: bool = False,
         force: bool = False,
     ) -> Command:
-        """Command `units` to make a structure of `unit_type` and return the `Command`, as `command` gives the
-        ability their type makes it with: an SCV's `SCV_BUILD_SUPPLY_DEPOT` aimed at a point, a drone's
-        `DRONE_MORPH_EXTRACTOR` aimed at a geyser, a barracks's `BUILD_TECH_LAB`.
-
-        It commands a structure a worker makes, and an add-on; `train` commands what a structure or a larva makes that
-        is not a structure, and `command` the rest, a morph such as an orbital command's or a lair's among them.
-
-        Raises `ValueError` where one of `units` does not build `unit_type`, saying what does, and where two of them
-        make it with different abilities. Raises otherwise as `command` does: `ValueError` for workers given one site.
-        """
+        """Command `units`, one or several, to make a structure of `unit_type`, as `sc2nachos.units.Units.build`
+        says."""
         given = _unit_tuple(units)
         ability = self._ability_making(given, unit_type, self._built_abilities, "build")
         return self.command(given, ability, target=target, queued=queued, force=force)
 
     def research(self, unit: OwnUnit[Any], upgrade: UpgradeId, *, queued: bool = False, force: bool = False) -> Command:
-        """Command `unit` to research `upgrade` and return the `Command`, as `command` gives the upgrade's
-        `research_ability`: Stimpack's `BARRACKS_TECH_LAB_RESEARCH_STIMPACK`.
-
-        Raises `ValueError` where nothing researches `upgrade`, and where `unit`'s type is not one of its
-        `researchers`: a barracks's upgrades are its tech lab's. Raises otherwise as `command` does.
-        """
+        """Command `unit` to research `upgrade`, as `sc2nachos.units.OwnUnit.research` says."""
         row = self._game_data.upgrades.get(upgrade)
         if row is None or row.research_ability is None:
             raise ValueError(f"nothing researches {upgrade.name}")
@@ -246,7 +191,7 @@ class CommandBook:
         """The one ability `units` make `product` with, of `abilities`, those the command book's `method` gives.
         Raises `ValueError` as `train` and `build` say."""
         if not units:
-            raise ValueError(_NEEDS_A_UNIT)
+            raise ValueError(COMMAND_NEEDS_A_UNIT)
         makers_by_ability: dict[AbilityId, list[UnitTypeId]] = {}
         for maker in dict.fromkeys(unit.type_id for unit in units):
             ability = abilities.get((maker, product))
@@ -301,10 +246,8 @@ class CommandBook:
 
     @property
     def staged_cost(self) -> ResourcesAndSupply:
-        """What the bank does not show yet: the minerals, vespene and supply the commands of `staged` that will go out
-        take, each its ability's `cost` in the game's tables for each unit it goes out to, without the time, since the
-        units carry them out side by side. A unit given commands that replace one another pays for the last, and one
-        already carrying a command out pays nothing for it again."""
+        """The minerals, vespene and supply the commands of `staged` that will go out take, as
+        `sc2nachos.api.Api.staged_cost` says."""
         total = ResourcesAndSupply(0, 0)
         for command, units in self._commands_to_send(self._staged, self._forced):
             row = self._game_data.abilities.get(command.ability)
@@ -508,9 +451,6 @@ def _ability_of_unit_order(order: raw_pb2.UnitOrder) -> AbilityId:
     """The ability a raw order runs, or `NULL` if the curated ids leave it out. No command of ours gives such an
     ability."""
     return AbilityId.get(order.ability_id) or AbilityId.NULL
-
-
-_NEEDS_A_UNIT = "a command needs a unit to give it to"
 
 
 def _abilities_making(game_data: GameData) -> dict[tuple[UnitTypeId, UnitTypeId], AbilityId]:

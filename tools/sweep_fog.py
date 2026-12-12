@@ -33,7 +33,7 @@ from _sandbox import MAP, OpenGround, Sandbox, playing
 from loguru import logger
 from s2clientprotocol import raw_pb2, sc2api_pb2
 
-from sc2nachos.commands import CommandBook
+from sc2nachos.commands._command_book import CommandBook
 from sc2nachos.gamedata import GameData
 from sc2nachos.gamemap import GameMap
 from sc2nachos.geometry import Point

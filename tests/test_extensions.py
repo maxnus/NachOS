@@ -178,14 +178,14 @@ class TestWhereTheirHandlersRun:
 
         def build_extensions(api: Api[object]) -> None:
             api.on(TurnEvent, priority=extensions_priority)(
-                lambda event: api.commands.command(api.units.own[0], AbilityId.MOVE, target=(3.0, 3.0))
+                lambda event: api.units.own[0].command(AbilityId.MOVE, target=(3.0, 3.0))
             )
 
         api = Api(extensions=build_extensions)
 
         @api.on(TurnEvent)
         def stop(event: TurnEvent) -> None:
-            api.commands.command(api.units.own[0], AbilityId.STOP)
+            api.units.own[0].command(AbilityId.STOP)
 
         game = _play_turns(api, turns=1)
 

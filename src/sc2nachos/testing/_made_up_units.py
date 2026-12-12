@@ -5,7 +5,8 @@ from typing import Any
 
 from s2clientprotocol import raw_pb2
 
-from sc2nachos.commands import CommandBook
+from sc2nachos.commands import Command
+from sc2nachos.commands._command_book import CommandBook
 from sc2nachos.gamedata import GameData
 from sc2nachos.gametime import GameTime
 from sc2nachos.geometry import Grid, Point
@@ -19,7 +20,7 @@ from sc2nachos.units._tracking import _Tracker
 class MadeUpUnits:
     """The units of a game made up for a test, taken in one observation after another, as NachOS takes them in from a
     game: the same `Unit` and `OwnUnit` objects, kept up to date, with no game client. What they are commanded goes
-    into `MadeUpUnits.commands`, and is never sent.
+    into `MadeUpUnits.staged_commands`, and is never sent.
 
     This player is player 1, and the enemy player 2. The units read their types from `game_data`, by default build
     75689's, as `load_game_data` reads it.
@@ -47,10 +48,10 @@ class MadeUpUnits:
         return self._tracker.game_data
 
     @property
-    def commands(self) -> CommandBook:
-        """Every command the units were given since they were made up, through `sc2nachos.units.OwnUnit.command` or this
-        book's `command`, as `api.commands` holds a turn's. Nothing is sent, so none leaves the book."""
-        return self._command_book
+    def staged_commands(self) -> tuple[Command, ...]:
+        """Every command the units were given since they were made up, in the order they were given, as
+        `sc2nachos.api.Api.staged_commands` holds a turn's. Nothing is sent, so none stops being staged."""
+        return self._command_book.staged
 
     @property
     def units(self) -> Units[Unit[Any]]:

@@ -11,7 +11,7 @@ import pytest
 from s2clientprotocol import common_pb2, data_pb2, error_pb2, query_pb2, raw_pb2, sc2api_pb2
 
 from sc2nachos import Api, GameTime
-from sc2nachos.commands import CommandBook
+from sc2nachos.commands._command_book import CommandBook
 from sc2nachos.events import TurnEvent
 from sc2nachos.gamedata import GameData
 from sc2nachos.gamedata._footprints import ADD_ON_OFFSET, FOOTPRINTS
@@ -1007,7 +1007,7 @@ class _DepotBot:
             if api.resources.minerals >= 100:
                 self.site = _depot_site(api)
                 scv = api.units.own.of_type(UnitTypeId.SCV).closest_to(self.site)
-                api.commands.command(scv, _BUILD_DEPOT, target=self.site)
+                scv.command(_BUILD_DEPOT, target=self.site)
             return
         placement = api.placement
         stands = bool(api.units.own.of_type(UnitTypeId.SUPPLY_DEPOT))

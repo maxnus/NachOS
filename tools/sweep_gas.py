@@ -307,7 +307,7 @@ class _TrialGame:
                 return
             builder = min(miners, key=lambda scv: scv.distance_to(geyser))
             api.extensions.release(builder)
-            api.commands.command(builder, AbilityId.SCV_BUILD_REFINERY, target=geyser)
+            builder.command(AbilityId.SCV_BUILD_REFINERY, target=geyser)
             self._builder_by_geyser[geyser] = builder
             minerals -= cost
 
@@ -432,12 +432,11 @@ class _TrialGame:
         """Release `scv` from speed mining and send it to gather at `refinery`, behind a return of any cargo it
         carries, as `collect` sends a worker."""
         self.api.extensions.release(scv)
-        command_book = self.api.commands
         if scv.is_carrying_resource:
-            command_book.command(scv, AbilityId.RETURN, force=True)
-            command_book.command(scv, AbilityId.GATHER, target=refinery, queued=True)
+            scv.command(AbilityId.RETURN, force=True)
+            scv.command(AbilityId.GATHER, target=refinery, queued=True)
         else:
-            command_book.command(scv, AbilityId.GATHER, target=refinery)
+            scv.command(AbilityId.GATHER, target=refinery)
 
     def _give_the_moves(self, main: Expansion) -> None:
         """Give the moves at each refinery, as `_give_the_moves_at` says, and count the collectors that begin to
@@ -466,7 +465,6 @@ class _TrialGame:
         move, each collector that yields. Returns the ids of those that yield. A collector returning minerals, handed
         over with them, is left to its return and the gather `collect` queued behind it, which a move would drop,
         sending the collector back to its field (`sc2` run 41849753359)."""
-        command_book = self.api.commands
         yielding_ids: set[int] = set()
         on_their_moves: list[OwnUnit[UnitType.Worker]] = []
         route_by_collector: dict[OwnUnit[UnitType.Worker], list[tuple[AbilityId, Point | Unit[Any]]]] = {}
@@ -491,9 +489,9 @@ class _TrialGame:
                     self._put_back_on_the_plain_order(scv, refinery)
         for scv, route in route_by_collector.items():
             (first_ability, first_target), *queued_behind = route
-            command_book.command(scv, first_ability, target=first_target, force=True)
+            scv.command(first_ability, target=first_target, force=True)
             for ability, target in queued_behind:
-                command_book.command(scv, ability, target=target, queued=True)
+                scv.command(ability, target=target, queued=True)
             self._moves_given += 1
         return yielding_ids
 
@@ -553,12 +551,11 @@ class _TrialGame:
     def _put_back_on_the_plain_order(self, scv: OwnUnit[UnitType.Worker], refinery: Unit[UnitType.GasBuilding]) -> None:
         """Put `scv`, on its move or given one, back on its plain gather at `refinery`, or, carrying vespene, on its
         plain return with the gather queued behind."""
-        command_book = self.api.commands
         if scv.is_carrying_resource:
-            command_book.command(scv, AbilityId.RETURN, force=True)
-            command_book.command(scv, AbilityId.GATHER, target=refinery, queued=True)
+            scv.command(AbilityId.RETURN, force=True)
+            scv.command(AbilityId.GATHER, target=refinery, queued=True)
         else:
-            command_book.command(scv, AbilityId.GATHER, target=refinery, force=True)
+            scv.command(AbilityId.GATHER, target=refinery, force=True)
 
     def _read_the_findings(self, main: Expansion) -> _TrialFindings:
         """What the time measured gave, read at its end."""

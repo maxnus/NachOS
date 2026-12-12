@@ -12,7 +12,7 @@ from s2clientprotocol import sc2api_pb2
 
 from sc2nachos.api._fog_off_playback import _FogOffPlayback
 from sc2nachos.camera import Camera
-from sc2nachos.commands import CommandBook
+from sc2nachos.commands._command_book import CommandBook
 from sc2nachos.debug import DebugCommands
 from sc2nachos.events import (
     AlertEvent,
@@ -102,7 +102,7 @@ class _Game:
     player: Final[Player]
     enemy: Final[Enemy | None]
     tracker: Final[_Tracker]
-    commands: Final[CommandBook]
+    command_book: Final[CommandBook]
     observation: sc2api_pb2.ResponseObservation
     state: _State
     placement: Final[PlacementGrids]
@@ -180,7 +180,7 @@ class _Game:
             ),
             enemy=enemy,
             tracker=tracker,
-            commands=command_book,
+            command_book=command_book,
             observation=observation,
             state=state,
             placement=PlacementGrids._build_at_start(
@@ -237,7 +237,7 @@ class _Game:
         changes = self.tracker.last_changes
         changed_hands = (unit for unit, _ in changes.units_alliance_changed)
         lost = itertools.chain(changes.units_died, changes.units_found_dead, changed_hands)
-        self.commands._observe(self.time, lost)
+        self.command_book._observe(self.time, lost)
         if self.enemy is not None:
             self._read_enemy(self.enemy, changes.enemy_units_first_seen)
 
@@ -485,13 +485,13 @@ class _Game:
         Keeps the idle units for the next update: call it once an update."""
         update = self.tracker.last_changes.update
         before = self._idle_unit_ids.at(update - 1, default=frozenset())
-        commands = self.commands
+        command_book = self.command_book
         idle = [
             unit
             for unit in self.tracker.unit_tracker.present.own
             if unit.is_complete
             and unit.is_idle
-            and all(commands._is_carried_out_at_once(command, unit) for command in unit.pending_commands)
+            and all(command_book._is_carried_out_at_once(command, unit) for command in unit.pending_commands)
         ]
         self._idle_unit_ids = _Snapshot(frozenset(unit.id for unit in idle), update)
         return [unit for unit in idle if unit.id not in before]
@@ -531,7 +531,7 @@ class _Game:
         and after it the debug commands and drawing."""
         chat, self._chat_to_send = self._chat_to_send, []
         move = self.camera._create_move_action()
-        self.commands._send(self.client, then=[*([] if move is None else [move]), *chat])
+        self.command_book._send(self.client, then=[*([] if move is None else [move]), *chat])
         self.debug._send()
 
     def outcome(self) -> Result | None:

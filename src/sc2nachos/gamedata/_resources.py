@@ -50,7 +50,7 @@ class Resources(_VectorArithmetic):
 @dataclass(frozen=True, slots=True)
 class ResourcesAndSupply(_VectorArithmetic):
     """An amount of minerals, vespene and supply: what a player has left to spend, `api.budget`, or what commands
-    take, `api.commands.staged_cost`. A bot giving several commands in a turn may take each one's cost off as it goes:
+    take, `api.staged_cost`. A bot giving several commands in a turn may take each one's cost off as it goes:
     `budget -= cost`.
 
     Not a `Resources`, which holds no supply, nor a `Cost`, which is the price of one thing, with the time it takes to

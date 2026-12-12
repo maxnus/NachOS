@@ -40,10 +40,10 @@ class OwnUnit[K: UnitType.AnyType](Unit[K]):
         force: bool = False,
     ) -> Command:
         """Command the unit to use `ability`, aimed at a point, a unit or nothing, and return the `Command`, as
-        `sc2nachos.commands.CommandBook.command` commands it: `unit.command(AbilityId.MOVE, target=point)` is
-        `api.commands.command(unit, AbilityId.MOVE, target=point)`.
+        `Units.command` commands several: `unit.command(AbilityId.MOVE, target=point)` is
+        `Units([unit]).command(AbilityId.MOVE, target=point)`.
 
-        Raises as `CommandBook.command` does.
+        Raises as `Units.command` does.
         """
         return self._tracker.command_book.command(self, ability, target=target, queued=queued, force=force)
 
@@ -55,11 +55,10 @@ class OwnUnit[K: UnitType.AnyType](Unit[K]):
         queued: bool = False,
         force: bool = False,
     ) -> Command:
-        """Command the structure or larva to make a unit of `unit_type` and return the `Command`, as
-        `sc2nachos.commands.CommandBook.train` commands it: `barracks.train(UnitTypeId.MARINE)` is
-        `api.commands.train(barracks, UnitTypeId.MARINE)`.
+        """Command the structure or larva to make a unit of `unit_type` and return the `Command`, as `Units.train`
+        commands several: `barracks.train(UnitTypeId.MARINE)` is `Units([barracks]).train(UnitTypeId.MARINE)`.
 
-        Raises as `CommandBook.train` does.
+        Raises as `Units.train` does.
         """
         return self._tracker.command_book.train(self, unit_type, target=target, queued=queued, force=force)
 
@@ -72,21 +71,21 @@ class OwnUnit[K: UnitType.AnyType](Unit[K]):
         force: bool = False,
     ) -> Command:
         """Command the worker to make a structure of `unit_type`, or the barracks, factory or starport its add-on, and
-        return the `Command`, as `sc2nachos.commands.CommandBook.build` commands it: `scv.build(UnitTypeId.BUNKER,
-        target=site)` is `api.commands.build(scv, UnitTypeId.BUNKER, target=site)`.
+        return the `Command`, as `Units.build` commands several: `scv.build(UnitTypeId.BUNKER, target=site)` is
+        `Units([scv]).build(UnitTypeId.BUNKER, target=site)`.
 
-        Raises as `CommandBook.build` does.
+        Raises as `Units.build` does.
         """
         return self._tracker.command_book.build(self, unit_type, target=target, queued=queued, force=force)
 
     def research(
         self: OwnUnit[UnitType.Structure], upgrade: UpgradeId, *, queued: bool = False, force: bool = False
     ) -> Command:
-        """Command the structure to research `upgrade` and return the `Command`, as
-        `sc2nachos.commands.CommandBook.research` commands it: `tech_lab.research(UpgradeId.STIMPACK)` is
-        `api.commands.research(tech_lab, UpgradeId.STIMPACK)`.
+        """Command the structure to research `upgrade` and return the `Command`, as `command` gives the upgrade's
+        `research_ability`: Stimpack's `BARRACKS_TECH_LAB_RESEARCH_STIMPACK`.
 
-        Raises as `CommandBook.research` does: `ValueError` for a barracks given one of its tech lab's upgrades.
+        Raises `ValueError` where nothing researches `upgrade`, and where the structure's type is not one of its
+        `researchers`: a barracks's upgrades are its tech lab's. Raises otherwise as `command` does.
         """
         return self._tracker.command_book.research(self, upgrade, queued=queued, force=force)
 

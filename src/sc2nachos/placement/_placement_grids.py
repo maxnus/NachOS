@@ -17,7 +17,7 @@ from sc2nachos.placement._walls import ProtossWall, TerranWall
 from sc2nachos.units import UnitType
 
 if TYPE_CHECKING:
-    from sc2nachos.commands import CommandBook
+    from sc2nachos.commands._command_book import CommandBook
     from sc2nachos.gamedata import GameData
     from sc2nachos.gamemap import GameMap, Ramp
     from sc2nachos.geometry import Footprint, Margin, PointLike

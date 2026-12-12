@@ -365,7 +365,7 @@ def _ordered_by_the_bot(
 
 def _build_a_supply_depot(api: Api[object], worker: OwnUnit[Any], *, queued: bool = False) -> None:
     """Order `worker` to build a supply depot at (30.0, 34.0), as `_build_order` reports it."""
-    api.commands.command(worker, AbilityId.SCV_BUILD_SUPPLY_DEPOT, target=(30.0, 34.0), queued=queued)
+    worker.command(AbilityId.SCV_BUILD_SUPPLY_DEPOT, target=(30.0, 34.0), queued=queued)
 
 
 class TestWhatIsLeftAlone:
@@ -465,20 +465,18 @@ class TestLettingGoOfAWorkerTheBotCommands:
             ),
             (
                 False,
-                lambda api, worker: api.commands.command(worker, AbilityId.GATHER, target=_unit_of_tag(api, _REFINERY)),
+                lambda api, worker: worker.command(AbilityId.GATHER, target=_unit_of_tag(api, _REFINERY)),
                 (AbilityId.GATHER, _REFINERY, False),
             ),
             (
                 False,
-                lambda api, worker: api.commands.command(worker, AbilityId.SMART, target=(30.0, 34.0)),
+                lambda api, worker: worker.command(AbilityId.SMART, target=(30.0, 34.0)),
                 (AbilityId.SMART, Point((30.0, 34.0)), False),
             ),
             (True, _build_a_supply_depot, _BUILD_A_SUPPLY_DEPOT),
             (
                 True,
-                lambda api, worker: api.commands.command(
-                    worker, AbilityId.GATHER, target=_unit_of_tag(api, _MINED_FIELD)
-                ),
+                lambda api, worker: worker.command(AbilityId.GATHER, target=_unit_of_tag(api, _MINED_FIELD)),
                 (AbilityId.GATHER, _MINED_FIELD, False),
             ),
         ],
@@ -522,7 +520,7 @@ class TestLettingGoOfAWorkerTheBotCommands:
         next turn."""
 
         def move_away_then_mine(api: Api[SpeedMining], worker: OwnUnit[Any]) -> None:
-            api.commands.command(worker, AbilityId.MOVE, target=(20.0, 30.0))
+            worker.command(AbilityId.MOVE, target=(20.0, 30.0))
             api.extensions.mine(worker, _unit_of_tag(api, _MINED_FIELD))
 
         held: list[list[int]] = []
@@ -543,7 +541,7 @@ class TestLettingGoOfAWorkerTheBotCommands:
         elsewhere = [*_pylon_main(), _reported_scv((25.0, 30.0), _gather_order(_OTHER_FIELD))]
 
         def gather_at_the_other_field(api: Api[SpeedMining], worker: OwnUnit[Any]) -> None:
-            api.commands.command(worker, AbilityId.GATHER, target=_unit_of_tag(api, _OTHER_FIELD))
+            worker.command(AbilityId.GATHER, target=_unit_of_tag(api, _OTHER_FIELD))
 
         sent = _commands_sent(
             [*_pylon_main(), _reported_scv((25.0, 30.0), _gather_order())],
@@ -562,7 +560,7 @@ class TestLettingGoOfAWorkerTheBotCommands:
         zergling = _zergling_beside((26.0, 30.0), degrees_off_its_facing=0.0)
 
         def attack_the_zergling(api: Api[SpeedMining], worker: OwnUnit[Any]) -> None:
-            api.commands.command(worker, AbilityId.ATTACK, target=_unit_of_tag(api, 30))
+            worker.command(AbilityId.ATTACK, target=_unit_of_tag(api, 30))
 
         units = [*_pylon_main(), mining, zergling]
         sent = _commands_sent(
@@ -583,7 +581,7 @@ class TestLettingGoOfAWorkerTheBotCommands:
             @api.on(TurnEvent, priority=EventPriority.HIGH)
             def burrow(event: TurnEvent) -> None:
                 if event.time.steps == 1:
-                    api.commands.command(_own_unit_of_tag(api, _HANDED_SCV), AbilityId.BURROW)
+                    _own_unit_of_tag(api, _HANDED_SCV).command(AbilityId.BURROW)
 
         units = [*_pylon_main(), drone]
         sent = _commands_sent(
@@ -743,7 +741,7 @@ class TestUnitsInTheWay:
             @api.on(TurnEvent, priority=EventPriority.HIGH)
             def stop(event: TurnEvent) -> None:
                 if event.time.steps == 1:
-                    api.commands.command(_own_unit_of_tag(api, 20), AbilityId.STOP)
+                    _own_unit_of_tag(api, 20).command(AbilityId.STOP)
 
         sent = _commands_sent(
             [*_pylon_main(), far, in_the_way],
@@ -1783,7 +1781,7 @@ def test_in_a_real_game_speed_mined_scvs_mine_more_than_scvs_sent_to_gather_once
     @sent_once.on(GameStartEvent)
     def send_to_gather(event: GameStartEvent) -> None:
         for worker, field in _workers_on_the_main(sent_once):
-            sent_once.commands.command(worker, AbilityId.GATHER, target=field)
+            worker.command(AbilityId.GATHER, target=field)
 
     @speed_mined.on(GameStartEvent)
     def hand_over(event: GameStartEvent) -> None:
@@ -1847,10 +1845,10 @@ def _vespene_collected_on_pylons_main(*, speed_collected: bool) -> float:
                     else:
                         api.extensions.release(scv)
                         if scv.is_carrying_resource:
-                            api.commands.command(scv, AbilityId.RETURN, force=True)
-                            api.commands.command(scv, AbilityId.GATHER, target=refinery, queued=True)
+                            scv.command(AbilityId.RETURN, force=True)
+                            scv.command(AbilityId.GATHER, target=refinery, queued=True)
                         else:
-                            api.commands.command(scv, AbilityId.GATHER, target=refinery)
+                            scv.command(AbilityId.GATHER, target=refinery)
             handed_over_at.append(api.time)
             return
         minerals = api.resources.minerals
@@ -1867,7 +1865,7 @@ def _vespene_collected_on_pylons_main(*, speed_collected: bool) -> float:
                 (scv for scv in api.extensions.miners if scv.is_commandable), key=lambda scv: scv.distance_to(geyser)
             )
             api.extensions.release(builder)
-            api.commands.command(builder, AbilityId.SCV_BUILD_REFINERY, target=geyser)
+            builder.command(AbilityId.SCV_BUILD_REFINERY, target=geyser)
             builder_by_geyser[geyser.position] = builder
             minerals -= cost
 

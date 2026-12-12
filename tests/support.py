@@ -17,7 +17,7 @@ from websocket import WebSocketConnectionClosedException
 from sc2nachos import GameTime
 from sc2nachos.api._game import _chat_event_types_by_player, _Game
 from sc2nachos.camera import Camera
-from sc2nachos.commands import CommandBook
+from sc2nachos.commands._command_book import CommandBook
 from sc2nachos.debug import DebugCommands
 from sc2nachos.events import (
     AlertEvent,
@@ -448,7 +448,7 @@ def played(
             ),
             enemy=tracker.enemy,
             tracker=tracker,
-            commands=command_book,
+            command_book=command_book,
             observation=observation,
             state=state,
             placement=PlacementGrids._build_at_start(

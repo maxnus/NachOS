@@ -31,7 +31,7 @@ from loguru import logger
 from record_corpus import GAMES
 from s2clientprotocol import error_pb2, raw_pb2
 
-from sc2nachos.commands import CommandBook
+from sc2nachos.commands._command_book import CommandBook
 from sc2nachos.gamedata import GameData
 from sc2nachos.gamemap import GameMap, Ramp
 from sc2nachos.geometry import Point

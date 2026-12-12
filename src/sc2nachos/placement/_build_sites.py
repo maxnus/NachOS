@@ -12,7 +12,8 @@ from sc2nachos.units import NotReportedError, Unit, UnitType
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
 
-    from sc2nachos.commands import Command, CommandBook
+    from sc2nachos.commands import Command
+    from sc2nachos.commands._command_book import CommandBook
     from sc2nachos.gamedata import GameData
     from sc2nachos.geometry import Footprint
     from sc2nachos.placement._placement_reservation import PlacementReservation

@@ -10,7 +10,7 @@ from sc2nachos._shared.checks import check_file_to_write
 from sc2nachos._shared.errors import NachOSError
 from sc2nachos.api._game import _Game
 from sc2nachos.camera import Camera
-from sc2nachos.commands import CommandBook
+from sc2nachos.commands import Command
 from sc2nachos.debug import DebugCommands
 from sc2nachos.events import (
     Event,
@@ -280,13 +280,22 @@ class Api[E]:
         return self._current_game().result
 
     @property
-    def commands(self) -> CommandBook:
-        """This player's commands for the turn.
+    def staged_commands(self) -> tuple[Command, ...]:
+        """Every command given this turn and still to be sent, in the order they were given. Withdrawn commands are
+        left out.
 
         Commands are sent in one request after the turn's last handler returns. A turn that commands nothing sends
         nothing.
         """
-        return self._current_game().commands
+        return self._current_game().command_book.staged
+
+    @property
+    def staged_cost(self) -> ResourcesAndSupply:
+        """What the bank does not show yet: the minerals, vespene and supply the `staged_commands` that will go out
+        take, each its ability's `cost` in the game's tables for each unit it goes out to, without the time, since the
+        units carry them out side by side. A unit given commands that replace one another pays for the last, and one
+        already carrying a command out pays nothing for it again."""
+        return self._current_game().command_book.staged_cost
 
     @property
     def units(self) -> Units[Unit[Any]]:
@@ -329,12 +338,12 @@ class Api[E]:
     @property
     def budget(self) -> ResourcesAndSupply:
         """What this player has left to spend: the minerals and vespene of `resources` and the supply free under its
-        cap, less what the turn's commands will cost once they go out, `commands.staged_cost`. Read again, it takes off
+        cap, less what the turn's commands will cost once they go out, `staged_cost`. Read again, it takes off
         the commands given since. A bot that sets money aside, for what it cannot pay for yet, keeps the one it read and
         takes that off itself: `budget -= cost`."""
         resources = self.resources
         bank = ResourcesAndSupply(resources.minerals, resources.vespene, self.supply.left)
-        return bank - self.commands.staged_cost
+        return bank - self.staged_cost
 
     @property
     def ui_unit_counts(self) -> UiUnitCounts:
@@ -384,7 +393,7 @@ class Api[E]:
         There is one for each unit: a train a structure shows, queued ones included; an egg or a cocoon becoming one; a
         structure going up, a structure morphing into one, a unit warping in; and a build a worker has been sent to
         make, or an add-on its host has been commanded to build, until the structure stands. A reactor's two marines are
-        two. The turn's commands are not among them; they are in `api.commands.staged`. Takes the types as
+        two. The turn's commands are not among them; they are in `api.staged_commands`. Takes the types as
         `Units.of_type` does.
         """
         wanted = frozenset((types,)) if isinstance(types, UnitTypeId) else _type_ids_of(types, unit_types)
@@ -404,7 +413,7 @@ class Api[E]:
         Raises `UncuratedIdError` if one the game gave up on names an ability the curated ids leave out.
         """
         game = self._current_game()
-        return game.commands._refusals + game.state.action_failures
+        return game.command_book._refusals + game.state.action_failures
 
     @property
     def player(self) -> Player:

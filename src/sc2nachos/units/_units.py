@@ -14,12 +14,16 @@ from sc2nachos.units._unit import Unit
 from sc2nachos.units._values import Alliance, Visibility
 
 if TYPE_CHECKING:
+    from sc2nachos.commands import Command
+    from sc2nachos.commands._command_book import CommandBook
     from sc2nachos.geometry import PointLike
 
 
 # How far from a structure's position, along each axis, a point in its footprint can lie: half the widest footprint, a
 # huge rock's 12 tiles, and the tile it centers on.
 _FOOTPRINT_REACH = 7.0
+# What a command given to no unit raises.
+COMMAND_NEEDS_A_UNIT = "a command needs a unit to give it to"
 
 # A collection is covariant in its units, as an immutable sequence is: a collection of own units is a collection of
 # units, and `own` and `commandable` read one. The type parameter syntax would infer the variance, and infers it
@@ -300,6 +304,102 @@ class Units(Sequence[U]):
     def commandable[K: UnitType.AnyType](self: Units[Unit[K]]) -> Units[OwnUnit[K]]:
         """The units this player can command now, as `Unit.is_commandable` has it."""
         return Units(unit for unit in self._units if isinstance(unit, OwnUnit) and unit.is_listed)
+
+    def command(
+        self: Units[OwnUnit[Any]],
+        ability: AbilityId,
+        *,
+        target: PointLike | Unit[Any] | None = None,
+        queued: bool = False,
+        force: bool = False,
+    ) -> Command:
+        """Command the units to use `ability`, aimed at a point, a unit or nothing, and return the `Command`.
+
+        Every unit carries it out, and a unit held twice counts once. An ability every unit of one command
+        carries out (`AbilityData.multi_unit`) goes out as one action naming them all, so units commanded together
+        keep their spacing where the game spreads them; any other goes out as an action to each. `queued` puts the
+        command behind each unit's orders. Nothing is sent until the turn's handlers have all run.
+
+        Commands of an ability that joins other commands (`AbilityData.joins_other_commands`), given apart in one turn,
+        go out as one action where they are aimed at the same unit, or at the same point as the game keeps it, and are
+        queued alike, so units commanded one at a time keep their spacing too. A command joins the last such action
+        before it unless one of its units is named in that action or a later one, so a unit's commands go out in the
+        order it was given them; another unit's may go out ahead of commands given before them. A command aimed at one
+        of its own units, as a transport's unload where it stands is, joins nothing, and nothing joins it. The game
+        answers an action naming several units `Success` if any of them can take it, so then every command it carries
+        counts as sent: one whose units could not take it is not listed in `api.action_failures`, and the same command
+        given them again is left out as one they are carrying out until the observations would show it.
+
+        An unqueued command that replaces a unit's orders is not sent to a unit already doing it: sending it would only
+        drop what the unit has queued behind it. What a unit is doing is the last such command sent to it, while the
+        observation after its turn may not show it yet, and otherwise its first reported order. `force` sends it to
+        those units too: that is how a unit is made to drop its queue and go on with its current order. It still
+        competes with the turn's other commands like any other.
+
+        An ability that goes out as another for some types (`AbilityData.sent_as`) goes out as that one to their units,
+        in actions of its own, which join other commands' as the ability's own do. An action the game refuses is listed
+        in `api.action_failures` once for each unit it names, under the ability of that unit's command.
+
+        Raises `ValueError` for no units, and `TypeError` for a unit that is not this player's. Raises `TypeError` for
+        a target the ability cannot be aimed at, for an add-on with no point given to a flying
+        structure, and for a transport's unload at a point aimed at one of the units itself, which is `UNLOAD` for that
+        one: a group given an unload at one of its own transports is two commands. Raises `ValueError` for a research
+        given to several units, and for an ability that places something at its target (`AbilityData.places_at_target`)
+        given to several aimed at one; and for a custom ability given to a type it has nothing to be sent as for, or
+        which this game's tables lack an ability it is sent as for.
+        """
+        return self._command_book().command(self._units, ability, target=target, queued=queued, force=force)
+
+    def train(
+        self: Units[OwnUnit[UnitType.Structure | UnitType.Larva]],
+        unit_type: UnitTypeId,
+        *,
+        target: PointLike | Unit[Any] | None = None,
+        queued: bool = False,
+        force: bool = False,
+    ) -> Command:
+        """Command the units to make a unit of `unit_type` and return the `Command`, as `command` gives the ability
+        their type makes it with: a barracks's `BARRACKS_TRAIN_MARINE`, a warp gate's `WARP_GATE_WARP_IN_ZEALOT`, aimed
+        at a point, a larva's `LARVA_MORPH_DRONE`.
+
+        It commands what a structure or a larva makes that is not a structure; `build` commands a structure a worker
+        makes and an add-on, and `command` the rest, a morph such as an orbital command's or a baneling's among them.
+
+        Raises `ValueError` where one of the units does not train `unit_type`, saying what does, and where two of them
+        make it with different abilities, as a gateway and a warp gate a zealot: they are commanded apart. Raises
+        otherwise as `command` does.
+        """
+        return self._command_book().train(self._units, unit_type, target=target, queued=queued, force=force)
+
+    def build(
+        self: Units[OwnUnit[UnitType.Worker | UnitType.AnyBarracks | UnitType.AnyFactory | UnitType.AnyStarport]],
+        unit_type: UnitTypeId,
+        *,
+        target: PointLike | Unit[Any] | None = None,
+        queued: bool = False,
+        force: bool = False,
+    ) -> Command:
+        """Command the units to make a structure of `unit_type` and return the `Command`, as `command` gives the
+        ability their type makes it with: an SCV's `SCV_BUILD_SUPPLY_DEPOT` aimed at a point, a drone's
+        `DRONE_MORPH_EXTRACTOR` aimed at a geyser, a barracks's `BUILD_TECH_LAB`.
+
+        It commands a structure a worker makes, and an add-on; `train` commands what a structure or a larva makes that
+        is not a structure, and `command` the rest, a morph such as an orbital command's or a lair's among them.
+
+        Raises `ValueError` where one of the units does not build `unit_type`, saying what does, and where two of them
+        make it with different abilities. Raises otherwise as `command` does: `ValueError` for workers given one site.
+        """
+        return self._command_book().build(self._units, unit_type, target=target, queued=queued, force=force)
+
+    def _command_book(self) -> CommandBook:
+        """The book the units' commands go into. Raises `ValueError` for no units, and `TypeError` for a unit that is
+        not this player's."""
+        if not self._units:
+            raise ValueError(COMMAND_NEEDS_A_UNIT)
+        for unit in self._units:
+            if not isinstance(unit, OwnUnit):
+                raise TypeError(f"only this player's units take a command, and {unit} is not one")
+        return self._units[0]._tracker.command_book
 
     @property
     def ground(self) -> Units[U]:
