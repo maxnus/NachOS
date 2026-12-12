@@ -40,8 +40,8 @@ class Planner:
     A bot hands `plan_now` a `Reward`, which says what units and upgrades are worth to it. The planner finds the plan
     worth the most and returns it as a `BuildPlan`: the things to make, in order, each with the time it is expected to
     start. A bot carries the plan out in that order, starting each thing as soon as it can pay for it, and asks for a
-    new plan as the game goes on. The planner gives no orders and holds no unit: where a structure goes and which worker
-    builds it stay the bot's.
+    new plan as the game goes on. The planner gives no commands and holds no unit: where a structure goes and which
+    worker builds it stay the bot's.
 
     Build it once the game has started, in the bot's own object an api is given as `extensions`:
 

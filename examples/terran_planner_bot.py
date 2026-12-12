@@ -104,7 +104,7 @@ STIM_ABOVE_HEALTH = 0.7
 
 
 class Budget:
-    """What is left to spend this turn, `api.budget` as the turn starts, and the orders that spend it. Each is given
+    """What is left to spend this turn, `api.budget` as the turn starts, and the commands that spend it. Each is given
     only if a unit of this player's can carry it out now and what is left pays for it, and says whether it was. Where a
     unit can carry it out but what is left falls short, its cost is set aside all the same, so that nothing after it
     spends what it waits for."""
@@ -113,7 +113,7 @@ class Budget:
         self.left = api.budget
 
     def start_plan_item(self, item: PlanItem) -> bool:
-        """Start `item`, by whichever order makes its product."""
+        """Start `item`, by whichever command makes its product."""
         product = item.product
         if isinstance(product, UpgradeId):
             return self.research(product)
@@ -149,7 +149,7 @@ class Budget:
         command_centers = api.units.own.of_type(UnitType.CommandCenter).complete.idle.filter(_unit_is_free)
         if not command_centers or not api.is_unlocked(UnitTypeId.ORBITAL_COMMAND) or not self._try_pay_for(row.cost):
             return False
-        command_centers[0].issue(AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND)
+        command_centers[0].command(AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND)
         return True
 
     def build_add_on(self, add_on_type: UnitTypeId) -> bool:
@@ -173,7 +173,7 @@ class Budget:
         return True
 
     def build_structure(self, unit_type: UnitTypeId) -> bool:
-        """Order the free SCV nearest the site of a `unit_type` to build it there. The game charges the build at once,
+        """Command the free SCV nearest the site of a `unit_type` to build it there. The game charges the build at once,
         while the SCV walks."""
         row = api.data.units[unit_type]
         scvs = _free_scvs()
@@ -230,13 +230,13 @@ class PlanFollower:
 
 
 def _production_ordered_but_not_shown() -> bool:
-    """Whether an order that costs something went out to a unit of this player's lately and the observation may not
+    """Whether a command that costs something went out to a unit of this player's lately and the observation may not
     show it yet, so that the planner's state would leave it out and a new plan make it again."""
     abilities = api.data.abilities
     return any(
-        (row := abilities.get(order.ability)) is not None and (row.cost.minerals or row.cost.vespene)
+        (row := abilities.get(command.ability)) is not None and (row.cost.minerals or row.cost.vespene)
         for unit in api.units.own
-        for order in api.orders.issued_to(unit, include_sent=True)
+        for command in unit.pending_commands
     )
 
 
@@ -258,8 +258,8 @@ def _expansion_is_free_to_take(expansion: Expansion) -> bool:
 
 
 def _unit_is_free(unit: OwnUnit[Any]) -> bool:
-    """Whether `unit` was given no order this turn, nor one lately that the observation may not show yet."""
-    return not api.orders.issued_to(unit, include_sent=True)
+    """Whether `unit` was given no command this turn, nor one lately that the observation may not show yet."""
+    return not unit.pending_commands
 
 
 # --- Building
@@ -309,12 +309,12 @@ def _free_geyser() -> Unit[Any] | None:
 
 
 def _geysers_ordered_built_on() -> set[Point]:
-    """Where SCVs were ordered to build a refinery that does not stand yet: this turn, lately, or as their orders
+    """Where SCVs were commanded to build a refinery that does not stand yet: this turn, lately, or as their orders
     show."""
     return {
         order.target.position
         for scv in api.units.own.workers
-        for order in (*scv.orders, *api.orders.issued_to(scv, include_sent=True))
+        for order in (*scv.orders, *scv.pending_commands)
         if order.ability is AbilityId.SCV_BUILD_REFINERY and isinstance(order.target, Unit)
     }
 
@@ -322,7 +322,7 @@ def _geysers_ordered_built_on() -> set[Point]:
 @api.on(OwnConstructionFinishedEvent.only(UnitType.SupplyDepot))
 def lower_depot(event: OwnConstructionFinishedEvent) -> None:
     """Lower a finished depot, so it blocks nothing."""
-    event.unit.issue(AbilityId.SUPPLY_DEPOT_LOWER)
+    event.unit.command(AbilityId.SUPPLY_DEPOT_LOWER)
 
 
 # --- Workers
@@ -371,7 +371,7 @@ def call_down_mules(_: TurnEvent) -> None:
         fields = api.units.mineral_fields.within(10, of=orbital_command)
         if fields:
             richest = max(fields, key=lambda field: field.mineral_contents)
-            orbital_command.issue(AbilityId.ORBITAL_COMMAND_CALLDOWN_MULE, target=richest)
+            orbital_command.command(AbilityId.ORBITAL_COMMAND_CALLDOWN_MULE, target=richest)
 
 
 # --- The army
@@ -384,8 +384,8 @@ def _army_units() -> Units[OwnUnit[Any]]:
 
 def _has_attack_aimed_near(unit: OwnUnit[Any], target: Point) -> bool:
     """Whether an attack among `unit`'s orders, queued ones included, is aimed within `SAME_TARGET_WITHIN` of `target`.
-    Such a unit is not ordered again: to clear the site of a structure about to go up, the game puts a move ahead of the
-    orders of a unit standing on it, which a new order replaces, and the game gives the build up once the unit has
+    Such a unit is not commanded again: to clear the site of a structure about to go up, the game puts a move ahead of
+    the orders of a unit standing on it, which a new command replaces, and the game gives the build up once the unit has
     stood there about 3.6 seconds (in game)."""
     for order in unit.orders:
         aimed_at = order.known_target
@@ -424,19 +424,19 @@ class Army:
             for unit in army:
                 target = threats.closest_to(unit.position).position
                 if not _has_attack_aimed_near(unit, target):
-                    unit.issue(AbilityId.ATTACK, target=target)
+                    unit.command(AbilityId.ATTACK, target=target)
         elif self.attacking:
             target = self._attack_target(army)
             attackers = army.filter(lambda unit: not _has_attack_aimed_near(unit, target))
             if attackers:
-                api.orders.issue(attackers, AbilityId.ATTACK, target=target)
+                attackers.command(AbilityId.ATTACK, target=target)
         elif was_attacking:
-            api.orders.issue(army, AbilityId.MOVE, target=self._defense_location())
+            army.command(AbilityId.MOVE, target=self._defense_location())
         else:
             defense_location = self._defense_location()
             idle = army.idle.beyond(4, of=defense_location)
             if idle:
-                api.orders.issue(idle, AbilityId.ATTACK, target=defense_location)
+                idle.command(AbilityId.ATTACK, target=defense_location)
 
     @api.on(TurnEvent, min_interval=GameTime(steps=4))
     def stim_in_fights(self, _: TurnEvent) -> None:
@@ -453,7 +453,7 @@ class Army:
             )
         )
         if stimming:
-            api.orders.issue(stimming, AbilityId.STIM)
+            stimming.command(AbilityId.STIM)
 
     def _defense_location(self) -> Point:
         """Where the army waits: toward the map's center from this player's townhall furthest from its start."""

@@ -2,8 +2,8 @@
 
 `sc2nachos.extensions.planner.Planner`, for Terran, works out what to make and when. A bot hands it a `Reward`, which
 says what units and upgrades are worth to it, and reads back a `BuildPlan`: the things to make, in order, each with the
-time it is expected to start. Whether to expand or to make marines now follows from the economy the planner models,
-not from a rule. The planner gives no orders and holds no unit: where a structure goes, which SCV builds it and what to
+time it is expected to start. Whether to expand or to make marines now follows from the economy the planner models, not
+from a rule. The planner gives no commands and holds no unit: where a structure goes, which SCV builds it and what to
 drop once the game moves on stay the bot's.
 
 This page says how to use it. What each argument and each field is, with its default, is in the docstrings, which the
