@@ -102,7 +102,8 @@ class PlanVariables:
         "unit_completions",
         "widths",
         "workers",
-        "_start_limits",
+        "_unit_start_limits",
+        "_upgrade_start_limits",
     )
 
     inputs: PlanInputs
@@ -145,7 +146,7 @@ class PlanVariables:
         self.index_of_upgrade = {
             item.upgrade: index for index, item in enumerate(inputs.items) if item.upgrade is not None
         }
-        self._start_limits = _limits_by_counted_type(inputs.start_limits, inputs.model)
+        self._unit_start_limits, self._upgrade_start_limits = _start_limits_by_kind(inputs.start_limits, inputs.model)
         self.item_starts = []
         for item, is_whole in zip(inputs.items, self._whole_intervals(), strict=True):
             self._add_starts_of(item, is_whole)
@@ -307,7 +308,10 @@ class PlanVariables:
 
     def start_limit_of(self, item: ProductionItem) -> float:
         """The most of `item` that start over the plan by the inputs' `start_limits`, infinite with none."""
-        return math.inf if item.product is None else self._start_limits.get(item.product, math.inf)
+        if item.unit_type is not None:
+            return self._unit_start_limits.get(item.unit_type, math.inf)
+
+        return math.inf if item.upgrade is None else self._upgrade_start_limits.get(item.upgrade, math.inf)
 
     def _edge_index(self, seconds: FloatArray) -> FloatArray:
         """The index of the first edge at or after each of `seconds`, past the last edge's index if after it."""
@@ -438,12 +442,18 @@ class PlanVariables:
         return (self.widths <= shortest + SECONDS_TOLERANCE) & is_whole
 
 
-def _limits_by_counted_type(
+def _start_limits_by_kind(
     start_limits: Mapping[UnitTypeId | UpgradeId, int], model: TerranModel
-) -> dict[UnitTypeId | UpgradeId, float]:
-    """`start_limits`, each unit type's under the type it counts as by `model`, the lowest of those of one type."""
-    limits: dict[UnitTypeId | UpgradeId, float] = {}
+) -> tuple[dict[UnitTypeId, float], dict[UpgradeId, float]]:
+    """`start_limits` as those of unit types and those of upgrades, each unit type's under the type it counts as by
+    `model`, the lowest of those of one type. They are kept apart because a unit type and an upgrade whose ids are the
+    same number compare equal, a supply depot and Infernal Pre-Igniter for one, and would be one key of a mapping."""
+    unit_limits: dict[UnitTypeId, float] = {}
+    upgrade_limits: dict[UpgradeId, float] = {}
     for made, limit in start_limits.items():
-        counted = model.unit_type_counted_as(made) if isinstance(made, UnitTypeId) else made
-        limits[counted] = min(float(limit), limits.get(counted, math.inf))
-    return limits
+        if isinstance(made, UnitTypeId):
+            counted = model.unit_type_counted_as(made)
+            unit_limits[counted] = min(float(limit), unit_limits.get(counted, math.inf))
+        else:
+            upgrade_limits[made] = float(limit)
+    return unit_limits, upgrade_limits
