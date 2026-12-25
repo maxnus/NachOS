@@ -81,10 +81,10 @@ rows of the table below and a few sentences of the decisions, can be run again f
    flipped the toy from 50 marauders against armored to 168 marines against air, and ramped marines ahead of air
    forecast for 4:00. Scenarios combine by expectation or by worst case, both concave. A bad matchup is a linear
    penalty or a loss rate, never a capped one.
-6. **Expected losses are survival factors on completions**, per type and interval, from recent deaths, the matchup and
-   planned engagements, at no cost in variables. Only survivors count for income, supply, reward and coverage. They
-   turn the plan from reaching an army into sustaining one: economy and production capacity first, continuous
-   production after, lost workers replaced.
+6. **Expected losses are units a plan starts without** (the owner, 2026-12-25, Open 21, which reverses what stood
+   here): `plan_now(expected_losses=...)` takes how many units of each type the bot is sure to lose shortly, and the
+   plan starts from the state less those. Until then losses were survival factors on completions, per type and
+   interval, at no cost in variables, with only survivors counting for income, supply and the reward.
 7. **The builder is an occupancy interval per race, and walks shift it.** Terran's SCV is away from the walk there
    through the build to the walk back; Protoss's probe for the two walks only; Zerg's drone walks there and is gone.
    Walk times are per structure, and the bot's (decision 11): `EconomyModel.builder_walk_time`, by default 8 seconds to
@@ -114,7 +114,7 @@ rows of the table below and a few sentences of the decisions, can be run again f
     `PlannerState`, which `Planner.state` reads and `plan_now(state=...)` takes back changed, a base about to fall left
     out, say; it holds only what the game shows, never an assumption. What the bot assumes is an `EconomyModel` handed
     to each `plan_now`: what each worker at a field or a refinery brings in a second, a list from the first worker on,
-    the MULEs' income and the walks; and `loss_rates`, the `expansions` to take next and `start_limits` beside it,
+    the MULEs' income and the walks; and `expected_losses`, the `expansions` to take next and `start_limits` beside it,
     the most a plan may start of a unit type or an upgrade, none for 0 (the owner, 2026-11-19, over
     `new_command_center_limit`, now one entry of it): a plan makes only what the reward values and what that needs, so
     the limits are for what the model adds itself, add-ons, the orbital command and expansions, and a bot that opts out
@@ -230,7 +230,7 @@ strategy stays the bot's. The quality bar is NachOS's from the first line, met w
    an optional dependency, its wheel in AvocaDOS's ladder zip (`LOCKED_WHEELS` in `scripts/release_helper.py`). Exit:
    AvocaDOS's step time unchanged with planning on, and a release on the ladder.
 4. **The reward from intel**, in AvocaDOS. Coverage from the unit profiles and the enemy's counts, a forecast from
-   scouted tech, loss rates from the memory's deaths and the matchup, floors from the threat. The composition
+   scouted tech, expected losses from what is under attack, floors from the threat. The composition
    optimizer's target as a progress term, or its objective as segments. Exit: the composition responds in scripted
    scenarios, and the ladder results do not fall.
 5. **The other races**, in NachOS. Protoss: power and pylons, chrono boost, warp-in. Zerg: creep, larva as a flow
@@ -392,19 +392,19 @@ file as it was at `807304c`.
     - **Of the loss rates of two types that count as one, the highest is taken** ("The highest"), a hellion's and a
       hellbat's; `start_limits` takes the lowest. A negative rate stays refused ("Would there be anything fundamentally
       wrong with negative rates?"): the program solves with one, and its units multiply for nothing.
-17. **A loss rate may change with the game time** (the owner, 2026-11-23: "I would build the time dependent rate for
-    sure. I'm not sure about the one-off losses: can these not also be modelled by a sharp peak in the time dependent
-    rate?"). A rate stays the share of the units lost a second, which keeps a count linear in the plan's starts. A
-    number of units a second would need a whole variable for each unit type and interval, and is left out. A rate is
-    read at every game step of the plan rather than once an interval, so that a peak loses its share wherever it falls
-    on the grid: a loss at once is a peak, with no argument of its own. A rate is a number or a `TimeDependent[float]`
-    (#261, which came of his asking for `TimeSeries` here, 2026-11-24: "Should we not utilise this more, e.g. for the
-    time dependent loss rate?"; and "B", over a function read a step at a time): a `TimeCurve`, a `TimeSeries` that
-    covers the plan, or a function in a `TimeFunction`. A bare function is refused, by pyright and by a `TypeError` that
-    names `TimeFunction`, and a recorded series that covers fewer steps than the plan raises its `IndexError`. A number
-    gives the program it gave, to the last bit. A changing rate adds no variable and no row: the program takes 4.7 ms to
-    build with no losses and 8.7 with three functions. A term's `time_factor` and `count_factor` stay functions of the
-    game time, read once an interval.
+17. **A loss rate may change with the game time**, until the loss rates were taken out (Open 21) (the owner, 2026-11-23:
+    "I would build the time dependent rate for sure. I'm not sure about the one-off losses: can these not also be
+    modelled by a sharp peak in the time dependent rate?"). A rate stays the share of the units lost a second, which
+    keeps a count linear in the plan's starts. A number of units a second would need a whole variable for each unit type
+    and interval, and is left out. A rate is read at every game step of the plan rather than once an interval, so that a
+    peak loses its share wherever it falls on the grid: a loss at once is a peak, with no argument of its own. A rate is
+    a number or a `TimeDependent[float]` (#261, which came of his asking for `TimeSeries` here, 2026-11-24: "Should we
+    not utilise this more, e.g. for the time dependent loss rate?"; and "B", over a function read a step at a time): a
+    `TimeCurve`, a `TimeSeries` that covers the plan, or a function in a `TimeFunction`. A bare function is refused, by
+    pyright and by a `TypeError` that names `TimeFunction`, and a recorded series that covers fewer steps than the plan
+    raises its `IndexError`. A number gives the program it gave, to the last bit. A changing rate adds no variable and
+    no row: the program takes 4.7 ms to build with no losses and 8.7 with three functions. A term's `time_factor` and
+    `count_factor` stay functions of the game time, read once an interval.
 18. **The owner's first round of review, 48 comments, 2026-11-25.** What a comment asked for and needed no decision of
     his was done as it asked; eight questions of design went to him one at a time; and ten threads were answered with no
     change and stay open on GitHub, each with a reply, for him to accept or object to.
@@ -532,6 +532,48 @@ file as it was at `807304c`.
       `GameTime`, the HiGHS conversions on `MatrixForm`, `read_planner_state` on `PlannerState`, a class for a block
       with its coefficients, `scv_built`, `TerranModel.units`, `until` for `horizon`**: kept, each for the reason its
       thread gives.
+21. **The owner's answers on the five threads he left open, 2026-12-25** ("I closed and replied to the threads. Can
+    you action what I replied?"):
+    - **No loss rates, and the units a bot expects to lose left out at the start** ("OK maybe we should just remove
+      loss rates altogether, since I am not convinced about the usefulness. What we should probably support is for
+      the user to somehow subtract a number of integer units at T0, e.g. in case they are certain to lose a barracks
+      in the next 20 seconds, we should probably plan without it (but this needs to be a user call)"). Decisions 6 and
+      17 are reversed: `plan_now(loss_rates=...)` and `_survival.py` are gone, a unit alive stays alive over a plan,
+      and supply is never given back. `plan_now(expected_losses={UnitTypeId.BARRACKS: 1})` is the bot's call: the
+      plan starts from the state without those units, each as the type it counts as, their supply given back, the cap
+      at most what the units left provide, and no more workers collecting than SCVs are left. What such a unit is
+      making stays, and so do the fields and gas buildings, which the state does not tie to a unit; a bot that loses
+      a base changes the state it hands over. A negative number raises, and so do more than the state has alive. The
+      name and the argument's place, on `plan_now` rather than a method of the state, are mine and open to him.
+    - **Composition in the program** ("We should not use inheritance that way. This should be restructured using
+      composition.", and to grouping the slots, "yes (see also below)"). `PlanInputs` holds what a plan is planned
+      from, a field with a docstring for each of what were `PlanProgram`'s thirteen arguments. `PlanVariables` holds
+      the inputs, the program and the variables, grouped as `ItemStarts`, `ResourceStocks` and `WorkerVariables`, in
+      13 slots for 27, and what is counted from them is public. `BuilderWalks` holds the SCVs' walks. The constraints
+      are functions over a `PlanVariables` in `_plan_constraints.py`, and the reward is in `_plan_reward.py`.
+      `PlanProgram` makes the variables, adds the constraints, builds the reward, solves and reads the plan. The
+      variables and rows are added in the order they were, and no benchmark plan changed.
+    - **A term may require unit types** ("I think it could be useful, e.g. to reward helions extra if an armory exist.
+      So yes let's add it."): `RewardTerm.required_unit_types` beside `required_upgrades`, which was `requirements`.
+      The term is worth nothing until a finished unit of each required type is alive, each as the type it counts as,
+      at a whole variable an interval for each, held at no more than the count alive. A required type is an item of
+      the plan as a valued one is. They are two fields rather than one set of both for the next entry's reason.
+    - **A unit type and an upgrade whose ids are the same number compare equal**, both being `IntEnum`s: a supply
+      depot and Infernal Pre-Igniter are 19, a refinery and banshee cloak 20, a barracks' tech lab and ship weapons 2
+      the same, 76 pairs in all, nine of them Terran's. In one set or as keys of one mapping they are one. Found while
+      building the entry above, in `start_limits`: a limit of no supply depot also forbade Infernal Pre-Igniter. The
+      program now keeps the limits of unit types and of upgrades apart, which mends a mapping that holds one of the
+      two. A mapping written with both, `{SUPPLY_DEPOT: 0, BLUE_FLAME: 1}`, is one entry before the planner sees
+      it, and `item.product == UnitTypeId.SUPPLY_DEPOT` is true of that research. Open to the owner: two arguments
+      in place of `start_limits`, or ids of different enums that do not compare equal, in the core.
+    - **MULEs in drops** ("would modelling discrete mule drops be difficult or cost additional variables? I don't
+      think so right?"). It would cost no variable, and nothing is changed, because the game's own income from MULEs
+      is steady: a MULE mines for 1440 steps, 64.3 seconds (in game, `units.md`), and the 50 energy for the next
+      takes 63.5 seconds at 0.7875 a second (stated), so an orbital command that calls each as it can has one mining
+      all but all the time, which is the model's rate from when the orbital command is done, since it is said to
+      start with the energy for one. What the model does not have is the state's own: energy banked now, which is
+      MULEs at once, and a MULE already mining with time left. Both would be constants of the first minute, read
+      into `PlannerState`; offered, not built.
 
 ## Risks
 
