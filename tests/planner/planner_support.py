@@ -9,8 +9,8 @@ from s2clientprotocol import raw_pb2, sc2api_pb2
 
 from sc2nachos import GameTime, Resources
 from sc2nachos.extensions.planner import BuildPlan, EconomyModel, PlannerState, Reward, Solver, TimeGrid
+from sc2nachos.extensions.planner._plan_inputs import PlanInputs, PlannedExpansion
 from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._plan_variables import PlannedExpansion
 from sc2nachos.extensions.planner._planner import fluid_after_seconds_of
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.ids import UnitTypeId, UpgradeId
@@ -77,7 +77,7 @@ def best_plan(
     `economy`, with `start_limits`, `max_ignored_overrun` and `unlock_fraction`, solved by `solver` and proven best by
     `found_by`, `solver` unless given."""
     items = TERRAN_MODEL.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
-    program = PlanProgram(
+    inputs = PlanInputs(
         items=items,
         model=TERRAN_MODEL,
         edges=grid.edge_seconds(GameTime(seconds=horizon_seconds)),
@@ -91,6 +91,7 @@ def best_plan(
         unlock_fraction=unlock_fraction,
         spendable_income_fraction=spendable_income_fraction,
     )
+    program = PlanProgram(inputs)
     plan = program.solve(solver=solver, time_limit=None, node_limit=NODE_LIMIT, relative_gap=1e-4)
     assert plan is not None
     assert plan.solve_report.is_optimal

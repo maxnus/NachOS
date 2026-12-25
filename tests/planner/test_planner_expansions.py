@@ -5,7 +5,7 @@ import pytest
 from planner_support import A_FULL_BASE, best_plan, game_start, start_seconds, whole_over_any_horizon
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import Reward, Solver, WorkerBuild
-from sc2nachos.extensions.planner._plan_variables import PlannedExpansion
+from sc2nachos.extensions.planner._plan_inputs import PlannedExpansion
 from sc2nachos.ids import UnitTypeId
 
 

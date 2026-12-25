@@ -7,6 +7,7 @@ import pytest
 from planner_support import TERRAN_MODEL, TWO_SECOND_INTERVALS, best_plan, game_start
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import EconomyModel, PlannerState, Reward
+from sc2nachos.extensions.planner._plan_inputs import PlanInputs
 from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.extensions.planner._planner import fluid_after_seconds_of
 from sc2nachos.ids import UnitTypeId, UpgradeId
@@ -134,7 +135,7 @@ class TestFluidAfter:
         items = TERRAN_MODEL.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
 
         def whole_numbers(fluid_after: GameTime) -> int:
-            program = PlanProgram(
+            inputs = PlanInputs(
                 items=items,
                 model=TERRAN_MODEL,
                 edges=TWO_SECOND_INTERVALS.edge_seconds(GameTime(seconds=60)),
@@ -148,6 +149,7 @@ class TestFluidAfter:
                 unlock_fraction=0.0,
                 spendable_income_fraction=0.5,
             )
+            program = PlanProgram(inputs)
             return program.linear_program.integral_count
 
         assert whole_numbers(GameTime.ZERO) == 0

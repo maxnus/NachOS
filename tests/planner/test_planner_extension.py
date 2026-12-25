@@ -13,8 +13,8 @@ from planner_support import GEYSER_OFFSETS, NATURAL_CENTER, NODE_LIMIT, main_bas
 from sc2nachos import Api, Expansion, GameTime
 from sc2nachos.events import TurnEvent
 from sc2nachos.extensions.planner import BuildPlan, EconomyModel, Planner, Reward, Solver
+from sc2nachos.extensions.planner._plan_inputs import PlannedExpansion
 from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._plan_variables import PlannedExpansion
 from sc2nachos.extensions.planner._planner import planned_expansions_of
 from sc2nachos.ids import UnitTypeId
 from support import ScriptedGame, make_game_info, make_observation, make_unit, shipped_game_data

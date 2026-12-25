@@ -60,8 +60,8 @@ from sc2nachos.extensions.planner import (
     WeightSegment,
     WorkerBuild,
 )
+from sc2nachos.extensions.planner._plan_inputs import PlanInputs, PlannedExpansion
 from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._plan_variables import PlannedExpansion
 from sc2nachos.extensions.planner._planner import fluid_after_seconds_of
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.ids import UnitTypeId, UpgradeId
@@ -387,7 +387,7 @@ def _solve_and_print(
     planned_from = _game_start() if state is None else state
     planned_by = _economy_walking(_NO_WALKS) if economy is None else economy
     started = time.perf_counter()
-    program = PlanProgram(
+    inputs = PlanInputs(
         items=items,
         model=model,
         edges=grid.edge_seconds(horizon),
@@ -403,6 +403,7 @@ def _solve_and_print(
         unlock_fraction=_UNLOCK_FRACTION,
         spendable_income_fraction=_SPENDABLE_INCOME_FRACTION,
     )
+    program = PlanProgram(inputs)
     built = time.perf_counter() - started
     plan = program.solve(time_limit=time_limit, solver=solver, node_limit=None, relative_gap=1e-4)
     intervals = len(grid.edges(horizon)) - 1

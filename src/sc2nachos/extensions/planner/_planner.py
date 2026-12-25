@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, final
 
 from sc2nachos.extensions.planner._economy_model import EconomyModel
 from sc2nachos.extensions.planner._milp import Solver, check_gurobi_starts
+from sc2nachos.extensions.planner._plan_inputs import PlanInputs, PlannedExpansion
 from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._plan_variables import PlannedExpansion
 from sc2nachos.extensions.planner._planner_state import (
     PlannerState,
     fields_and_free_geysers_of,
@@ -237,15 +237,14 @@ class Planner:
         if any(limit < 0 for limit in start_limits.values()):
             raise ValueError(f"start limits must not be negative: {dict(start_limits)}")
         _check_solve_limits(time_limit=time_limit, node_limit=node_limit, relative_gap=relative_gap)
-        edges = self._grid.edge_seconds(horizon)
         items = self._model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
         if state is None:
             state = self.read_state()
         state = state_without_expected_losses(state, expected_losses, model=self._model)
-        program = PlanProgram(
+        inputs = PlanInputs(
             items=items,
             model=self._model,
-            edges=edges,
+            edges=self._grid.edge_seconds(horizon),
             state=state,
             reward=reward,
             economy=economy,
@@ -258,7 +257,7 @@ class Planner:
             unlock_fraction=self._unlock_fraction,
             spendable_income_fraction=self._spendable_income_fraction,
         )
-        plan = program.solve(
+        plan = PlanProgram(inputs).solve(
             solver=self._solver, time_limit=time_limit, node_limit=node_limit, relative_gap=relative_gap
         )
         if plan is not None:

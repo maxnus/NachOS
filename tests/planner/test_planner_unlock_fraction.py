@@ -7,6 +7,7 @@ import pytest
 from planner_support import TERRAN_MODEL, WALKING_6_SECONDS_TO_EVERY_STRUCTURE, best_plan, game_start, start_seconds
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import BuildPlan, Reward, TimeGrid
+from sc2nachos.extensions.planner._plan_inputs import PlanInputs
 from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
@@ -94,7 +95,7 @@ class TestUnlockFraction:
         state = game_start(units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.BARRACKS: 1})
 
         def whole_numbers(factory_fluid_after: GameTime, *, unlock_fraction: float) -> int:
-            program = PlanProgram(
+            inputs = PlanInputs(
                 items=items,
                 model=TERRAN_MODEL,
                 edges=TimeGrid.uniform(GameTime(seconds=10)).edge_seconds(GameTime(seconds=100)),
@@ -110,6 +111,7 @@ class TestUnlockFraction:
                 unlock_fraction=unlock_fraction,
                 spendable_income_fraction=0.5,
             )
+            program = PlanProgram(inputs)
             return program.linear_program.integral_count
 
         every_start_whole = whole_numbers(GameTime.INFINITE, unlock_fraction=0.0)
