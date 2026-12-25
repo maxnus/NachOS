@@ -93,12 +93,16 @@ include = ["src", "tests", "tools", "examples", ".github/match"]
 # Pyright's default skips every folder named with a dot, .github/match among them; this keeps the rest of the default.
 exclude = ["**/node_modules", "**/__pycache__", ".venv", ".git"]
 pythonVersion = "3.12"
+# A test in a folder under `tests` imports `support` as one beside it does: pytest puts `tests` on the path. With any
+# path given here, `src` is no longer searched unasked.
+extraPaths = ["src", "tests"]
 # protobuf ships type stubs without inline source; nothing to fix on our side.
 reportMissingModuleSource = false
 
 [tool.ruff]
 line-length = 120
-src = ["src", "tests"]
+# `tests/planner` beside `tests`, so that the helpers its tests share sort as the repository's own, as `support` does.
+src = ["src", "tests", "tests/planner"]
 
 [tool.ruff.format]
 # Laid out by `tools/generate_tech_tree.py`, which keeps a mapping's brace beside its parenthesis.

@@ -1,0 +1,178 @@
+"""The build planner's reward: weights, weight curves and terms."""
+
+import math
+from typing import Any
+
+import numpy as np
+import pytest
+
+from sc2nachos import GameTime
+from sc2nachos.extensions.planner import Reward, RewardTerm, WeightCurve, WeightSegment
+from sc2nachos.gametime import TimeCurve, TimeSeries
+from sc2nachos.ids import UnitTypeId, UpgradeId
+
+
+class TestReward:
+    @pytest.mark.parametrize(
+        "segments",
+        [
+            [],
+            [WeightSegment(weight=1.0, end_count=10), WeightSegment(weight=2.0)],
+            [
+                WeightSegment(weight=1.0, end_count=10),
+                WeightSegment(weight=0.5, end_count=5),
+                WeightSegment(weight=0.0),
+            ],
+        ],
+        ids=["no segments", "a weight rising", "a count falling"],
+    )
+    def test_a_curve_that_is_not_concave_raises(self, segments: list[WeightSegment]) -> None:
+        with pytest.raises(ValueError, match="weight curve"):
+            WeightCurve(segments)
+
+    def test_the_last_segments_count_is_ignored(self) -> None:
+        WeightCurve([WeightSegment(weight=1.0, end_count=30), WeightSegment(weight=0.0, end_count=0)])
+
+    def test_two_curves_of_the_same_segments_are_equal_whatever_they_were_handed(self) -> None:
+        segments = [WeightSegment(weight=1.0, end_count=3), WeightSegment(weight=0.5)]
+
+        assert WeightCurve(segments) == WeightCurve(tuple(segments))
+        assert hash(WeightCurve(segments)) == hash(WeightCurve(tuple(segments)))
+
+    def test_a_weight_that_is_neither_a_number_nor_a_curve_raises(self) -> None:
+        segments = [WeightSegment(weight=1.0, end_count=3), WeightSegment(weight=0.5)]
+        with pytest.raises(TypeError, match="a number or a WeightCurve"):
+            Reward.weighted({UnitTypeId.MARINE: segments})  # pyright: ignore[reportArgumentType]
+
+    def test_a_constant_curve_is_one_weight_and_one_up_to_a_count_nothing_past_it(self) -> None:
+        assert WeightCurve.constant(2.0) == WeightCurve([WeightSegment(weight=2.0)])
+        assert WeightCurve.up_to(2.0, 8) == WeightCurve(
+            [WeightSegment(weight=2.0, end_count=8), WeightSegment(weight=0.0)]
+        )
+        assert WeightCurve.up_to(2.0, math.inf) == WeightCurve.constant(2.0)
+
+    @pytest.mark.parametrize("end_count", [math.inf, 0.0, -1.0], ids=["none", "0", "below 0"])
+    def test_a_piece_but_the_last_that_ends_at_no_count_above_0_raises(self, end_count: float) -> None:
+        segments = [WeightSegment(weight=1.0, end_count=end_count), WeightSegment(weight=0.5)]
+        with pytest.raises(ValueError, match="must end at a count above 0"):
+            WeightCurve(segments)
+
+    @pytest.mark.parametrize(
+        "weight", [np.float64(2.0), np.float32(2.0), np.int64(2)], ids=["float64", "float32", "int64"]
+    )
+    def test_a_weight_may_be_a_numpy_number(self, weight: float) -> None:
+        reward = Reward.weighted({UnitTypeId.MARINE: weight}, half_life=None)
+        assert reward.terms[0].weights == WeightCurve.constant(2.0)
+
+    @pytest.mark.parametrize("end_seconds", [30, 60], ids=["before its start", "at its start"])
+    def test_a_term_that_ends_no_later_than_it_starts_raises(self, end_seconds: int) -> None:
+        with pytest.raises(ValueError, match="later than it starts"):
+            RewardTerm.weighted(UnitTypeId.MARINE, 1.0, start=GameTime(seconds=60), end=GameTime(seconds=end_seconds))
+
+    def test_a_terms_factor_is_1_from_its_start_and_0_from_its_end(self) -> None:
+        term = RewardTerm.weighted(UnitTypeId.MARINE, 1.0, start=GameTime(seconds=30), end=GameTime(seconds=60))
+        factors = [term.time_factor_at(GameTime(seconds=seconds)) for seconds in (28, 30, 58, 60)]
+        assert factors == [0.0, 1.0, 1.0, 0.0]
+        assert RewardTerm.weighted(UnitTypeId.MARINE, 1.0).time_factor_at(GameTime(seconds=10_000)) == 1.0
+
+    def test_a_terms_factor_is_what_its_time_factor_gives_between_its_start_and_end(self) -> None:
+        """The function is not asked outside them, where it would give a negative factor here."""
+        term = RewardTerm.weighted(
+            UnitTypeId.MARINE,
+            1.0,
+            start=GameTime(seconds=30),
+            end=GameTime(seconds=60),
+            time_factor=lambda time: (time.seconds - 30) / 10,
+        )
+        factors = [term.time_factor_at(GameTime(seconds=seconds)) for seconds in (20, 30, 50, 60)]
+        assert factors == pytest.approx([0.0, 0.0, 2.0, 0.0])
+
+    def test_a_time_dependent_value_passes_as_a_time_factor_and_as_a_count_factor(self) -> None:
+        """Pyright checks that it does. A curve from none at 30 seconds to 3 at 60, and a series of 2 a step."""
+        rising = TimeCurve([(GameTime(seconds=30), 0.0), (GameTime(seconds=60), 3.0)])
+        recorded = TimeSeries(np.full(2000, 2.0), GameTime.ZERO, 2000)
+        term = RewardTerm.weighted(
+            UnitTypeId.MARINE, WeightCurve.up_to(1.0, 4.0), time_factor=rising, count_factor=recorded
+        )
+        assert term.time_factor_at(GameTime(seconds=50)) == pytest.approx(2.0)
+        assert term.count_factor_at(GameTime(seconds=50)) == 2.0
+
+    @pytest.mark.parametrize("factor", [-0.5, math.inf, math.nan], ids=["negative", "infinite", "not a number"])
+    def test_a_time_factor_that_is_negative_or_not_finite_raises(self, factor: float) -> None:
+        term = RewardTerm.weighted(UnitTypeId.MARINE, 1.0, time_factor=lambda _: factor)
+        with pytest.raises(ValueError, match="time factor"):
+            term.time_factor_at(GameTime(seconds=10))
+
+    def test_a_terms_count_factor_is_what_its_function_gives_and_1_without_one(self) -> None:
+        term = RewardTerm.weighted(
+            UnitTypeId.MARINE, WeightCurve.up_to(1.0, 4.0), count_factor=lambda time: time.seconds / 60
+        )
+        assert term.count_factor_at(GameTime(seconds=90)) == pytest.approx(1.5)
+        assert term.count_factor_at(GameTime.ZERO) == 0.0
+        assert (
+            RewardTerm.weighted(UnitTypeId.MARINE, WeightCurve.up_to(1.0, 4.0)).count_factor_at(GameTime(seconds=90))
+            == 1.0
+        )
+
+    @pytest.mark.parametrize("factor", [-0.5, math.inf, math.nan], ids=["negative", "infinite", "not a number"])
+    def test_a_count_factor_that_is_negative_or_not_finite_raises(self, factor: float) -> None:
+        term = RewardTerm.weighted(UnitTypeId.MARINE, WeightCurve.up_to(1.0, 4.0), count_factor=lambda _: factor)
+        with pytest.raises(ValueError, match="count factor"):
+            term.count_factor_at(GameTime(seconds=10))
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [{"half_life": GameTime.ZERO}, {"terminal_time": GameTime(seconds=-1)}, {"resource_weight": -1e-4}],
+        ids=["a half-life of 0", "a negative terminal time", "a negative weight on the stock"],
+    )
+    def test_a_bad_discount_tail_or_resource_weight_raises(self, arguments: dict[str, Any]) -> None:
+        with pytest.raises(ValueError):
+            Reward(**arguments)
+
+    def test_by_default_a_seconds_worth_halves_over_three_minutes(self) -> None:
+        assert Reward().half_life == GameTime(minutes=3)
+        assert Reward.weighted({UnitTypeId.MARINE: 1.0}).half_life == GameTime(minutes=3)
+
+    def test_the_unit_types_it_values_are_those_its_terms_count(self) -> None:
+        reward = Reward.weighted(
+            {UnitTypeId.MARINE: 1.0, UnitTypeId.MEDIVAC: WeightCurve.constant(1.0)},
+            terms=[
+                RewardTerm.weighted({UnitTypeId.VIKING: 1.0, UnitTypeId.THOR: 2.0}, WeightCurve.up_to(1.0, 8.0)),
+                RewardTerm.weighted(UnitTypeId.BUNKER, WeightCurve.up_to(1.0, 2.0)),
+            ],
+            half_life=None,
+        )
+        assert reward.unit_types == {
+            UnitTypeId.MARINE,
+            UnitTypeId.MEDIVAC,
+            UnitTypeId.VIKING,
+            UnitTypeId.THOR,
+            UnitTypeId.BUNKER,
+        }
+
+    def test_the_upgrades_it_values_are_those_weighted_and_those_its_terms_require(self) -> None:
+        reward = Reward(
+            terms=[RewardTerm.weighted(UnitTypeId.MARINE, 0.3, requirements=[UpgradeId.COMBAT_SHIELD])],
+            upgrade_weights={UpgradeId.STIMPACK: 1.0},
+            half_life=None,
+        )
+        assert reward.upgrades == {UpgradeId.COMBAT_SHIELD, UpgradeId.STIMPACK}
+
+    def test_a_negative_weight_in_a_term_that_requires_an_upgrade_raises(self) -> None:
+        with pytest.raises(ValueError, match="negative"):
+            RewardTerm.weighted(UnitTypeId.MARINE, -1.0, requirements=[UpgradeId.COMBAT_SHIELD])
+
+    def test_the_unit_types_a_combination_counts_are_those_of_all_its_groups(self) -> None:
+        healed = RewardTerm.combination(
+            [{UnitTypeId.MEDIVAC: 8.0}, {UnitTypeId.MARINE: 1.0, UnitTypeId.MARAUDER: 2.0}], 0.3
+        )
+        assert healed.unit_types == {UnitTypeId.MEDIVAC, UnitTypeId.MARINE, UnitTypeId.MARAUDER}
+        assert Reward(terms=[healed], half_life=None).unit_types == healed.unit_types
+
+    def test_a_negative_weight_on_a_combination_raises(self) -> None:
+        with pytest.raises(ValueError, match="negative"):
+            RewardTerm.combination([{UnitTypeId.MEDIVAC: 8.0}, {UnitTypeId.MARINE: 1.0}], -0.3)
+
+    def test_a_term_of_no_group_raises(self) -> None:
+        with pytest.raises(ValueError, match="group"):
+            RewardTerm.combination([], 0.3)
