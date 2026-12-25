@@ -188,7 +188,7 @@ class PlanVariables:
         `fluid_after_seconds`, and every one for an upgrade a term of the reward requires, a share of which would
         unlock that share of all the term could ever be worth, far more than of what its units are."""
         inputs = self.inputs
-        required = frozenset[UpgradeId]().union(*(term.requirements for term in inputs.reward.terms))
+        required = frozenset[UpgradeId]().union(*(term.required_upgrades for term in inputs.reward.terms))
         return [
             np.ones(self.interval_count, dtype=bool)
             if item.upgrade in required

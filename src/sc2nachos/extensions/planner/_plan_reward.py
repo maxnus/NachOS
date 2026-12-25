@@ -71,7 +71,8 @@ def _worth_of(variables: PlanVariables, term: RewardTerm) -> RowExpression:
         [term.count_factor_at(time) if is_counted else 1.0 for time, is_counted in zip(ends, counted, strict=True)]
     )
     counts = [_count_of(variables, group) for group in term.groups]
-    if len(counts) == 1 and len(term.weights.segments) == 1 and not term.requirements:
+    requirements_met = _requirements_met(variables, term)
+    if len(counts) == 1 and len(term.weights.segments) == 1 and not requirements_met:
         return worth.add_expression(counts[0], factors * term.weights.segments[0].weight)
 
     values = variables.program.add_variables(int(counted.sum()), lower=-math.inf)
@@ -88,16 +89,38 @@ def _worth_of(variables: PlanVariables, term: RewardTerm) -> RowExpression:
             ends_at = segment.end_count * count_factors
             worth_before = worth_before + segment.weight * (ends_at - count_before)
             count_before = ends_at
-    if term.requirements:
+    if requirements_met:
         most_counted = _most_counted_by(variables, term)
         most_worth = np.array(
             [_worth_at(term.weights.segments, most_counted, count_factor=factor) for factor in count_factors.tolist()]
         )
-        for upgrade in sorted(term.requirements):
-            not_done = RowExpression(intervals).add_expression(worth)
-            not_done.add_expression(variables.upgrade_done(upgrade, at_end=True), -most_worth * factors)
-            variables.program.add_constraints(not_done.selected_rows(counted), upper=0.0)
+        for is_met in requirements_met:
+            while_unmet = RowExpression(intervals).add_expression(worth)
+            while_unmet.add_expression(is_met, -most_worth * factors)
+            variables.program.add_constraints(while_unmet.selected_rows(counted), upper=0.0)
     return worth
+
+
+def _requirements_met(variables: PlanVariables, term: RewardTerm) -> list[RowExpression]:
+    """Whether each requirement of `term` is met at each interval's end, 0 or 1, an expression a requirement: each
+    upgrade it requires done, and a unit of each type it requires alive, two types that count as one being one
+    requirement."""
+    model = variables.inputs.model
+    required_unit_types = {model.unit_type_counted_as(unit_type) for unit_type in term.required_unit_types}
+    upgrades_done = [variables.upgrade_done(upgrade, at_end=True) for upgrade in sorted(term.required_upgrades)]
+    return upgrades_done + [_whether_alive(variables, unit_type) for unit_type in sorted(required_unit_types)]
+
+
+def _whether_alive(variables: PlanVariables, unit_type: UnitTypeId) -> RowExpression:
+    """Whether a unit of `unit_type` is alive at each interval's end, 0 or 1: a whole variable an interval, held at no
+    more than the units of the type alive then, which the reward raises to 1 where there is one."""
+    intervals = variables.interval_count
+    is_alive = variables.program.add_variables(intervals, upper=1.0, integral=True)
+    whether_alive = RowExpression(intervals).add_coefficients(is_alive, np.eye(intervals))
+    more_than_alive = RowExpression(intervals).add_expression(whether_alive)
+    more_than_alive.add_expression(variables.count_alive(unit_type, at_end=True), -1.0)
+    variables.program.add_constraints(more_than_alive, upper=0.0)
+    return whether_alive
 
 
 def _count_of(variables: PlanVariables, group: Mapping[UnitTypeId, float]) -> RowExpression:

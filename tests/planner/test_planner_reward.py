@@ -158,15 +158,26 @@ class TestReward:
 
     def test_the_upgrades_it_values_are_those_weighted_and_those_its_terms_require(self) -> None:
         reward = Reward(
-            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 0.3, requirements=[UpgradeId.COMBAT_SHIELD])],
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 0.3, required_upgrades=[UpgradeId.COMBAT_SHIELD])],
             upgrade_weights={UpgradeId.STIMPACK: 1.0},
             half_life=None,
         )
         assert reward.upgrades == {UpgradeId.COMBAT_SHIELD, UpgradeId.STIMPACK}
 
-    def test_a_negative_weight_in_a_term_that_requires_an_upgrade_raises(self) -> None:
+    def test_the_unit_types_it_involves_are_those_its_terms_count_and_those_they_require(self) -> None:
+        with_an_armory = RewardTerm.from_units(UnitTypeId.HELLION, 0.3, required_unit_types=[UnitTypeId.ARMORY])
+        assert with_an_armory.required_unit_types == {UnitTypeId.ARMORY}
+        assert with_an_armory.unit_types == {UnitTypeId.HELLION}
+        assert Reward(terms=[with_an_armory], half_life=None).unit_types == {UnitTypeId.HELLION, UnitTypeId.ARMORY}
+
+    @pytest.mark.parametrize(
+        "requirements",
+        [{"required_upgrades": [UpgradeId.COMBAT_SHIELD]}, {"required_unit_types": [UnitTypeId.ARMORY]}],
+        ids=["an upgrade", "a unit type"],
+    )
+    def test_a_negative_weight_in_a_term_with_requirements_raises(self, requirements: dict[str, Any]) -> None:
         with pytest.raises(ValueError, match="negative"):
-            RewardTerm.from_units(UnitTypeId.MARINE, -1.0, requirements=[UpgradeId.COMBAT_SHIELD])
+            RewardTerm.from_units(UnitTypeId.MARINE, -1.0, **requirements)
 
     def test_a_term_from_units_takes_one_type_types_counted_together_or_groups_of_them(self) -> None:
         together = {UnitTypeId.MARINE: 1.0, UnitTypeId.MARAUDER: 2.0}

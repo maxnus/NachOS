@@ -75,7 +75,7 @@ REWARD = Reward.from_unit_weights(
             {UnitTypeId.MARINE: 1, UnitTypeId.MARAUDER: 2},
             WeightCurve.constant(0.25, end_count=70),
             time_factor=ARMY_WORTH_RISING,
-            requirements=[UpgradeId.STIMPACK],
+            required_upgrades=[UpgradeId.STIMPACK],
         ),
     ],
     upgrade_weights={

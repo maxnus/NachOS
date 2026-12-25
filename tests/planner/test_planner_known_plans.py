@@ -650,7 +650,7 @@ class TestKnownPlans:
                     UnitTypeId.MARINE,
                     WeightCurve.constant(1.0, end_count=2.0),
                     count_factor=lambda _: 4.0,
-                    requirements=[UpgradeId.COMBAT_SHIELD],
+                    required_upgrades=[UpgradeId.COMBAT_SHIELD],
                 ),
                 RewardTerm.from_units(UnitTypeId.MARINE, WeightCurve.constant(1.0, end_count=8.0)),
             )
@@ -699,7 +699,7 @@ class TestKnownPlans:
             mineral_fields=0,
         )
         with_the_shield = Reward(
-            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, requirements=[UpgradeId.COMBAT_SHIELD])],
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, required_upgrades=[UpgradeId.COMBAT_SHIELD])],
             half_life=None,
         )
         plan = best_plan(state, with_the_shield, horizon_seconds=120, fluid_after=whole_over_any_horizon)
@@ -720,7 +720,7 @@ class TestKnownPlans:
             mineral_fields=0,
         )
         with_the_shield = Reward(
-            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, requirements=[UpgradeId.COMBAT_SHIELD])],
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, required_upgrades=[UpgradeId.COMBAT_SHIELD])],
             half_life=None,
         )
         plan = best_plan(state, with_the_shield, horizon_seconds=120, fluid_after=lambda _: GameTime.ZERO)
@@ -741,7 +741,7 @@ class TestKnownPlans:
             upgrades=frozenset({UpgradeId.COMBAT_SHIELD}),
         )
         with_the_shield = Reward(
-            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, requirements=[UpgradeId.COMBAT_SHIELD])],
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, required_upgrades=[UpgradeId.COMBAT_SHIELD])],
             half_life=None,
         )
         required, weighted = (
@@ -751,6 +751,78 @@ class TestKnownPlans:
 
         assert required.reward == pytest.approx(weighted.reward)
         assert start_seconds(required, UnitTypeId.MARINE) == start_seconds(weighted, UnitTypeId.MARINE)
+
+    def test_a_term_that_requires_a_unit_type_is_worth_nothing_until_one_is_alive(self) -> None:
+        """An armory for 150 of the 450 minerals, started after the SCV's walk of 6 seconds and done by the edge at 54,
+        and a hellion for each 100 left, done by 22, 44 and 66. Counted at the ends of the intervals of 2 seconds from
+        54 to the horizon at 120: two hellions at 6 of them and three at 28."""
+        state = game_start(
+            minerals=450.0,
+            vespene=100.0,
+            supply_used=0.0,
+            supply_cap=100.0,
+            units={UnitTypeId.SCV: 1, UnitTypeId.FACTORY: 1},
+            mineral_fields=0,
+            free_geysers=0,
+        )
+        with_an_armory = Reward(
+            terms=[RewardTerm.from_units(UnitTypeId.HELLION, 1.0, required_unit_types=[UnitTypeId.ARMORY])],
+            half_life=None,
+            resource_weight=0.0,
+        )
+        plan = best_plan(state, with_an_armory, horizon_seconds=120, fluid_after=whole_over_any_horizon)
+
+        assert start_seconds(plan, UnitTypeId.ARMORY) == [6.0]
+        assert len(start_seconds(plan, UnitTypeId.HELLION)) == 3
+        assert plan.reward == pytest.approx((6 * 2 + 28 * 3) * 2)
+
+    def test_a_share_of_a_unit_type_a_term_requires_unlocks_nothing(self) -> None:
+        """Vespene for half an armory and no geyser for more, with every start fluid: half an armory is no armory, so
+        the hellions are worth nothing."""
+        state = game_start(
+            minerals=450.0,
+            vespene=TERRAN_MODEL.unit_items[UnitTypeId.ARMORY].cost.vespene / 2,
+            supply_used=0.0,
+            supply_cap=100.0,
+            units={UnitTypeId.SCV: 1, UnitTypeId.FACTORY: 1},
+            mineral_fields=0,
+            free_geysers=0,
+        )
+        with_an_armory = Reward(
+            terms=[RewardTerm.from_units(UnitTypeId.HELLION, 1.0, required_unit_types=[UnitTypeId.ARMORY])],
+            half_life=None,
+            resource_weight=0.0,
+        )
+        plan = best_plan(state, with_an_armory, horizon_seconds=120, fluid_after=lambda _: GameTime.ZERO)
+
+        assert plan.reward == pytest.approx(0.0, abs=1e-6)
+
+    def test_a_term_that_requires_a_unit_type_the_state_has_is_worth_what_its_weight_is(self) -> None:
+        """A hellbat counts as a hellion, and a term that requires both requires one type."""
+        state = game_start(
+            minerals=450.0,
+            supply_used=0.0,
+            supply_cap=100.0,
+            units={UnitTypeId.SCV: 1, UnitTypeId.FACTORY: 1, UnitTypeId.ARMORY: 1, UnitTypeId.HELLION: 1},
+            mineral_fields=0,
+        )
+        requiring = RewardTerm.from_units(
+            UnitTypeId.HELLION, 1.0, required_unit_types=[UnitTypeId.ARMORY, UnitTypeId.HELLION, UnitTypeId.HELLBAT]
+        )
+        required, weighted = (
+            best_plan(state, reward, horizon_seconds=60)
+            for reward in (
+                Reward(terms=[requiring], half_life=None),
+                Reward.from_unit_weights({UnitTypeId.HELLION: 1.0}, half_life=None),
+            )
+        )
+
+        assert required.reward == pytest.approx(weighted.reward)
+
+    def test_a_term_that_requires_a_unit_type_terran_does_not_make_raises(self) -> None:
+        requiring = RewardTerm.from_units(UnitTypeId.MARINE, 1.0, required_unit_types=[UnitTypeId.SPAWNING_POOL])
+        with pytest.raises(ValueError, match="cannot make SPAWNING_POOL"):
+            best_plan(game_start(), Reward(terms=[requiring], half_life=None), horizon_seconds=10)
 
     def test_a_combination_buys_no_more_of_a_group_than_its_scarcest_group_allows(self) -> None:
         """Two medivacs and no starport for more, each healing two marines: four marines are worth something and a
@@ -817,7 +889,7 @@ class TestKnownPlans:
         required, without = (
             best_plan(state, Reward(terms=[healed], half_life=None), horizon_seconds=80)
             for healed in (
-                RewardTerm.from_units(groups, 1.0, requirements=[UpgradeId.COMBAT_SHIELD]),
+                RewardTerm.from_units(groups, 1.0, required_upgrades=[UpgradeId.COMBAT_SHIELD]),
                 RewardTerm.from_units(groups, 1.0),
             )
         )

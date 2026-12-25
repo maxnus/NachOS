@@ -42,7 +42,8 @@ Later seconds count less, by the reward's `half_life`.
   best type for its cost. `WeightCurve.constant(1.0, end_count=8)` is a count of 8 the bot wants, and nothing past
   it.
 - **A `RewardTerm`** is for anything more, and a reward takes any number as its `terms`: several unit types counted
-  together, a worth between two game times or one that changes with the time, and a worth that needs an upgrade first.
+  together, a worth between two game times or one that changes with the time, and a worth that needs an upgrade done
+  or a unit of some type alive first, as hellions worth more once an armory stands.
   `RewardTerm.from_units` builds one, and handed a list of groups, one for units worth something only together, as
   medivacs and the infantry they heal.
 - **`upgrade_weights`** are what each upgrade done is worth.
@@ -72,7 +73,7 @@ minutes a plan's first steps get worse.
 
 [`examples/terran_planner_bot.py`](../examples/terran_planner_bot.py) is a whole bot that carries plans out so, for a
 reward on SCVs, marines and marauders, more in a mix, with Stimpack and as the game goes on, and five upgrades: a term
-of two groups, a term with `requirements` and a `time_factor`. It plans every 20 seconds and starts the
+of two groups, a term with `required_upgrades` and a `time_factor`. It plans every 20 seconds and starts the
 items due in the plan's order, each as soon as a unit can make it, setting aside the cost of one it cannot pay for yet
 so that nothing after it spends that money first. It keeps as many SCVs at its refineries as the plan has collecting
 now.
