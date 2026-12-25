@@ -199,7 +199,6 @@ class RewardTerm:
 class Reward:
     """What a plan is worth, summed over its horizon a second at a time: the units the plan expects alive, each second
     worth what its `terms` give their counts, and the upgrades it expects done, each second discounted by `half_life`.
-    Only what is expected to survive counts, by the loss rates handed to `Planner.plan_now`.
 
     `terminal_time` counts the state at the horizon for that much longer, as if it lasted, discounted alike. The stock
     left at the horizon is worth `resource_weight` a mineral and a vespene besides. `from_unit_weights` builds one from

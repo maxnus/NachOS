@@ -14,6 +14,7 @@ from sc2nachos.extensions.planner._planner_state import (
     PlannerState,
     fields_and_free_geysers_of,
     read_planner_state,
+    state_without_expected_losses,
 )
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.extensions.planner._time_grid import TimeGrid
@@ -26,10 +27,9 @@ if TYPE_CHECKING:
     from sc2nachos.extensions.planner._build_plan import BuildPlan
     from sc2nachos.extensions.planner._reward import Reward
     from sc2nachos.extensions.planner._terran_model import ProductionItem
-    from sc2nachos.gametime import TimeDependent
     from sc2nachos.ids import UpgradeId
 
-_NO_LOSSES: Mapping[UnitTypeId, float | TimeDependent[float]] = MappingProxyType({})
+_NO_LOSSES: Mapping[UnitTypeId, int] = MappingProxyType({})
 _NO_LIMITS: Mapping[UnitTypeId | UpgradeId, int] = MappingProxyType({})
 
 
@@ -100,7 +100,7 @@ class Planner:
       come from the game's data.
     - A plan considers only what the reward values, what that needs, and the economy: SCVs, supply depots, command
       centers, orbital commands and refineries.
-    - A unit counts as one type whatever form it is in, in the reward, the loss rates and the state alike: a flying
+    - A unit counts as one type whatever form it is in, in the reward, the expected losses and the state alike: a flying
       barracks as a barracks, a sieged tank as a siege tank, a rich refinery as a refinery. A hellbat counts as a
       hellion, which needs no armory, so a plan makes hellions, and an armory only if the reward values one.
     - Workers are pooled: the planner does not know which base a worker, a mineral field or a refinery is at, and takes
@@ -185,7 +185,7 @@ class Planner:
         horizon: GameTime = GameTime(minutes=5),
         state: PlannerState | None = None,
         economy: EconomyModel = EconomyModel(),
-        loss_rates: Mapping[UnitTypeId, float | TimeDependent[float]] = _NO_LOSSES,
+        expected_losses: Mapping[UnitTypeId, int] = _NO_LOSSES,
         start_limits: Mapping[UnitTypeId | UpgradeId, int] = _NO_LIMITS,
         expansions: Sequence[Expansion] = (),
         time_limit: float | None = 3.0,
@@ -203,12 +203,11 @@ class Planner:
 
         `economy` says what workers bring in and how long they walk to build.
 
-        `loss_rates` says how fast the bot expects to lose units of each type: the share of them lost each second. The
-        plan then counts only the units it expects to still be alive, of those alive now and of those it makes. A rate
-        is a number, or a `TimeDependent` for a rate that changes during the game: a `TimeCurve`, a `TimeSeries` that
-        covers the plan, or a function in a `TimeFunction`. It is read at every game step of the plan, so a short peak
-        works as a loss all at once: `-math.log(0.7)` for one second loses 30% of the units alive then. Two types that
-        count as one unit, a hellion and a hellbat, take the higher of their rates.
+        `expected_losses` is the units the bot is sure to lose shortly, how many of each type: a barracks about to
+        fall, say. The plan starts without them: they make nothing, are worth nothing, take no supply and give none.
+        Nothing else changes: what such a unit is making stays in the plan, and so do the mineral fields and gas
+        buildings, since the state does not say which unit they belong to. A bot that loses a whole base changes the
+        `state` it hands over instead.
 
         `start_limits` is the most a plan may start of a unit type or an upgrade, none for 0, not counting what is
         already in production. It is for what the bot will not make: a reactor it does not build, or an orbital command
@@ -230,15 +229,11 @@ class Planner:
         larger gap ends the solve sooner, with a plan that may be worth that much less.
 
         Raises `ValueError` for a unit type or an upgrade in the reward that Terran does not make; a horizon not longer
-        than 0; a `time_limit` or `node_limit` not above 0; a negative `relative_gap`, loss rate or start limit; a loss
-        rate from a `TimeDependent` that is negative or not finite; a negative time from `fluid_after` or from
-        `economy`'s `builder_walk_time`; a factor from a term's `time_factor` or `count_factor` that is negative or not
-        finite; or a `state` holding a unit in production that Terran does not make. Raises `TypeError` for a loss rate
-        that is neither a number nor gives one for each of many game steps, as a function not in a `TimeFunction`, and
-        `IndexError` from a loss rate that does not cover a step of the plan, as a `TimeSeries` recorded for fewer.
+        than 0; a `time_limit` or `node_limit` not above 0; a negative `relative_gap`, expected loss or start limit;
+        more expected losses of a type than the state has alive; a negative time from `fluid_after` or from `economy`'s
+        `builder_walk_time`; a factor from a term's `time_factor` or `count_factor` that is negative or not finite; or a
+        `state` holding a unit in production that Terran does not make.
         """
-        if any(not callable(rate) and rate < 0 for rate in loss_rates.values()):
-            raise ValueError(f"loss rates must not be negative: {dict(loss_rates)}")
         if any(limit < 0 for limit in start_limits.values()):
             raise ValueError(f"start limits must not be negative: {dict(start_limits)}")
         _check_solve_limits(time_limit=time_limit, node_limit=node_limit, relative_gap=relative_gap)
@@ -246,6 +241,7 @@ class Planner:
         items = self._model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
         if state is None:
             state = self.read_state()
+        state = state_without_expected_losses(state, expected_losses, model=self._model)
         program = PlanProgram(
             items=items,
             model=self._model,
@@ -253,7 +249,6 @@ class Planner:
             state=state,
             reward=reward,
             economy=economy,
-            loss_rates=loss_rates,
             start_limits=start_limits,
             planned_expansions=planned_expansions_of(self._api, expansions),
             fluid_after_seconds=fluid_after_seconds_of(

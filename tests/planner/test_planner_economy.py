@@ -444,8 +444,8 @@ class TestEconomy:
         )
 
     def test_a_plan_is_found_where_fewer_scvs_are_left_than_the_state_has_collecting(self) -> None:
-        """Six collecting by the state, of three SCVs that are being lost, one of them building a supply depot, and no
-        field to mine: the collectors fall as they must."""
+        """Six collecting by the state, of three SCVs, one of them building a supply depot, and no field to mine: the
+        collectors fall as they must."""
         state = game_start(
             units={UnitTypeId.SCV: 3, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.BARRACKS: 1, UnitTypeId.REFINERY: 1},
             worker_builds=(
@@ -461,7 +461,6 @@ class TestEconomy:
             state,
             Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=40,
-            loss_rates={UnitTypeId.SCV: 0.05},
         )
         assert plan.intervals[0].collectors <= 2.0 + 1e-6
 

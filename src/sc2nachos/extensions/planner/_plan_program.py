@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from sc2nachos.extensions.planner._planner_state import PlannerState
     from sc2nachos.extensions.planner._reward import Reward, RewardTerm, WeightSegment
     from sc2nachos.extensions.planner._terran_model import ProductionItem, TerranModel
-    from sc2nachos.gametime import TimeDependent
 
 
 @final
@@ -43,20 +42,14 @@ class PlanProgram(PlanConstraints):
     of them allow. Workers mine, collect or build, pooled over every field and refinery, in the tiers of `economy`'s
     rates, and each orbital command adds its MULEs' income. A worker more mining or collecting in a tier than the
     interval before, or than `state` has, brings in nothing for `economy`'s `initial_harvest_delay` from the interval's
-    start, a builder back from its structure too, its walk back that much shorter. A unit counts as it survives its loss
-    rate in `loss_rates`, for income, supply and the reward: a unit type's rate is that of the type it counts as, the
-    highest of those of one type, and a number or a `TimeDependent`, read at each game step and summed, so that a peak
-    in it loses its share whatever the grid. Of an item in `start_limits` at most that many start over the plan: a unit
-    type's limit is that of the type it counts as, the lowest of those of one type, and a limit on no item here does
-    nothing. The plan starts at most as many command centers as `planned_expansions` holds, each bringing the geysers
-    of the next of them once done and its fields `economy`'s `new_base_walk_time` later, and one in production brings
-    what `state` says of it, alike.
+    start, a builder back from its structure too, its walk back that much shorter. Of an item in `start_limits` at most
+    that many start over the plan: a unit type's limit is that of the type it counts as, the lowest of those of one
+    type, and a limit on no item here does nothing. The plan starts at most as many command centers as
+    `planned_expansions` holds, each bringing the geysers of the next of them once done and its fields `economy`'s
+    `new_base_walk_time` later, and one in production brings what `state` says of it, alike.
 
     Raises `ValueError` unless `fluid_after_seconds` hold one time for each item, for a negative walk from `economy`'s
-    `builder_walk_time`, for a loss rate from a `TimeDependent` that is negative or not finite, and for a unit in
-    production in `state` of a type that is no item of `model`'s; `TypeError` for a loss rate that is neither a number
-    nor gives one for each of many game steps, as a function of one game time does not; and `IndexError` from a loss
-    rate that does not cover a step of the plan.
+    `builder_walk_time`, and for a unit in production in `state` of a type that is no item of `model`'s.
     """
 
     __slots__ = ("_discount_factors", "_objective")
@@ -70,7 +63,6 @@ class PlanProgram(PlanConstraints):
         state: PlannerState,
         reward: Reward,
         economy: EconomyModel,
-        loss_rates: Mapping[UnitTypeId, float | TimeDependent[float]],
         start_limits: Mapping[UnitTypeId | UpgradeId, int],
         planned_expansions: Sequence[PlannedExpansion],
         fluid_after_seconds: Sequence[float],
@@ -85,7 +77,6 @@ class PlanProgram(PlanConstraints):
             state=state,
             reward=reward,
             economy=economy,
-            loss_rates=loss_rates,
             start_limits=start_limits,
             planned_expansions=planned_expansions,
             fluid_after_seconds=fluid_after_seconds,

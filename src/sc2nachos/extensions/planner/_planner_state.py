@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, final
@@ -139,6 +140,48 @@ def read_planner_state(api: Api[object], *, model: TerranModel) -> PlannerState:
         gas_buildings_with_vespene=gas_buildings_with_vespene,
         vespene_collectors=vespene_collectors,
         free_geysers=max(free_geysers - refineries_not_begun, 0),
+    )
+
+
+def state_without_expected_losses(
+    state: PlannerState, expected_losses: Mapping[UnitTypeId, int], *, model: TerranModel
+) -> PlannerState:
+    """`state` without the units of `expected_losses`, how many of each type the bot expects to lose, each as the type
+    it counts as by `model`: as many fewer units alive, the supply they take given back, and the supply cap at most
+    what the units left provide. At most as many workers collect vespene as SCVs are left. All else is `state`'s: what
+    is in production, and the mineral fields and gas buildings, of which the state does not say whose they are.
+
+    Raises `ValueError` for a negative number, and for more of a type than `state` has alive."""
+    lost: dict[UnitTypeId, int] = {}
+    for unit_type, count in expected_losses.items():
+        if count < 0:
+            raise ValueError(f"expected losses must not be negative: {dict(expected_losses)}")
+        if count:
+            counted = model.unit_type_counted_as(unit_type)
+            lost[counted] = lost.get(counted, 0) + count
+    if not lost:
+        return state
+
+    units = dict(state.units)
+    unit_data = model.game_data.units
+    supply_used = state.supply_used
+    for unit_type, count in lost.items():
+        if count > units.get(unit_type, 0):
+            raise ValueError(
+                f"the state has {units.get(unit_type, 0)} {unit_type.name} alive, fewer than the {count} expected lost"
+            )
+        units[unit_type] -= count
+        supply_used -= unit_data[unit_type].supply_used * count
+    supply_cap = state.supply_cap
+    if any(unit_data[unit_type].supply_provided for unit_type in lost):
+        supply_provided = sum(unit_data[unit_type].supply_provided * count for unit_type, count in units.items())
+        supply_cap = min(supply_cap, supply_provided)
+    return dataclasses.replace(
+        state,
+        units=units,
+        supply_used=max(supply_used, 0.0),
+        supply_cap=supply_cap,
+        vespene_collectors=min(state.vespene_collectors, units.get(UnitTypeId.SCV, 0)),
     )
 
 

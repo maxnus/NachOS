@@ -11,7 +11,6 @@ import numpy as np
 
 from sc2nachos.extensions.planner._economy_model import rate_tiers
 from sc2nachos.extensions.planner._milp import BoolArray, FloatArray, LinearProgram, RowExpression, VariableBlock
-from sc2nachos.extensions.planner._survival import SurvivalShares
 from sc2nachos.extensions.planner._terran_model import SUPPLY_LIMIT
 from sc2nachos.extensions.planner._time_grid import SECONDS_TOLERANCE
 from sc2nachos.ids import UnitTypeId, UpgradeId
@@ -21,7 +20,6 @@ if TYPE_CHECKING:
     from sc2nachos.extensions.planner._planner_state import PlannerState, WorkerBuild
     from sc2nachos.extensions.planner._reward import Reward
     from sc2nachos.extensions.planner._terran_model import ProductionItem, TerranModel
-    from sc2nachos.gametime import TimeDependent
 
 
 @final
@@ -95,7 +93,6 @@ class PlanVariables:
         "_started_mining",
         "_starts_so_far",
         "_state",
-        "_survival",
         "_unlock_fraction",
         "_vespene",
         "_walk_seconds",
@@ -112,7 +109,6 @@ class PlanVariables:
         state: PlannerState,
         reward: Reward,
         economy: EconomyModel,
-        loss_rates: Mapping[UnitTypeId, float | TimeDependent[float]],
         start_limits: Mapping[UnitTypeId | UpgradeId, int],
         planned_expansions: Sequence[PlannedExpansion],
         fluid_after_seconds: Sequence[float],
@@ -140,9 +136,6 @@ class PlanVariables:
         self._planned_expansions = tuple(planned_expansions)
         self._edges: FloatArray = np.asarray(edges, dtype=float)
         self._widths: FloatArray = np.diff(self._edges)
-        self._survival = SurvivalShares(
-            loss_rates, model=model, start=state.time, horizon_seconds=float(self._edges[-1])
-        )
         self._index_of_unit_type = {
             item.unit_type: i for i, item in enumerate(self._items) if item.unit_type is not None
         }
@@ -316,9 +309,9 @@ class PlanVariables:
         """One row: the starts of item `index` over the whole plan."""
         return self._add_starts_to(RowExpression(1), index, 1.0)
 
-    def _starts_done(self, index: int, *, at_end: bool, survive: bool = False, later_by: float = 0.0) -> RowExpression:
-        """The starts of item `index` done by each interval's start, or its end, each as it survives its loss rate from
-        when it is done if `survive`; with `later_by`, those done that many seconds before."""
+    def _starts_done(self, index: int, *, at_end: bool, later_by: float = 0.0) -> RowExpression:
+        """The starts of item `index` done by each interval's start, or its end; with `later_by`, those done that many
+        seconds before."""
         rows = self._row_edges(at_end=at_end)
         completion_edges = (
             self._completion_edges[index]
@@ -326,40 +319,26 @@ class PlanVariables:
             else self._edge_index(self._edges[:-1] + self._items[index].build_seconds + later_by)
         )
         done = (completion_edges[None, :] <= rows[:, None]).astype(float)
-        unit_type = self._items[index].unit_type
-        if survive and unit_type is not None:
-            completed = self._edges[:-1] + self._items[index].build_seconds
-            done *= self._survival.share_surviving(
-                unit_type, completed[None, :], self._edges[rows.astype(int)][:, None]
-            )
         return self._add_starts_to(RowExpression(len(rows)), index, done)
 
-    def _done_by(self, seconds: float, *, at_end: bool, surviving_as: UnitTypeId | None = None) -> FloatArray:
-        """For each interval's start, or its end, whether something done after `seconds` is done, as a unit of the type
-        `surviving_as` survives its loss rate from then."""
-        rows = self._row_edges(at_end=at_end)
-        done = (self._edge_index(np.array([seconds]))[0] <= rows).astype(float)
-        if surviving_as is None:
-            return done
+    def _done_by(self, seconds: float, *, at_end: bool) -> FloatArray:
+        """For each interval's start, or its end, whether something done after `seconds` is done."""
+        return (self._edge_index(np.array([seconds]))[0] <= self._row_edges(at_end=at_end)).astype(float)
 
-        return done * self._survival.share_surviving(surviving_as, seconds, self._edges[rows.astype(int)])
-
-    def _count_alive(self, unit_type: UnitTypeId, *, at_end: bool, survive: bool = True) -> RowExpression:
+    def _count_alive(self, unit_type: UnitTypeId, *, at_end: bool) -> RowExpression:
         """The units of `unit_type` alive at each interval's start, or its end: those alive now, those in production and
-        those the plan starts, less those morphed into another type, each as it survives its loss rate if `survive`."""
+        those the plan starts, less those morphed into another type."""
         rows = self._row_edges(at_end=at_end)
         count = RowExpression(len(rows))
         count.constant = np.full(len(rows), float(self._state.units.get(unit_type, 0)))
-        if survive:
-            count.constant *= self._survival.share_surviving(unit_type, 0.0, self._edges[rows.astype(int)])
         for completion_type, seconds in self._completions:
             if completion_type == unit_type:
-                count.constant += self._done_by(seconds, at_end=at_end, surviving_as=unit_type if survive else None)
+                count.constant += self._done_by(seconds, at_end=at_end)
             elif self._model.unit_items[completion_type].morphed_from == unit_type:
                 count.constant -= self._done_by(seconds, at_end=at_end)
         for index, item in enumerate(self._items):
             if item.unit_type == unit_type:
-                count.add_expression(self._starts_done(index, at_end=at_end, survive=survive))
+                count.add_expression(self._starts_done(index, at_end=at_end))
             elif item.morphed_from == unit_type:
                 count.add_expression(self._starts_done(index, at_end=at_end), -1.0)
         return count

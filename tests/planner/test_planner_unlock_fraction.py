@@ -101,7 +101,6 @@ class TestUnlockFraction:
                 state=state,
                 reward=reward,
                 economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
-                loss_rates={},
                 start_limits={},
                 planned_expansions=(),
                 fluid_after_seconds=[

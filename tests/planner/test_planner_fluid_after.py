@@ -141,7 +141,6 @@ class TestFluidAfter:
                 state=game_start(),
                 reward=reward,
                 economy=EconomyModel(),
-                loss_rates={},
                 start_limits={},
                 planned_expansions=(),
                 fluid_after_seconds=[fluid_after.seconds] * len(items),

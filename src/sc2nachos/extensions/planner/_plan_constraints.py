@@ -126,9 +126,8 @@ class PlanConstraints(PlanVariables):
 
     def _constrain_work_starts(self) -> None:
         """Hold the workers that start to mine or to collect in each interval at no fewer than those of each tier rise
-        by: over what the interval before had left of them, as its SCVs survive, or over those of the state, where every
-        SCV that neither collects nor builds mines. A builder back from its structure is one of them, at minerals or
-        vespene alike."""
+        by: over those of the interval before, or over those of the state, where every SCV that neither collects nor
+        builds mines. A builder back from its structure is one of them, at minerals or vespene alike."""
         if not self._started_mining and not self._started_collecting:
             return
 
@@ -160,8 +159,7 @@ class PlanConstraints(PlanVariables):
         """Hold the workers `started` in each of `tiers` in each interval at no fewer than the tier rises by, from the
         `working_now` in them, as many in each tier as the `sites` now take, the better tiers first."""
         intervals = self._interval_count
-        survival = self._survival.share_surviving(UnitTypeId.SCV, self._edges[:-1], self._edges[1:])
-        risen_by = np.eye(intervals) - np.eye(intervals, k=-1) * survival[None, :]
+        risen_by = np.eye(intervals) - np.eye(intervals, k=-1)
         for tier, started_in_tier in zip(tiers, started, strict=True):
             in_tier_now = min(working_now, float(tier.workers_per_site * sites))
             working_now -= in_tier_now
@@ -182,8 +180,8 @@ class PlanConstraints(PlanVariables):
         return np.maximum(overlap_end - overlap_start, 0.0) / self._widths[:, None]
 
     def _constrain_supply(self) -> None:
-        """The supply taken at most the cap and the game's limit at each interval's start: taken as a unit starts and
-        given back as it is lost, and the cap raised as a supply depot or a command center is done."""
+        """The supply taken at most the cap and the game's limit at each interval's start: taken as a unit starts, and
+        the cap raised as a supply depot or a command center is done."""
         intervals = self._interval_count
         used = RowExpression(intervals)
         used.constant += self._state.supply_used
@@ -197,11 +195,6 @@ class PlanConstraints(PlanVariables):
         for completion_type, seconds in self._completions:
             if provided := self._model.unit_items[completion_type].supply_provided:
                 cap.constant += provided * self._done_by(seconds, at_end=False)
-        for unit_type in self._survival.unit_types_lost:
-            supply = self._model.game_data.units[unit_type].supply_used
-            if supply:
-                used.add_expression(self._count_alive(unit_type, at_end=False, survive=False), -supply)
-                used.add_expression(self._count_alive(unit_type, at_end=False), supply)
         self._constrain_at_most(used, cap, most_used=SUPPLY_LIMIT)
         limit = RowExpression(intervals)
         limit.constant += SUPPLY_LIMIT
@@ -423,7 +416,7 @@ class PlanConstraints(PlanVariables):
                 if granting not in met:
                     granted = RowExpression(self._interval_count)
                     for unit_type in sorted(granting):
-                        granted.add_expression(self._count_alive(unit_type, at_end=False, survive=False))
+                        granted.add_expression(self._count_alive(unit_type, at_end=False))
                     counted = [
                         made
                         for made, other in enumerate(self._items)

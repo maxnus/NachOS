@@ -2,7 +2,7 @@
 game, and a made-up main base."""
 
 import dataclasses
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from s2clientprotocol import raw_pb2, sc2api_pb2
@@ -13,7 +13,6 @@ from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.extensions.planner._plan_variables import PlannedExpansion
 from sc2nachos.extensions.planner._planner import fluid_after_seconds_of
 from sc2nachos.extensions.planner._terran_model import TerranModel
-from sc2nachos.gametime import TimeDependent
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.ids.raw import RawAbilityId
 from sc2nachos.testing import load_game_data
@@ -66,7 +65,6 @@ def best_plan(
     grid: TimeGrid = TWO_SECOND_INTERVALS,
     fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
     economy: EconomyModel = WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
-    loss_rates: Mapping[UnitTypeId, float | TimeDependent[float]] | None = None,
     start_limits: dict[UnitTypeId | UpgradeId, int] | None = None,
     planned_expansions: Sequence[PlannedExpansion] = (),
     max_ignored_overrun: float = 0.25,
@@ -76,8 +74,8 @@ def best_plan(
     found_by: Solver | None = None,
 ) -> BuildPlan:
     """The best plan for `reward` from `state`, over `horizon_seconds` on `grid` with the windows of `fluid_after`, by
-    `economy`, with `loss_rates`, `start_limits`, `max_ignored_overrun` and `unlock_fraction`, solved by `solver` and
-    proven best by `found_by`, `solver` unless given."""
+    `economy`, with `start_limits`, `max_ignored_overrun` and `unlock_fraction`, solved by `solver` and proven best by
+    `found_by`, `solver` unless given."""
     items = TERRAN_MODEL.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
     program = PlanProgram(
         items=items,
@@ -86,7 +84,6 @@ def best_plan(
         state=state,
         reward=reward,
         economy=economy,
-        loss_rates=loss_rates or {},
         start_limits=start_limits or {},
         planned_expansions=planned_expansions,
         fluid_after_seconds=fluid_after_seconds_of(items, fluid_after=fluid_after, state=state, economy=economy),

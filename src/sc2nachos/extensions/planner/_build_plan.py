@@ -60,9 +60,8 @@ class PlanMoment:
     workers and MULEs to bring in from then to `time`."""
     units: Mapping[UnitTypeId, float]
     """How many finished units of each type are expected alive at `time`. A unit in production is not counted until it
-    is done. A number is a fraction where the plan starts units in fractions or a loss rate applies. It holds every
-    unit type the planner considered, and every type the state held or had in production, at 0 where none is
-    expected."""
+    is done. A number is a fraction where the plan starts units in fractions. It holds every unit type the planner
+    considered, and every type the state held or had in production, at 0 where none is expected."""
     upgrades: Mapping[UpgradeId, float]
     """How much of each upgrade is expected done at `time`: 1 for one that is done, 0 for one that is not, and a share
     between them where the plan researches an upgrade in fractions, as it does far ahead. An upgrade being researched
@@ -100,8 +99,8 @@ class PlanDeviation:
 
     Read together, they say where a plan was off. Less in `collected_resources` than expected is the economy's: the
     workers brought in less than `EconomyModel` has them bring. As much collected and more in `resources` is the bot's,
-    which started less than the plan had it start. As much of both and fewer `units` is units lost, which `loss_rates`
-    are for. Less of an upgrade is a research the bot started late or not at all.
+    which started less than the plan had it start. As much of both and fewer `units` is units lost. Less of an upgrade
+    is a research the bot started late or not at all.
     """
 
     time: GameTime

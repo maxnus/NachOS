@@ -21,7 +21,6 @@ toy's cases do not, as the toy did not:
 - `rewards`: its run9, the linear reward against the concave one.
 - `enemy`: its run10, covering an enemy armored, turning to air at 4:00, or air.
 - `walks`: its run11, no walks against Terran's.
-- `losses`: its run12, losing army units at 0.002 a second, or workers at 0.001.
 - `discount`: its run2's discount, the linear reward at each half-life given by `--half-lives`.
 - `replans`: a plan made in the middle of a game, as a bot asks for most of its plans: from two made-up states, two
   bases at 3:00 and at 6:00 with units in production and three SCVs at each refinery, with the reference's grid,
@@ -183,7 +182,6 @@ _TOY_WALKS = {
 }
 _REFERENCE_WALK_SECONDS = 6.0
 _NO_WALKS: Mapping[UnitTypeId, float] = MappingProxyType({})
-_NO_LOSSES: Mapping[UnitTypeId, float] = MappingProxyType({})
 # The toy's run8: townhalls, their morphs and the structures that make or research something, whole over the horizon.
 _WHOLE_OVER_THE_HORIZON_IN_THE_TOY = frozenset(
     {
@@ -380,12 +378,11 @@ def _solve_and_print(
     horizon: GameTime,
     fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
     economy: EconomyModel | None = None,
-    loss_rates: Mapping[UnitTypeId, float] = _NO_LOSSES,
     state: PlannerState | None = None,
 ) -> BuildPlan | None:
     """Plan for `reward` from `state`, the game's start if `None`, over `horizon` on `grid` within `time_limit` seconds,
     with the windows of whole starts `fluid_after` gives, as `Planner` takes it, by `economy`, with no walks if `None`,
-    and `loss_rates`, and print what came of it."""
+    and print what came of it."""
     items = model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
     planned_from = _game_start() if state is None else state
     planned_by = _economy_walking(_NO_WALKS) if economy is None else economy
@@ -397,7 +394,6 @@ def _solve_and_print(
         state=planned_from,
         reward=reward,
         economy=planned_by,
-        loss_rates=loss_rates,
         start_limits=_START_LIMITS,
         planned_expansions=_NEW_BASES,
         fluid_after_seconds=fluid_after_seconds_of(
@@ -606,29 +602,6 @@ def _run_walks(
         )
 
 
-def _run_losses(
-    model: TerranModel, time_limit: float, solver: Solver, _: Sequence[GameTime | None], horizon: GameTime
-) -> None:
-    """Army units lost at 0.002 a second, or workers at 0.001."""
-    reward = Reward.from_unit_weights(_TOY_WEIGHTS, half_life=None, resource_weight=0.0)
-    for label, rates in (
-        ("army lost at 0.002/s", dict.fromkeys(_TOY_WEIGHTS, 0.002)),
-        ("workers lost at 0.001/s", {UnitTypeId.SCV: 0.001}),
-    ):
-        plan = _solve_and_print(
-            label,
-            model,
-            reward,
-            grid=_TOY_DOUBLING_GRID,
-            time_limit=time_limit,
-            solver=solver,
-            horizon=horizon,
-            loss_rates=rates,
-        )
-        if plan is not None:
-            _print_starts_by_minute(plan, (UnitTypeId.MARINE, UnitTypeId.MARAUDER, UnitTypeId.BARRACKS, UnitTypeId.SCV))
-
-
 def _run_discount(
     model: TerranModel, time_limit: float, solver: Solver, half_lives: Sequence[GameTime | None], horizon: GameTime
 ) -> None:
@@ -678,7 +651,6 @@ _CASE_RUNNERS: Mapping[str, Callable[[TerranModel, float, Solver, Sequence[GameT
     "rewards": _run_rewards,
     "enemy": _run_enemy,
     "walks": _run_walks,
-    "losses": _run_losses,
     "discount": _run_discount,
     "replans": _run_replans,
     "items": _run_items,

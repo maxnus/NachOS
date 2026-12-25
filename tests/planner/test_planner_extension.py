@@ -16,7 +16,6 @@ from sc2nachos.extensions.planner import BuildPlan, EconomyModel, Planner, Rewar
 from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.extensions.planner._plan_variables import PlannedExpansion
 from sc2nachos.extensions.planner._planner import planned_expansions_of
-from sc2nachos.gametime import TimeFunction
 from sc2nachos.ids import UnitTypeId
 from support import ScriptedGame, make_game_info, make_observation, make_unit, shipped_game_data
 
@@ -335,45 +334,6 @@ class TestPlanner:
         assert plans[0] is None
         assert plans[1] is not None
 
-    def test_a_negative_loss_rate_raises(self) -> None:
-        game = ScriptedGame([make_observation(0), make_observation(1)], data=shipped_game_data())
-        api = Api(extensions=Planner)
-
-        @api.on(TurnEvent)
-        def plan_with_a_gain(_: TurnEvent) -> None:
-            api.extensions.plan_now(
-                Reward(half_life=None), horizon=GameTime(seconds=10), loss_rates={UnitTypeId.MARINE: -0.1}
-            )
-
-        with pytest.raises(ValueError, match="loss rates"):
-            api.play(game.joined())
-
-    def test_it_takes_a_loss_rate_that_depends_on_the_game_time(self) -> None:
-        """SCVs lost at 1% a second count as they do with that rate as a number: fewer than with none lost."""
-        game = ScriptedGame(
-            [main_base_at(0), main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
-        api = Api(extensions=Planner)
-        plans: list[BuildPlan] = []
-
-        @api.on(TurnEvent)
-        def plan_scvs(_: TurnEvent) -> None:
-            reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
-            constant_rate = TimeFunction(lambda _: 0.01)
-            for loss_rates in ({}, {UnitTypeId.SCV: 0.01}, {UnitTypeId.SCV: constant_rate}):
-                plan = api.extensions.plan_now(
-                    reward, horizon=GameTime(seconds=10), loss_rates=loss_rates, time_limit=None, node_limit=NODE_LIMIT
-                )
-                plans.append(_plan_found(plan))
-
-        api.play(game.joined())
-
-        with_none_lost, with_a_number, with_a_function = (
-            plan.intervals[-1].end.units[UnitTypeId.SCV] for plan in plans
-        )
-        assert with_a_function == pytest.approx(with_a_number)
-        assert with_a_function < with_none_lost
-
     def test_a_negative_time_from_fluid_after_raises(self) -> None:
         game = ScriptedGame([make_observation(0), make_observation(1)], data=shipped_game_data())
         api = Api(extensions=lambda api: Planner(api, fluid_after=lambda _: GameTime(seconds=-1)))
@@ -436,15 +396,48 @@ class TestPlanner:
         assert len(start_seconds(without, UnitTypeId.SCV)) > 1
         assert len(start_seconds(limited, UnitTypeId.SCV)) == 1
 
+    def test_it_plans_without_the_units_it_is_told_to_expect_lost(self) -> None:
+        """Four of the main's twelve SCVs expected lost: the plan starts with eight, three of them at its refinery."""
+        game = ScriptedGame(
+            [main_base_at(0), main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
+        )
+        api = Api(extensions=Planner)
+        plans: list[BuildPlan] = []
+
+        @api.on(TurnEvent)
+        def plan_without_four_scvs(_: TurnEvent) -> None:
+            plan = api.extensions.plan_now(
+                Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None),
+                horizon=GameTime(seconds=10),
+                expected_losses={UnitTypeId.SCV: 4},
+                time_limit=None,
+                node_limit=NODE_LIMIT,
+            )
+            plans.append(_plan_found(plan))
+
+        api.play(game.joined())
+
+        assert plans[0].intervals[0].start.units[UnitTypeId.SCV] == 8
+        assert plans[0].intervals[0].miners == pytest.approx(5.0)
+
     @pytest.mark.parametrize(
         "arguments",
         [
             {"start_limits": {UnitTypeId.COMMAND_CENTER: -1}},
+            {"expected_losses": {UnitTypeId.SCV: -1}},
+            {"expected_losses": {UnitTypeId.BARRACKS: 1}},
             {"economy": EconomyModel(builder_walk_time=lambda _: GameTime(seconds=-1))},
         ],
-        ids=["a negative start limit", "a negative walk"],
+        ids=[
+            "a negative start limit",
+            "a negative expected loss",
+            "a loss of a unit it has none of",
+            "a negative walk",
+        ],
     )
-    def test_a_negative_limit_or_walk_raises(self, arguments: dict[str, Any]) -> None:
+    def test_a_negative_limit_loss_or_walk_or_a_loss_of_more_than_there_are_raises(
+        self, arguments: dict[str, Any]
+    ) -> None:
         game = ScriptedGame([make_observation(0), make_observation(1)], data=shipped_game_data())
         api = Api(extensions=Planner)
 

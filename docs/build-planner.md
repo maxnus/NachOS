@@ -86,11 +86,12 @@ Everything the planner assumes of the game is the bot's to read and change, as a
 | `expansions` | The expansions the bot means to take next, in order. A plan starts no more command centers than these, so none by default. |
 | `state` | The state of the game the plan starts from: `planner.read_state()` by default, plain values a bot may change first. |
 | `economy` | An `EconomyModel`: what workers and MULEs bring in, how long an SCV walks to build, and how long after a new base is done its fields can be mined. |
-| `loss_rates` | The share of each unit type the bot expects to lose a second, a number or a [value that depends on the game time](time-dependent-values.md). Only what is expected to survive counts. |
+| `expected_losses` | The units the bot is sure to lose shortly, how many of each type: a barracks about to fall. The plan starts without them. |
 | `start_limits` | The most a plan may start of a type, for what the bot will not make. |
 | `time_limit`, `node_limit`, `relative_gap` | When the solve may stop. A node limit gives the same plan on every machine, for tests and recorded games. |
 
-A base about to fall left out, the MULEs' energy spent on scans, no reactor on a starport and the natural to take:
+A base about to fall left out with the barracks beside it, the MULEs' energy spent on scans, no reactor on a starport
+and the natural to take:
 
 ```python
 planner = api.extensions.planner
@@ -100,6 +101,7 @@ plan = planner.plan_now(
     reward,
     state=state,
     economy=EconomyModel(mule_energy_fraction=0.0),
+    expected_losses={UnitTypeId.BARRACKS: 1},
     start_limits={UnitTypeId.REACTOR_STARPORT: 0},
     expansions=[natural],
 )
@@ -137,7 +139,7 @@ the plan expected by then, so the plan was optimistic where one is negative. Rea
 - **Less in `collected_resources`:** the workers brought in less than the `EconomyModel` has them bring, so lower its
   rates.
 - **As much collected, more `resources` in the bank:** the bot started less than the plan had it start.
-- **As much of both, fewer `units`:** units were lost, which `loss_rates` are for.
+- **As much of both, fewer `units`:** units were lost.
 
 The stock and the units are best compared soon after a plan is made, where its intervals are short. What was collected
 compares at any time.

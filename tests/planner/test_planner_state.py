@@ -7,6 +7,7 @@ from planner_support import NATURAL_CENTER, TERRAN_MODEL, best_plan, game_start,
 from sc2nachos import Api, GameTime, Resources
 from sc2nachos.events import TurnEvent
 from sc2nachos.extensions.planner import Planner, PlannerState, ProducerActivity, Reward, UnitCompletion
+from sc2nachos.extensions.planner._planner_state import state_without_expected_losses
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.ids.raw import RawAbilityId
 from support import ScriptedGame, make_game_info, make_observation, make_unit, shipped_game_data
@@ -253,3 +254,62 @@ class TestGameState:
         state = game_start(unit_completions=(UnitCompletion(unit_type=UnitTypeId.MULE, time_left=GameTime(seconds=5)),))
         with pytest.raises(ValueError, match="MULE in production"):
             best_plan(state, Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None), horizon_seconds=10)
+
+    def test_a_state_without_expected_losses_has_fewer_units_and_gives_their_supply_back(self) -> None:
+        """Two marines, at a supply each, and a hellbat, which counts as a hellion, at two."""
+        state = game_start(
+            units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.MARINE: 3, UnitTypeId.HELLION: 1},
+            supply_used=17.0,
+        )
+        without = state_without_expected_losses(
+            state, {UnitTypeId.MARINE: 2, UnitTypeId.HELLBAT: 1, UnitTypeId.BARRACKS: 0}, model=TERRAN_MODEL
+        )
+        assert without.units == {
+            UnitTypeId.SCV: 12,
+            UnitTypeId.COMMAND_CENTER: 1,
+            UnitTypeId.MARINE: 1,
+            UnitTypeId.HELLION: 0,
+        }
+        assert without.supply_used == 13.0
+        assert without.supply_cap == 15.0
+        assert state.units[UnitTypeId.MARINE] == 3
+
+    def test_a_state_without_a_supply_depot_expected_lost_has_the_cap_the_units_left_give(self) -> None:
+        """A command center's 15 and a depot's 8 are left of 31. Of thirty depots, losing one leaves the limit of 200,
+        which the state's cap already is."""
+        state = game_start(
+            units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.SUPPLY_DEPOT: 2}, supply_cap=31.0
+        )
+        without = state_without_expected_losses(state, {UnitTypeId.SUPPLY_DEPOT_LOWERED: 1}, model=TERRAN_MODEL)
+        assert without.supply_cap == 23.0
+        at_the_limit = game_start(
+            units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.SUPPLY_DEPOT: 30}, supply_cap=200.0
+        )
+        without = state_without_expected_losses(at_the_limit, {UnitTypeId.SUPPLY_DEPOT: 1}, model=TERRAN_MODEL)
+        assert without.supply_cap == 200.0
+
+    def test_a_state_without_scvs_expected_lost_has_no_more_collecting_than_are_left(self) -> None:
+        state = game_start(vespene_collectors=6, gas_buildings_with_vespene=2)
+        without = state_without_expected_losses(state, {UnitTypeId.SCV: 8}, model=TERRAN_MODEL)
+        assert without.vespene_collectors == 4
+        assert without.supply_used == 4.0
+
+    def test_a_state_with_no_expected_losses_is_the_state(self) -> None:
+        state = game_start()
+        assert state_without_expected_losses(state, {}, model=TERRAN_MODEL) is state
+        assert state_without_expected_losses(state, {UnitTypeId.MARINE: 0}, model=TERRAN_MODEL) is state
+
+    @pytest.mark.parametrize(
+        ("expected_losses", "said"),
+        [
+            ({UnitTypeId.SCV: -1}, "must not be negative"),
+            ({UnitTypeId.SCV: 13}, "12 SCV alive, fewer than the 13 expected lost"),
+            ({UnitTypeId.MARINE: 1}, "0 MARINE alive, fewer than the 1 expected lost"),
+        ],
+        ids=["negative", "more than alive", "none alive"],
+    )
+    def test_expected_losses_that_are_negative_or_more_than_are_alive_raise(
+        self, expected_losses: dict[UnitTypeId, int], said: str
+    ) -> None:
+        with pytest.raises(ValueError, match=said):
+            state_without_expected_losses(game_start(), expected_losses, model=TERRAN_MODEL)

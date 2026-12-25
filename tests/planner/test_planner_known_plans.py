@@ -1,17 +1,14 @@
 """The build planner on tiny games whose best plan is known."""
 
 import dataclasses
-import math
 from collections.abc import Callable
 
-import numpy as np
 import pytest
 
 from planner_support import (
     A_FULL_BASE,
     NOTHING_BUT_UNITS,
     TERRAN_MODEL,
-    TWO_SECOND_INTERVALS,
     WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
     best_plan,
     game_start,
@@ -32,7 +29,7 @@ from sc2nachos.extensions.planner import (
     WeightSegment,
     WorkerBuild,
 )
-from sc2nachos.gametime import Interpolation, TimeCurve, TimeDependent, TimeFunction, TimeSeries
+from sc2nachos.gametime import TimeCurve
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 
@@ -332,257 +329,6 @@ class TestKnownPlans:
         assert [interval.end.resources.minerals for interval in plan.intervals] == pytest.approx([0.0] * 7, abs=1e-9)
         assert [interval.miners for interval in plan.intervals] == pytest.approx([0.0] * 7, abs=1e-9)
         assert [interval.end.units[UnitTypeId.SCV] for interval in plan.intervals] == [12, 12, 12, 12, 12, 12, 13]
-
-    @pytest.mark.parametrize("solver", list(Solver), ids=lambda solver: solver.value)
-    def test_a_unit_counts_as_it_survives_its_loss_rate(self, solver: Solver) -> None:
-        """No barracks, so no marine is made: a program HiGHS's presolve solves whole, so Gurobi gets none."""
-        state = game_start(units={UnitTypeId.MARINE: 10})
-        plan = best_plan(
-            state,
-            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
-            horizon_seconds=10,
-            loss_rates={UnitTypeId.MARINE: 0.01},
-            solver=solver,
-        )
-        marines = [interval.end.units[UnitTypeId.MARINE] for interval in plan.intervals]
-        assert marines == pytest.approx([10 * math.exp(-0.01 * 2 * k) for k in range(1, 6)])
-
-    @pytest.mark.parametrize(
-        "loss_rates",
-        [
-            {UnitTypeId.SIEGE_TANK: 0.01, UnitTypeId.SIEGE_TANK_SIEGED: 0.002},
-            {UnitTypeId.SIEGE_TANK_SIEGED: 0.002, UnitTypeId.SIEGE_TANK: 0.01},
-            {UnitTypeId.SIEGE_TANK_SIEGED: 0.01, UnitTypeId.SIEGE_TANK: 0.002},
-        ],
-        ids=["the higher first", "the higher last", "the higher that of another form"],
-    )
-    def test_a_unit_types_loss_rate_is_that_of_the_type_it_counts_as_and_the_highest_of_them(
-        self, loss_rates: dict[UnitTypeId, float]
-    ) -> None:
-        """No factory, so no siege tank is made."""
-        state = game_start(units={UnitTypeId.SIEGE_TANK: 10})
-        plan = best_plan(
-            state,
-            Reward.from_unit_weights({UnitTypeId.SIEGE_TANK: 1.0}, half_life=None),
-            horizon_seconds=10,
-            loss_rates=loss_rates,
-        )
-        tanks = [interval.end.units[UnitTypeId.SIEGE_TANK] for interval in plan.intervals]
-        assert tanks == pytest.approx([10 * math.exp(-0.01 * 2 * k) for k in range(1, 6)])
-
-    @pytest.mark.parametrize(
-        "rate",
-        [
-            TimeFunction(lambda time: 0.01 if time >= GameTime(steps=112) else 0.0),
-            TimeCurve([(GameTime.ZERO, 0.0), (GameTime(steps=112), 0.01)], interpolation=Interpolation.STEP),
-            TimeSeries(np.where(np.arange(224) >= 112, 0.01, 0.0), GameTime.ZERO, 224),
-        ],
-        ids=["a function", "a curve", "a recorded series"],
-    )
-    def test_a_loss_rate_may_depend_on_the_game_time(self, rate: TimeDependent[float]) -> None:
-        """No barracks, so no marine is made. None is lost before 5 seconds, 112 game steps, and 1% a second from
-        then."""
-        state = game_start(units={UnitTypeId.MARINE: 10})
-        plan = best_plan(
-            state,
-            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
-            horizon_seconds=10,
-            loss_rates={UnitTypeId.MARINE: rate},
-        )
-        marines = [interval.end.units[UnitTypeId.MARINE] for interval in plan.intervals]
-        assert marines == pytest.approx([10, 10, 10 * math.exp(-0.01), 10 * math.exp(-0.03), 10 * math.exp(-0.05)])
-
-    def test_a_loss_rate_that_rises_along_a_line_is_summed_a_game_step_at_a_time(self) -> None:
-        """No barracks, so no marine is made. A rate from none to 2% a second over 10 seconds, 224 game steps, read at
-        the start of each step."""
-        state = game_start(units={UnitTypeId.MARINE: 10})
-        plan = best_plan(
-            state,
-            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
-            horizon_seconds=10,
-            loss_rates={UnitTypeId.MARINE: TimeCurve([(GameTime.ZERO, 0.0), (GameTime(steps=224), 0.02)])},
-        )
-        lost_by_the_end = sum(0.02 * step / 224 for step in range(224)) * GameTime(steps=1).seconds
-        assert lost_by_the_end == pytest.approx(0.1, rel=0.005)
-        assert plan.intervals[-1].end.units[UnitTypeId.MARINE] == pytest.approx(10 * math.exp(-lost_by_the_end))
-
-    def test_a_loss_rate_is_read_from_the_states_time_on(self) -> None:
-        """No barracks, so no marine is made. A plan from 5 seconds, 112 game steps, loses 1% a second throughout by a
-        rate of that from 5 seconds on."""
-        state = game_start(time=GameTime(steps=112), units={UnitTypeId.MARINE: 10})
-        rate = TimeCurve([(GameTime.ZERO, 0.0), (GameTime(steps=112), 0.01)], interpolation=Interpolation.STEP)
-        plan = best_plan(
-            state,
-            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
-            horizon_seconds=10,
-            loss_rates={UnitTypeId.MARINE: rate},
-        )
-        assert plan.intervals[-1].end.units[UnitTypeId.MARINE] == pytest.approx(10 * math.exp(-0.1))
-
-    @pytest.mark.parametrize(
-        "grid",
-        [TWO_SECOND_INTERVALS, TimeGrid.uniform(GameTime(seconds=10))],
-        ids=["intervals shorter than the peak", "an interval holding the peak"],
-    )
-    def test_a_peak_in_a_loss_rate_is_a_loss_at_once_on_any_grid(self, grid: TimeGrid) -> None:
-        """A rate over 28 game steps, 1.25 seconds, from 5 seconds, that loses 30% of the units then alive: of ten
-        marines seven, of one done at 3 seconds 0.7, and nothing of one done at 7."""
-        peak_start = GameTime(steps=112)
-        peak_end = GameTime(steps=140)
-        rate_in_the_peak = -math.log(0.7) / (peak_end - peak_start).seconds
-        state = game_start(
-            units={UnitTypeId.MARINE: 10},
-            unit_completions=(
-                UnitCompletion(unit_type=UnitTypeId.MARINE, time_left=GameTime(seconds=3)),
-                UnitCompletion(unit_type=UnitTypeId.MARINE, time_left=GameTime(seconds=7)),
-            ),
-        )
-        plan = best_plan(
-            state,
-            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
-            horizon_seconds=20,
-            grid=grid,
-            loss_rates={
-                UnitTypeId.MARINE: TimeFunction(lambda time: rate_in_the_peak if peak_start <= time < peak_end else 0.0)
-            },
-        )
-        assert plan.intervals[0].start.units[UnitTypeId.MARINE] == 10
-        assert plan.intervals[-1].end.units[UnitTypeId.MARINE] == pytest.approx(7 + 0.7 + 1)
-
-    def test_a_unit_the_plan_makes_survives_a_loss_rate_of_the_game_time_from_when_it_is_done(self) -> None:
-        """50 minerals and none mined: one marine, started at once and done 18 seconds in, lost at 1% a second from
-        20 seconds, 448 game steps."""
-        state = game_start(supply_used=0.0, units={UnitTypeId.BARRACKS: 1}, mineral_fields=0)
-        plan = best_plan(
-            state,
-            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
-            horizon_seconds=30,
-            loss_rates={UnitTypeId.MARINE: TimeFunction(lambda time: 0.01 if time >= GameTime(steps=448) else 0.0)},
-        )
-        assert start_seconds(plan, UnitTypeId.MARINE) == [0.0]
-        assert plan.intervals[-1].end.units[UnitTypeId.MARINE] == pytest.approx(math.exp(-0.1))
-
-    @pytest.mark.parametrize(
-        ("loss_rates", "lost_by_10_seconds"),
-        [
-            ({UnitTypeId.SIEGE_TANK: TimeFunction(lambda _: 0.002), UnitTypeId.SIEGE_TANK_SIEGED: 0.01}, 0.1),
-            ({UnitTypeId.SIEGE_TANK: 0.002, UnitTypeId.SIEGE_TANK_SIEGED: TimeFunction(lambda _: 0.01)}, 0.1),
-            (
-                {
-                    UnitTypeId.SIEGE_TANK: 0.002,
-                    UnitTypeId.SIEGE_TANK_SIEGED: TimeCurve(
-                        [(GameTime.ZERO, 0.0), (GameTime(steps=112), 0.01)], interpolation=Interpolation.STEP
-                    ),
-                },
-                0.002 * 5 + 0.01 * 5,
-            ),
-            (
-                {
-                    UnitTypeId.SIEGE_TANK: TimeFunction(lambda _: 0.002),
-                    UnitTypeId.SIEGE_TANK_SIEGED: TimeCurve(
-                        [(GameTime.ZERO, 0.0), (GameTime(steps=112), 0.01)], interpolation=Interpolation.STEP
-                    ),
-                },
-                0.002 * 5 + 0.01 * 5,
-            ),
-        ],
-        ids=[
-            "a number above a function",
-            "a function above a number",
-            "a number and a curve, each the higher for a time",
-            "a function and a curve, each the higher for a time",
-        ],
-    )
-    def test_of_the_loss_rates_for_one_type_the_higher_at_each_time_is_taken(
-        self, loss_rates: dict[UnitTypeId, float | TimeDependent[float]], lost_by_10_seconds: float
-    ) -> None:
-        state = game_start(units={UnitTypeId.SIEGE_TANK: 10})
-        plan = best_plan(
-            state,
-            Reward.from_unit_weights({UnitTypeId.SIEGE_TANK: 1.0}, half_life=None),
-            horizon_seconds=10,
-            loss_rates=loss_rates,
-        )
-        assert plan.intervals[-1].end.units[UnitTypeId.SIEGE_TANK] == pytest.approx(10 * math.exp(-lost_by_10_seconds))
-
-    @pytest.mark.parametrize("rate", [-0.01, math.inf, math.nan], ids=["negative", "infinite", "not a number"])
-    def test_a_loss_rate_that_is_negative_or_not_finite_at_a_game_time_raises(self, rate: float) -> None:
-        """From 5 seconds, 112 game steps, which is the time the error names."""
-        refused_from = GameTime(steps=112)
-        with pytest.raises(ValueError, match="a loss rate must be a number not below 0") as raised:
-            best_plan(
-                game_start(),
-                Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
-                horizon_seconds=10,
-                loss_rates={UnitTypeId.MARINE: TimeFunction(lambda time: rate if time >= refused_from else 0.0)},
-            )
-        assert f"for MARINE at {refused_from}" in str(raised.value)
-
-    @pytest.mark.parametrize(
-        "function_of_one_game_time",
-        [lambda _: 0.01, lambda time: 0.01 if time >= GameTime(steps=112) else 0.0],
-        ids=["that gives one number", "that compares its time"],
-    )
-    def test_a_loss_rate_that_is_a_function_not_in_a_time_function_raises(
-        self, function_of_one_game_time: Callable[[GameTime], float]
-    ) -> None:
-        """Pyright refuses it too. A function that raises for the steps it is handed keeps its own error, with a note
-        of what was asked of it."""
-        with pytest.raises(TypeError) as raised:
-            best_plan(
-                game_start(),
-                Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
-                horizon_seconds=10,
-                loss_rates={UnitTypeId.MARINE: function_of_one_game_time},  # pyright: ignore[reportArgumentType]
-            )
-        said = "\n".join([str(raised.value), *getattr(raised.value, "__notes__", [])])
-        assert "the loss rate of MARINE is asked for every game step of the plan by one call" in said
-        assert "a function of one game time goes in a TimeFunction" in said
-
-    def test_a_loss_rate_that_gives_no_numbers_raises(self) -> None:
-        """Its function is in a `TimeFunction`, so the error does not say to put it in one."""
-        with pytest.raises(TypeError, match="the loss rate of MARINE .* gave an array of object") as raised:
-            best_plan(
-                game_start(),
-                Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
-                horizon_seconds=10,
-                loss_rates={UnitTypeId.MARINE: TimeFunction(lambda _: "none")},  # pyright: ignore[reportArgumentType]
-            )
-        assert "goes in a TimeFunction" not in str(raised.value)
-
-    def test_a_function_in_a_time_function_is_handed_whole_steps_from_a_state_at_a_whole_step(self) -> None:
-        """As a function handed over as it is was, before a rate became a `TimeDependent`: one that indexes a list by
-        its time's steps still does."""
-        steps_handed: list[object] = []
-
-        def rate_of(time: GameTime) -> float:
-            steps_handed.append(time.steps)
-            return 0.01
-
-        state = game_start(time=GameTime(steps=224), units={UnitTypeId.MARINE: 10})
-        plan = best_plan(
-            state,
-            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
-            horizon_seconds=10,
-            loss_rates={UnitTypeId.MARINE: TimeFunction(rate_of)},
-        )
-        assert steps_handed == list(range(224, 448))
-        assert all(isinstance(steps, int | np.integer) for steps in steps_handed)
-        assert plan.intervals[-1].end.units[UnitTypeId.MARINE] == pytest.approx(10 * math.exp(-0.1))
-
-    def test_a_recorded_series_that_covers_fewer_steps_than_the_plan_raises(self) -> None:
-        """A plan over 10 seconds reads 224 game steps, and the series holds 200. The series's own error, with a note
-        of the unit type it was read for."""
-        with pytest.raises(IndexError, match="outside the recorded range") as raised:
-            best_plan(
-                game_start(),
-                Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
-                horizon_seconds=10,
-                loss_rates={UnitTypeId.MARINE: TimeSeries(np.zeros(200), GameTime.ZERO, 200)},
-            )
-        assert raised.value.__notes__ == [
-            "the loss rate of MARINE is asked for every game step of the plan by one call"
-        ]
 
     def test_a_weight_on_types_counted_together_buys_those_that_count(self) -> None:
         """Ten wanted against air, where a marine counts for one and a marauder, which cannot shoot up, for none. Two
