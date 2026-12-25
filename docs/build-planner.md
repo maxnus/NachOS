@@ -25,7 +25,7 @@ class Extensions:
 @api.on(TurnEvent)
 def replan(event: TurnEvent) -> None:
     if api.step % 448 == 0:
-        reward = Reward.weighted({UnitTypeId.MARINE: 1.0, UnitTypeId.MEDIVAC: 2.0})
+        reward = Reward.from_unit_weights({UnitTypeId.MARINE: 1.0, UnitTypeId.MEDIVAC: 2.0})
         plan = api.extensions.planner.plan_now(reward)
 ```
 
@@ -39,10 +39,12 @@ Later seconds count less, by the reward's `half_life`.
 
 - **A number** makes every unit of a type worth that much: a marine 1 a second and a medivac 2, above.
 - **A `WeightCurve`** in its place makes more units worth less each, so that a plan buys a mix rather than only the
-  best type for its cost. `WeightCurve.up_to(1.0, 8)` is a count of 8 the bot wants, and nothing past it.
+  best type for its cost. `WeightCurve.constant(1.0, end_count=8)` is a count of 8 the bot wants, and nothing past
+  it.
 - **A `RewardTerm`** is for anything more, and a reward takes any number as its `terms`: several unit types counted
   together, a worth between two game times or one that changes with the time, and a worth that needs an upgrade first.
-  `RewardTerm.combination` is for units worth something only together, as medivacs and the infantry they heal.
+  `RewardTerm.from_units` builds one, and handed a list of groups, one for units worth something only together, as
+  medivacs and the infantry they heal.
 - **`upgrade_weights`** are what each upgrade done is worth.
 
 A unit counts as one type whatever form it is in: a sieged tank as a siege tank, and a hellbat as a hellion.
@@ -69,8 +71,8 @@ minutes a plan's first steps get worse.
   `"3:12 SUPPLY_DEPOT"`.
 
 [`examples/terran_planner_bot.py`](../examples/terran_planner_bot.py) is a whole bot that carries plans out so, for a
-reward on SCVs, marines and marauders, more in a mix, with Stimpack and as the game goes on, and five upgrades: a
-`RewardTerm.combination`, a term with `requirements` and a `time_factor`. It plans every 20 seconds and starts the
+reward on SCVs, marines and marauders, more in a mix, with Stimpack and as the game goes on, and five upgrades: a term
+of two groups, a term with `requirements` and a `time_factor`. It plans every 20 seconds and starts the
 items due in the plan's order, each as soon as a unit can make it, setting aside the cost of one it cannot pay for yet
 so that nothing after it spends that money first. It keeps as many SCVs at its refineries as the plan has collecting
 now.
@@ -82,7 +84,7 @@ Everything the planner assumes of the game is the bot's to read and change, as a
 | Argument | What it is |
 |---|---|
 | `expansions` | The expansions the bot means to take next, in order. A plan starts no more command centers than these, so none by default. |
-| `state` | The state of the game the plan starts from: `planner.state()` by default, plain values a bot may change first. |
+| `state` | The state of the game the plan starts from: `planner.read_state()` by default, plain values a bot may change first. |
 | `economy` | An `EconomyModel`: what workers and MULEs bring in, how long an SCV walks to build, and how long after a new base is done its fields can be mined. |
 | `loss_rates` | The share of each unit type the bot expects to lose a second, a number or a [value that depends on the game time](time-dependent-values.md). Only what is expected to survive counts. |
 | `start_limits` | The most a plan may start of a type, for what the bot will not make. |
@@ -92,12 +94,12 @@ A base about to fall left out, the MULEs' energy spent on scans, no reactor on a
 
 ```python
 planner = api.extensions.planner
-state = planner.state()
+state = planner.read_state()
 state = dataclasses.replace(state, mineral_fields=state.mineral_fields - len(falling_base.mineral_fields.alive))
 plan = planner.plan_now(
     reward,
     state=state,
-    economy=EconomyModel(mule_minerals_per_orbital_second=0.0),
+    economy=EconomyModel(mule_energy_fraction=0.0),
     start_limits={UnitTypeId.REACTOR_STARPORT: 0},
     expansions=[natural],
 )
@@ -129,10 +131,11 @@ Gurobi runs on one thread, on what HiGHS's presolve leaves of a plan's program, 
 
 ## How far a plan was off
 
-`plan.deviation_of(planner.state())`, some seconds after the plan was made, is the game's numbers less what the plan
-expected by then, so the plan was optimistic where one is negative. Read together, they say what to change:
+`plan.measure_deviation(planner.read_state())`, some seconds after the plan was made, is the game's numbers less what
+the plan expected by then, so the plan was optimistic where one is negative. Read together, they say what to change:
 
-- **Less `collected`:** the workers brought in less than the `EconomyModel` has them bring, so lower its rates.
+- **Less in `collected_resources`:** the workers brought in less than the `EconomyModel` has them bring, so lower its
+  rates.
 - **As much collected, more `resources` in the bank:** the bot started less than the plan had it start.
 - **As much of both, fewer `units`:** units were lost, which `loss_rates` are for.
 

@@ -24,7 +24,7 @@ def _states_of(*observations: sc2api_pb2.ResponseObservation) -> list[PlannerSta
 
     @api.on(TurnEvent)
     def read_state(_: TurnEvent) -> None:
-        states.append(api.extensions.state())
+        states.append(api.extensions.read_state())
 
     api.play(game.joined())
     return states[: len(observations)]
@@ -47,7 +47,7 @@ def _producer_activities_in_seconds(state: PlannerState) -> list[tuple[UnitTypeI
     whether it needs a tech lab, in order of start."""
     return sorted(
         (
-            occupation.producer,
+            occupation.producer_type,
             occupation.time_until_start.seconds,
             occupation.time_left.seconds,
             occupation.needs_tech_lab,
@@ -75,7 +75,7 @@ class TestGameState:
         details.collected_minerals, details.collected_vespene = 650, 100
         (state,) = _states_of(observation)
 
-        assert state.collected == Resources(650, 100)
+        assert state.collected_resources == Resources(650, 100)
 
     def test_it_reads_what_is_in_production_with_the_seconds_until_done_and_what_keeps_each_producer_busy(self) -> None:
         """A marine queued behind a marauder waits for it; the depot an SCV walks to build waits for its walk, which the
@@ -179,9 +179,9 @@ class TestGameState:
         (state,) = _states_of(observation)
 
         (command_center,) = (build for build in state.worker_builds if build.unit_type is UnitTypeId.COMMAND_CENTER)
-        assert (command_center.mineral_fields, command_center.geysers) == brought
+        assert (command_center.mineral_fields_added, command_center.geysers_added) == brought
         (depot,) = (build for build in state.worker_builds if build.unit_type is UnitTypeId.SUPPLY_DEPOT)
-        assert (depot.mineral_fields, depot.geysers) == (0, 0)
+        assert (depot.mineral_fields_added, depot.geysers_added) == (0, 0)
 
     def test_an_scvs_second_command_center_queued_reads_its_second_order(self) -> None:
         """One SCV sent to build a command center at the natural and, queued behind it, one at no expansion: each
@@ -202,7 +202,7 @@ class TestGameState:
         (state,) = _states_of(observation)
 
         brought = [
-            (build.mineral_fields, build.geysers)
+            (build.mineral_fields_added, build.geysers_added)
             for build in state.worker_builds
             if build.unit_type is UnitTypeId.COMMAND_CENTER
         ]
@@ -223,7 +223,7 @@ class TestGameState:
         (state,) = _states_of(observation)
 
         (command_center,) = (build for build in state.worker_builds if build.unit_type is UnitTypeId.COMMAND_CENTER)
-        assert (command_center.mineral_fields, command_center.geysers) == brought
+        assert (command_center.mineral_fields_added, command_center.geysers_added) == brought
         assert state.mineral_fields == 8
 
     def test_a_command_centers_morph_counts_down_from_the_observation_before_the_first_showing_it(self) -> None:
@@ -239,7 +239,10 @@ class TestGameState:
         assert [time.seconds for time in left] == pytest.approx([orbital - 10, orbital - 20])
         assert all(
             ProducerActivity(
-                producer=UnitTypeId.COMMAND_CENTER, time_until_start=GameTime.ZERO, time_left=time, needs_tech_lab=False
+                producer_type=UnitTypeId.COMMAND_CENTER,
+                time_until_start=GameTime.ZERO,
+                time_left=time,
+                needs_tech_lab=False,
             )
             in state.producer_activities
             for state, time in zip(states, left, strict=True)
@@ -249,4 +252,4 @@ class TestGameState:
         """A state made by hand, since the planner reads no such unit off a game."""
         state = game_start(unit_completions=(UnitCompletion(unit_type=UnitTypeId.MULE, time_left=GameTime(seconds=5)),))
         with pytest.raises(ValueError, match="MULE in production"):
-            best_plan(state, Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None), horizon_seconds=10)
+            best_plan(state, Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None), horizon_seconds=10)

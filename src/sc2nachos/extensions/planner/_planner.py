@@ -6,17 +6,17 @@ from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 from typing import TYPE_CHECKING, final
 
-from sc2nachos.extensions.planner._economy_model import EconomyModel, minerals_mined_a_second
+from sc2nachos.extensions.planner._economy_model import EconomyModel
 from sc2nachos.extensions.planner._milp import Solver, check_gurobi_starts
 from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._plan_variables import NewBase
+from sc2nachos.extensions.planner._plan_variables import PlannedExpansion
 from sc2nachos.extensions.planner._planner_state import (
     PlannerState,
     fields_and_free_geysers_of,
     read_planner_state,
 )
 from sc2nachos.extensions.planner._terran_model import TerranModel
-from sc2nachos.extensions.planner._time_grid import TimeGrid, edge_seconds_of
+from sc2nachos.extensions.planner._time_grid import TimeGrid
 from sc2nachos.gametime import GameTime
 from sc2nachos.ids import UnitTypeId
 from sc2nachos.match import Race
@@ -123,11 +123,11 @@ class Planner:
 
     __slots__ = (
         "_api",
+        "_fluid_after",
         "_grid",
         "_max_ignored_overrun",
         "_model",
         "_plan",
-        "_fluid_after",
         "_solver",
         "_spendable_income_fraction",
         "_unlock_fraction",
@@ -174,7 +174,7 @@ class Planner:
         """The plan `plan_now` found last, or `None` before it found one."""
         return self._plan
 
-    def state(self) -> PlannerState:
+    def read_state(self) -> PlannerState:
         """The state of the game now, as the planner reads it: what `plan_now` plans from unless handed another."""
         return read_planner_state(self._api, model=self._model)
 
@@ -198,7 +198,7 @@ class Planner:
         `horizon` is how far ahead the plan looks, 5 minutes by default. Nothing that pays back only after the horizon
         is planned unless the reward values it directly, an expansion for one. A longer horizon takes longer to solve.
 
-        `state` is the state of the game the plan starts from: by default what `state()` reads now. Its time is the
+        `state` is the state of the game the plan starts from: by default what `read_state()` reads now. Its time is the
         plan's start.
 
         `economy` says what workers bring in and how long they walk to build.
@@ -242,21 +242,22 @@ class Planner:
         if any(limit < 0 for limit in start_limits.values()):
             raise ValueError(f"start limits must not be negative: {dict(start_limits)}")
         _check_solve_limits(time_limit=time_limit, node_limit=node_limit, relative_gap=relative_gap)
-        edges = edge_seconds_of(self._grid, horizon)
+        edges = self._grid.edge_seconds(horizon)
         items = self._model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
-        planned_from = self.state() if state is None else state
+        if state is None:
+            state = self.read_state()
         program = PlanProgram(
             items=items,
             model=self._model,
             edges=edges,
-            state=planned_from,
+            state=state,
             reward=reward,
             economy=economy,
             loss_rates=loss_rates,
             start_limits=start_limits,
-            new_bases=new_bases_of(self._api, expansions),
+            planned_expansions=planned_expansions_of(self._api, expansions),
             fluid_after_seconds=fluid_after_seconds_of(
-                items, fluid_after=self._fluid_after, state=planned_from, economy=economy
+                items, fluid_after=self._fluid_after, state=state, economy=economy
             ),
             max_ignored_overrun=self._max_ignored_overrun,
             unlock_fraction=self._unlock_fraction,
@@ -270,16 +271,16 @@ class Planner:
         return plan
 
 
-def new_bases_of(api: Api[object], expansions: Sequence[Expansion]) -> list[NewBase]:
+def planned_expansions_of(api: Api[object], expansions: Sequence[Expansion]) -> list[PlannedExpansion]:
     """What a townhall at each of `expansions` would bring, in their order: the mineral fields the expansion has left
     and its geysers with no gas building on them. An expansion with a townhall on it already, this player's or
     another's, finished or going up, is left out, since none can be built there."""
-    new_bases: list[NewBase] = []
+    planned_expansions: list[PlannedExpansion] = []
     for expansion in expansions:
         if expansion.townhall is None:
             mineral_fields, free_geysers = fields_and_free_geysers_of(api, expansion)
-            new_bases.append(NewBase(mineral_fields=mineral_fields, geysers=free_geysers))
-    return new_bases
+            planned_expansions.append(PlannedExpansion(mineral_fields=mineral_fields, geysers=free_geysers))
+    return planned_expansions
 
 
 def _check_solve_limits(*, time_limit: float | None, node_limit: int | None, relative_gap: float) -> None:
@@ -298,26 +299,32 @@ def fluid_after_seconds_of(
     fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None,
     state: PlannerState,
     economy: EconomyModel,
+    default_seconds_per_hundred_resources: float = 60.0,
+    min_default_seconds: float = 30.0,
 ) -> tuple[float, ...]:
     """The seconds from the plan's start after which each of `items` is fluid, starting in whole numbers until then:
     what `fluid_after` returns for what it makes or researches, or where that is `None`, its default for a plan from
     `state` by `economy`, as `Planner` says.
 
+    By default an item starts whole for `default_seconds_per_hundred_resources` for each 100 minerals and vespene it
+    costs at the income a game starts with, less in proportion at a higher income, but for `min_default_seconds` at
+    least.
+
     Raises `ValueError` for a negative time from `fluid_after`.
     """
-    # By default an item starts whole for 60 seconds for each 100 minerals and vespene it costs at the income a game
-    # starts with, less in proportion at a higher income, but for 30 seconds at least.
-    seconds_a_hundred_resources = 60.0 * _start_income_as_a_share_of_the_income(state, economy)
+    seconds_per_hundred_resources = default_seconds_per_hundred_resources * _start_income_as_a_share_of_the_income(
+        state, economy
+    )
     seconds: list[float] = []
     for item in items:
-        chosen = None if fluid_after is None or item.made is None else fluid_after(item.made)
-        if chosen is None:
-            by_cost = seconds_a_hundred_resources * (item.minerals + item.vespene) / 100
-            seconds.append(max(30.0, by_cost))
-        elif chosen < GameTime.ZERO:
-            raise ValueError(f"fluid_after must not return a negative time, but returned {chosen} for {item.name}")
+        returned = None if fluid_after is None or item.product is None else fluid_after(item.product)
+        if returned is None:
+            by_cost = seconds_per_hundred_resources * (item.cost.minerals + item.cost.vespene) / 100
+            seconds.append(max(min_default_seconds, by_cost))
+        elif returned < GameTime.ZERO:
+            raise ValueError(f"fluid_after must not return a negative time, but returned {returned} for {item.name}")
         else:
-            seconds.append(chosen.seconds)
+            seconds.append(returned.seconds)
     return tuple(seconds)
 
 
@@ -325,9 +332,8 @@ def _start_income_as_a_share_of_the_income(state: PlannerState, economy: Economy
     """The income a game starts with, that of twelve workers on eight mineral fields, as a share of that of `state`,
     at most 1, each by `economy`: what the SCVs mine if every one mines, with the orbital commands' MULEs. It is 1
     where the state brings in nothing."""
-    start_income = minerals_mined_a_second(economy, workers=12, mineral_fields=8, orbital_commands=0)
-    income = minerals_mined_a_second(
-        economy,
+    start_income = economy.minerals_mined_a_second(workers=12, mineral_fields=8, orbital_commands=0)
+    income = economy.minerals_mined_a_second(
         workers=state.units.get(UnitTypeId.SCV, 0),
         mineral_fields=state.mineral_fields,
         orbital_commands=state.units.get(UnitTypeId.ORBITAL_COMMAND, 0),

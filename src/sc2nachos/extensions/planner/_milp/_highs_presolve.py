@@ -48,19 +48,21 @@ class PresolveOutcome(Enum):
 
 @final
 class HighsPresolve:
-    """HiGHS's presolve of a program, which `run` does: the program it leaves, and the postsolve that maps values of
-    that program back to values of the program handed in. `highs` is HiGHS as the presolve left it, which the
-    postsolve needs."""
+    """HiGHS's presolve of a program, which `presolve_matrix_form` does: the program it leaves, and the postsolve that
+    maps values of that program back to values of the program handed in. `highs` is HiGHS as the presolve left it,
+    which the postsolve needs."""
 
-    __slots__ = ("_highs", "_outcome", "_presolved")
+    __slots__ = ("_highs", "_outcome", "_presolved_matrix_form")
 
-    def __init__(self, highs: highspy.Highs, *, outcome: PresolveOutcome, presolved: MatrixForm | None) -> None:
+    def __init__(
+        self, highs: highspy.Highs, *, outcome: PresolveOutcome, presolved_matrix_form: MatrixForm | None
+    ) -> None:
         self._highs = highs
         self._outcome = outcome
-        self._presolved = presolved
+        self._presolved_matrix_form = presolved_matrix_form
 
     @classmethod
-    def run(cls, form: MatrixForm, *, time_limit: float | None) -> HighsPresolve:
+    def presolve_matrix_form(cls, form: MatrixForm, *, time_limit: float | None) -> HighsPresolve:
         """HiGHS's presolve of `form`, done within `time_limit` seconds, `None` for no limit."""
         import highspy
 
@@ -72,8 +74,8 @@ class HighsPresolve:
         highs.presolve()
         outcome = PresolveOutcome.from_highs_status(highs.getModelPresolveStatus())
         left_to_solve = outcome in (PresolveOutcome.REDUCED, PresolveOutcome.SOLVED)
-        presolved = _highs_lp_to_matrix_form(highs.getPresolvedLp()) if left_to_solve else None
-        return cls(highs, outcome=outcome, presolved=presolved)
+        presolved_matrix_form = _highs_lp_to_matrix_form(highs.getPresolvedLp()) if left_to_solve else None
+        return cls(highs, outcome=outcome, presolved_matrix_form=presolved_matrix_form)
 
     @property
     def outcome(self) -> PresolveOutcome:
@@ -81,27 +83,29 @@ class HighsPresolve:
         return self._outcome
 
     @property
-    def presolved(self) -> MatrixForm | None:
+    def presolved_matrix_form(self) -> MatrixForm | None:
         """The program the presolve left, of no variables where it fixed them all, its objective that of the program
         handed in less that program's constant; `None` where the presolve left no program, as `outcome` says why."""
-        return self._presolved
+        return self._presolved_matrix_form
 
     def postsolved(self, values: FloatArray) -> FloatArray | None:
-        """The values of the program handed in that `values` of `presolved` map back to, `None` where the postsolve
-        cannot map them."""
+        """The values of the program handed in that `values` of `presolved_matrix_form` map back to, `None` where the
+        postsolve cannot map them."""
         import highspy
 
-        if self._presolved is None:
+        if self._presolved_matrix_form is None:
             raise ValueError(f"the presolve left no program to postsolve: it ended {self._outcome.value}")
         solution = highspy.HighsSolution()
         solution.col_value = values
-        solution.row_value = self._presolved.matrix @ values
+        solution.row_value = self._presolved_matrix_form.matrix @ values
         solution.value_valid = True
         if self._highs.postsolve(solution) == highspy.HighsStatus.kError:
             return None
+
         postsolved = self._highs.getSolution()
         if not postsolved.value_valid:
             return None
+
         return np.asarray(postsolved.col_value, dtype=float)
 
 
@@ -109,16 +113,16 @@ def _matrix_form_to_highs_lp(form: MatrixForm) -> highspy.HighsLp:
     """`form` as HiGHS takes a program, to minimize its objective's negative without its constant."""
     import highspy
 
-    row_count = len(form.row_lower)
+    row_count = len(form.row_lower_bounds)
     variable_count = len(form.objective_coefficients)
     program = highspy.HighsLp()
     program.num_row_ = row_count
     program.num_col_ = variable_count
     program.col_cost_ = -form.objective_coefficients
-    program.col_lower_ = form.lower
-    program.col_upper_ = form.upper
-    program.row_lower_ = form.row_lower
-    program.row_upper_ = form.row_upper
+    program.col_lower_ = form.variable_lower_bounds
+    program.col_upper_ = form.variable_upper_bounds
+    program.row_lower_ = form.row_lower_bounds
+    program.row_upper_ = form.row_upper_bounds
     program.a_matrix_.format_ = highspy.MatrixFormat.kRowwise
     program.a_matrix_.num_row_ = row_count
     program.a_matrix_.num_col_ = variable_count
@@ -126,7 +130,8 @@ def _matrix_form_to_highs_lp(form: MatrixForm) -> highspy.HighsLp:
     program.a_matrix_.index_ = form.matrix.indices.astype(np.int32)
     program.a_matrix_.value_ = form.matrix.data
     program.integrality_ = [
-        highspy.HighsVarType.kInteger if integral else highspy.HighsVarType.kContinuous for integral in form.integral
+        highspy.HighsVarType.kInteger if is_integral else highspy.HighsVarType.kContinuous
+        for is_integral in form.is_integral
     ]
     return program
 
@@ -135,16 +140,16 @@ def _highs_lp_to_matrix_form(program: highspy.HighsLp) -> MatrixForm:
     """`program`, which minimizes, as a `MatrixForm` to maximize the negative of its objective."""
     import highspy
 
-    integral = [kind == highspy.HighsVarType.kInteger for kind in program.integrality_]
+    is_integral = [kind == highspy.HighsVarType.kInteger for kind in program.integrality_]
     return MatrixForm(
         objective_coefficients=-np.asarray(program.col_cost_, dtype=float),
         objective_constant=-float(program.offset_),
         matrix=_highs_lp_to_csr_matrix(program),
-        row_lower=np.asarray(program.row_lower_, dtype=float),
-        row_upper=np.asarray(program.row_upper_, dtype=float),
-        lower=np.asarray(program.col_lower_, dtype=float),
-        upper=np.asarray(program.col_upper_, dtype=float),
-        integral=np.asarray(integral, dtype=float) if integral else np.zeros(program.num_col_),
+        row_lower_bounds=np.asarray(program.row_lower_, dtype=float),
+        row_upper_bounds=np.asarray(program.row_upper_, dtype=float),
+        variable_lower_bounds=np.asarray(program.col_lower_, dtype=float),
+        variable_upper_bounds=np.asarray(program.col_upper_, dtype=float),
+        is_integral=np.asarray(is_integral, dtype=bool) if is_integral else np.zeros(program.num_col_, dtype=bool),
     )
 
 
@@ -156,8 +161,10 @@ def _highs_lp_to_csr_matrix(program: highspy.HighsLp) -> csr_array:
     if program.num_row_ == 0:
         # A presolve that removes every row leaves the matrix it was handed in place.
         return csr_array(shape)
+
     stored = program.a_matrix_
     parts = (np.asarray(stored.value_), np.asarray(stored.index_), np.asarray(stored.start_))
     if stored.format_ == highspy.MatrixFormat.kColwise:
         return csr_array(csc_array(parts, shape=shape))
+
     return csr_array(parts, shape=shape)

@@ -8,7 +8,6 @@ from planner_support import TERRAN_MODEL, WALKING_6_SECONDS_TO_EVERY_STRUCTURE, 
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import BuildPlan, Reward, TimeGrid
 from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._time_grid import edge_seconds_of
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 
@@ -25,7 +24,7 @@ class TestUnlockFraction:
         )
         return best_plan(
             state,
-            Reward.weighted({UnitTypeId.MEDIVAC: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MEDIVAC: 1.0}, half_life=None),
             horizon_seconds=240,
             grid=TimeGrid.uniform(GameTime(seconds=10)),
             fluid_after=lambda item: GameTime.ZERO if item == UnitTypeId.FACTORY else None,
@@ -55,8 +54,8 @@ class TestUnlockFraction:
         first = TERRAN_MODEL.upgrade_items[UpgradeId.TERRAN_INFANTRY_WEAPONS_1]
         second = TERRAN_MODEL.upgrade_items[UpgradeId.TERRAN_INFANTRY_WEAPONS_2]
         state = game_start(
-            minerals=second.minerals + first.minerals / 4,
-            vespene=second.vespene + first.vespene / 4,
+            minerals=second.cost.minerals + first.cost.minerals / 4,
+            vespene=second.cost.vespene + first.cost.vespene / 4,
             units={UnitTypeId.ENGINEERING_BAY: 1, UnitTypeId.ARMORY: 1},
             mineral_fields=0,
         )
@@ -90,7 +89,7 @@ class TestUnlockFraction:
     def test_it_adds_whole_numbers_only_where_what_is_needed_may_be_done_in_fractions(self) -> None:
         """A starport needs a factory: whether one is done is a whole number in each interval a fluid factory can be
         done by, and none where every factory starts whole."""
-        reward = Reward.weighted({UnitTypeId.MEDIVAC: 1.0}, half_life=None)
+        reward = Reward.from_unit_weights({UnitTypeId.MEDIVAC: 1.0}, half_life=None)
         items = TERRAN_MODEL.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
         state = game_start(units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.BARRACKS: 1})
 
@@ -98,13 +97,13 @@ class TestUnlockFraction:
             program = PlanProgram(
                 items=items,
                 model=TERRAN_MODEL,
-                edges=edge_seconds_of(TimeGrid.uniform(GameTime(seconds=10)), GameTime(seconds=100)),
+                edges=TimeGrid.uniform(GameTime(seconds=10)).edge_seconds(GameTime(seconds=100)),
                 state=state,
                 reward=reward,
                 economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
                 loss_rates={},
                 start_limits={},
-                new_bases=(),
+                planned_expansions=(),
                 fluid_after_seconds=[
                     factory_fluid_after.seconds if item.unit_type == UnitTypeId.FACTORY else math.inf for item in items
                 ],

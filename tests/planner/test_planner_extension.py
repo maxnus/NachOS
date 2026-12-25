@@ -14,8 +14,8 @@ from sc2nachos import Api, Expansion, GameTime
 from sc2nachos.events import TurnEvent
 from sc2nachos.extensions.planner import BuildPlan, EconomyModel, Planner, Reward, Solver
 from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._plan_variables import NewBase
-from sc2nachos.extensions.planner._planner import new_bases_of
+from sc2nachos.extensions.planner._plan_variables import PlannedExpansion
+from sc2nachos.extensions.planner._planner import planned_expansions_of
 from sc2nachos.gametime import TimeFunction
 from sc2nachos.ids import UnitTypeId
 from support import ScriptedGame, make_game_info, make_observation, make_unit, shipped_game_data
@@ -49,7 +49,7 @@ class TestPlanner:
                     before,
                     _plan_found(
                         api.extensions.plan_now(
-                            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+                            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
                             horizon=GameTime(seconds=60),
                             time_limit=None,
                             node_limit=NODE_LIMIT,
@@ -80,7 +80,7 @@ class TestPlanner:
         def plan_marines(_: TurnEvent) -> None:
             plans.append(
                 api.extensions.plan_now(
-                    Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+                    Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
                     horizon=GameTime(seconds=60),
                     time_limit=1e-9,
                 )
@@ -110,7 +110,7 @@ class TestPlanner:
 
         @api.on(TurnEvent)
         def plan_marines_twice(_: TurnEvent) -> None:
-            reward = Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None)
+            reward = Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None)
             plans.append(
                 api.extensions.plan_now(reward, horizon=GameTime(seconds=60), time_limit=None, node_limit=NODE_LIMIT)
             )
@@ -137,7 +137,7 @@ class TestPlanner:
 
         @api.on(TurnEvent)
         def plan_with_and_without_an_expansion(_: TurnEvent) -> None:
-            reward = Reward.weighted({UnitTypeId.COMMAND_CENTER: 1.0}, half_life=None)
+            reward = Reward.from_unit_weights({UnitTypeId.COMMAND_CENTER: 1.0}, half_life=None)
             horizon = GameTime(minutes=2)
             plans.append(_plan_found(api.extensions.plan_now(reward, horizon=horizon)))
             plans.append(
@@ -163,15 +163,15 @@ class TestPlanner:
             [observation, main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
         )
         api = Api(extensions=Planner)
-        new_bases: list[list[NewBase]] = []
+        planned_expansions: list[list[PlannedExpansion]] = []
 
         @api.on(TurnEvent)
         def read_the_new_bases(_: TurnEvent) -> None:
-            new_bases.append(new_bases_of(api, list(api.expansions)))
+            planned_expansions.append(planned_expansions_of(api, list(api.expansions)))
 
         api.play(game.joined())
 
-        assert new_bases[0] == [NewBase(mineral_fields=8, geysers=1)]
+        assert planned_expansions[0] == [PlannedExpansion(mineral_fields=8, geysers=1)]
 
     def test_an_expansion_with_a_command_center_going_up_is_no_new_base(self) -> None:
         observation = main_base_at(0)
@@ -182,15 +182,15 @@ class TestPlanner:
             [observation, main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
         )
         api = Api(extensions=Planner)
-        new_bases: list[list[NewBase]] = []
+        planned_expansions: list[list[PlannedExpansion]] = []
 
         @api.on(TurnEvent)
         def read_the_new_bases(_: TurnEvent) -> None:
-            new_bases.append(new_bases_of(api, list(api.expansions)))
+            planned_expansions.append(planned_expansions_of(api, list(api.expansions)))
 
         api.play(game.joined())
 
-        assert new_bases[0] == []
+        assert planned_expansions[0] == []
 
     def test_a_plans_relative_gap_reaches_the_solver(self, monkeypatch: pytest.MonkeyPatch) -> None:
         game = ScriptedGame(
@@ -326,7 +326,7 @@ class TestPlanner:
 
         @api.on(TurnEvent)
         def plan_with_no_time_and_with_some(_: TurnEvent) -> None:
-            reward = Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None)
+            reward = Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None)
             plans.append(api.extensions.plan_now(reward, horizon=GameTime(seconds=60), time_limit=1e-9))
             plans.append(api.extensions.plan_now(reward, horizon=GameTime(seconds=60)))
 
@@ -358,7 +358,7 @@ class TestPlanner:
 
         @api.on(TurnEvent)
         def plan_scvs(_: TurnEvent) -> None:
-            reward = Reward.weighted({UnitTypeId.SCV: 1.0}, half_life=None)
+            reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
             constant_rate = TimeFunction(lambda _: 0.01)
             for loss_rates in ({}, {UnitTypeId.SCV: 0.01}, {UnitTypeId.SCV: constant_rate}):
                 plan = api.extensions.plan_now(
@@ -381,7 +381,7 @@ class TestPlanner:
         @api.on(TurnEvent)
         def plan_marines(_: TurnEvent) -> None:
             api.extensions.plan_now(
-                Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None), horizon=GameTime(seconds=10)
+                Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None), horizon=GameTime(seconds=10)
             )
 
         with pytest.raises(ValueError, match="negative time"):
@@ -396,8 +396,8 @@ class TestPlanner:
 
         @api.on(TurnEvent)
         def plan_from_a_later_time(_: TurnEvent) -> None:
-            state = dataclasses.replace(api.extensions.state(), time=GameTime(seconds=90))
-            reward = Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None)
+            state = dataclasses.replace(api.extensions.read_state(), time=GameTime(seconds=90))
+            reward = Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None)
             plans.append(
                 _plan_found(
                     api.extensions.plan_now(
@@ -420,7 +420,7 @@ class TestPlanner:
 
         @api.on(TurnEvent)
         def plan_scvs_twice(_: TurnEvent) -> None:
-            reward = Reward.weighted({UnitTypeId.SCV: 1.0}, half_life=None)
+            reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
             horizon = GameTime(seconds=40)
             plans.append(
                 _plan_found(api.extensions.plan_now(reward, horizon=horizon, time_limit=None, node_limit=NODE_LIMIT))
@@ -451,7 +451,9 @@ class TestPlanner:
         @api.on(TurnEvent)
         def plan_marines(_: TurnEvent) -> None:
             api.extensions.plan_now(
-                Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None), horizon=GameTime(seconds=10), **arguments
+                Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
+                horizon=GameTime(seconds=10),
+                **arguments,
             )
 
         with pytest.raises(ValueError):

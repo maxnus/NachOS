@@ -47,7 +47,7 @@ class SurvivalShares:
         self._loss_rates: dict[UnitTypeId, float] = {}
         by_step: dict[UnitTypeId, FloatArray] = {}
         for unit_type, rate in loss_rates.items():
-            counted = model.counted_as(unit_type)
+            counted = model.unit_type_counted_as(unit_type)
             if callable(rate):
                 rates = _loss_rates_from(rate, start, step_count, unit_type)
                 by_step[counted] = np.maximum(rates, by_step.get(counted, 0.0))
@@ -75,6 +75,7 @@ class SurvivalShares:
         if summed is None:
             since = np.maximum(np.asarray(to_seconds, dtype=float) - from_seconds, 0.0)
             return np.exp(-self._loss_rates.get(unit_type, 0.0) * since)
+
         lost_by_then = np.interp(np.maximum(to_seconds, from_seconds), self._loss_rate_seconds, summed)
         return np.exp(np.interp(from_seconds, self._loss_rate_seconds, summed) - lost_by_then)
 

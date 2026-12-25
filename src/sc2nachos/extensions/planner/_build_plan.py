@@ -54,7 +54,7 @@ class PlanMoment:
     """The game time."""
     resources: Resources
     """The minerals and vespene expected in the bank at `time`, before what starts at `time` is paid for."""
-    collected: Resources
+    collected_resources: Resources
     """The minerals and vespene expected collected from the game's start to `time`, as the game's score counts them,
     whether spent or not. It is what the state the plan was made from had collected, plus what the plan expects its
     workers and MULEs to bring in from then to `time`."""
@@ -98,17 +98,17 @@ class PlanDeviation:
     """How a game differs at one game time from what a plan expected of it then: the game's number less the plan's, so
     that the plan was optimistic where one is negative and pessimistic where one is positive.
 
-    Read together, they say where a plan was off. Less `collected` than expected is the economy's: the workers
-    brought in less than `EconomyModel` has them bring. As much collected and more in `resources` is the bot's, which
-    started less than the plan had it start. As much of both and fewer `units` is units lost, which `loss_rates` are
-    for. Less of an upgrade is a research the bot started late or not at all.
+    Read together, they say where a plan was off. Less in `collected_resources` than expected is the economy's: the
+    workers brought in less than `EconomyModel` has them bring. As much collected and more in `resources` is the bot's,
+    which started less than the plan had it start. As much of both and fewer `units` is units lost, which `loss_rates`
+    are for. Less of an upgrade is a research the bot started late or not at all.
     """
 
     time: GameTime
     """The game time compared at."""
     resources: Resources
     """The minerals and vespene in the bank, the game's less the plan's."""
-    collected: Resources
+    collected_resources: Resources
     """The minerals and vespene collected from the game's start to `time`, the game's less the plan's."""
     units: Mapping[UnitTypeId, float]
     """The number of each unit type done and alive, the game's less the plan's: every type either counts."""
@@ -185,10 +185,9 @@ class BuildPlan:
         )
         if not self.intervals:
             return f"plan from {self.time.to_string(0)}, reward {self.reward:.1f}, {solve}"
+
         horizon = self.intervals[-1].end
-        units = ", ".join(
-            f"{count:.3g} {unit_type.name}" for unit_type, count in horizon.units.items() if count >= 0.05
-        )
+        units = ", ".join(f"{count:.3g} {unit_type.name}" for unit_type, count in self.units_at_horizon().items())
         return "\n".join(
             (
                 f"plan from {self.time.to_string(0)} to {horizon.time.to_string(0)}, reward {self.reward:.1f}, {solve}",
@@ -197,6 +196,15 @@ class BuildPlan:
             )
         )
 
+    def units_at_horizon(self, *, min_count: float = 0.05) -> dict[UnitTypeId, float]:
+        """How many finished units of each type the plan expects alive at its horizon, without the types it expects
+        fewer than `min_count` of: by default 0.05, which leaves out those of none. Empty for a plan of no intervals."""
+        if not self.intervals:
+            return {}
+
+        units = self.intervals[-1].end.units
+        return {unit_type: count for unit_type, count in units.items() if count >= min_count}
+
     def interval_at(self, time: GameTime) -> PlanInterval | None:
         """The interval `time` is in, from its start to before its end, or `None` for a time before the plan starts or
         not before the horizon. It holds the workers the plan has at `time`, and what the plan expects at its start and
@@ -204,49 +212,60 @@ class BuildPlan:
         position = bisect_right(self.intervals, time, key=lambda interval: interval.start.time) - 1
         if position < 0 or time >= self.intervals[position].end.time:
             return None
+
         return self.intervals[position]
 
     def moment_at(self, time: GameTime) -> PlanMoment | None:
-        """What the plan expects at `time`, or `None` for a time before the plan starts or after the horizon. At an edge
-        of the grid it is that interval's `start` or `end`. Within an interval it is what the planner's model has there,
-        which jumps at the edges: the units and the upgrades of the interval's start, a unit counting as done at an
-        edge; what is collected by then at the interval's income, which is even over it; and the stock with all that
-        starts in the interval paid at its start, the end's stock less the income still to come. That stock is less than
-        nothing just after an interval's start where what starts is paid from the interval's income, the planner's
-        `spendable_income_fraction` of it: by as much as the plan has spent of what is yet to come in. A bot that starts
-        each item as soon as it can pay still saves up then, and holds what this reads from that fraction of the
-        interval on."""
+        """What the plan expects at `time`, or `None` for a time before the plan starts or after the horizon.
+
+        Where one interval ends and the next starts, it is that interval's `end` or `start`. Within an interval the
+        plan knows less, and this is what it gives:
+
+        - The units and the upgrades are those at the interval's start: a unit counts as done only where an interval
+          ends.
+        - What is collected grows evenly over the interval.
+        - The stock is paid for everything that starts in the interval from its first second, and then grows with the
+          income.
+
+        So the stock can read below zero early in an interval. The plan lets a start be paid partly from the income of
+        its interval, the planner's `spendable_income_fraction` of it, which has not come in yet at the interval's
+        start. A bot's stock does not go below zero: it starts the item a little later in the interval, once it can
+        pay."""
         if not self.intervals or time > self.intervals[-1].end.time:
             return None
+
         interval = self.interval_at(time)
         if interval is None:
             return self.intervals[-1].end if time == self.intervals[-1].end.time else None
+
         start, end = interval.start, interval.end
         if time == start.time:
             return start
+
         share_to_come = (end.time - time).seconds / (end.time - start.time).seconds
-        income_to_come = (end.collected - start.collected) * share_to_come
+        income_to_come = (end.collected_resources - start.collected_resources) * share_to_come
         return PlanMoment(
             time=time,
             resources=end.resources - income_to_come,
-            collected=end.collected - income_to_come,
+            collected_resources=end.collected_resources - income_to_come,
             units=start.units,
             upgrades=start.upgrades,
         )
 
-    def deviation_of(self, state: PlannerState) -> PlanDeviation | None:
+    def measure_deviation(self, state: PlannerState) -> PlanDeviation | None:
         """How `state`, a later state of the game the plan was made in, differs from what the plan expected at its
         time, by `moment_at`: the state's numbers less the plan's. `None` for a state from before the plan starts or
         after the horizon."""
         expected = self.moment_at(state.time)
         if expected is None:
             return None
+
         unit_types = sorted(expected.units.keys() | state.units.keys())
         upgrades = sorted(expected.upgrades.keys() | state.upgrades)
         return PlanDeviation(
             time=state.time,
             resources=state.resources - expected.resources,
-            collected=state.collected - expected.collected,
+            collected_resources=state.collected_resources - expected.collected_resources,
             units={
                 unit_type: state.units.get(unit_type, 0) - expected.units.get(unit_type, 0.0)
                 for unit_type in unit_types

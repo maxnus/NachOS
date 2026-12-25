@@ -16,7 +16,7 @@ from planner_support import (
 )
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import EconomyModel, Reward, Solver, TimeGrid, UnitCompletion, WorkerBuild
-from sc2nachos.extensions.planner._economy_model import rate_tiers, walk_seconds_of
+from sc2nachos.extensions.planner._economy_model import rate_tiers
 from sc2nachos.ids import UnitTypeId
 
 
@@ -26,19 +26,21 @@ class TestEconomy:
         [
             {"minerals_per_miner_second": (1.0, 1.1)},
             {"vespene_per_collector_second": (-0.1,)},
-            {"mule_minerals_per_orbital_second": -1.0},
+            {"mule_energy_fraction": -0.1},
+            {"mule_energy_fraction": 1.1},
             {"initial_harvest_delay": GameTime(seconds=-1)},
             {"new_base_walk_time": GameTime(seconds=-1)},
         ],
         ids=[
             "a rate above the one before",
             "a negative rate",
-            "a negative MULE rate",
+            "a negative share of the energy for MULEs",
+            "more than all the energy for MULEs",
             "a negative initial harvest delay",
             "a negative walk to a new base",
         ],
     )
-    def test_a_rate_above_the_one_before_or_a_negative_number_raises(self, arguments: dict[str, Any]) -> None:
+    def test_a_rate_above_the_one_before_or_a_number_out_of_range_raises(self, arguments: dict[str, Any]) -> None:
         with pytest.raises(ValueError):
             EconomyModel(**arguments)
 
@@ -48,21 +50,30 @@ class TestEconomy:
     def test_an_scv_walks_8_seconds_to_a_command_center_and_3_to_any_other_structure_or_what_walk_time_returns(
         self,
     ) -> None:
-        unit_types = (UnitTypeId.COMMAND_CENTER, UnitTypeId.SUPPLY_DEPOT, UnitTypeId.BARRACKS)
-        assert walk_seconds_of(EconomyModel(), unit_types) == {
-            UnitTypeId.COMMAND_CENTER: 8.0,
-            UnitTypeId.SUPPLY_DEPOT: 3.0,
-            UnitTypeId.BARRACKS: 3.0,
-        }
+        economy = EconomyModel()
+        assert economy.builder_walk_time_of(UnitTypeId.COMMAND_CENTER) == GameTime(seconds=8)
+        assert economy.builder_walk_time_of(UnitTypeId.SUPPLY_DEPOT) == GameTime(seconds=3)
+        assert economy.builder_walk_time_of(UnitTypeId.BARRACKS) == GameTime(seconds=3)
         depots_far = EconomyModel(
             builder_walk_time=lambda t: GameTime(seconds=6) if t == UnitTypeId.SUPPLY_DEPOT else None
         )
-        assert walk_seconds_of(depots_far, unit_types)[UnitTypeId.SUPPLY_DEPOT] == 6.0
-        assert walk_seconds_of(depots_far, unit_types)[UnitTypeId.COMMAND_CENTER] == 8.0
+        assert depots_far.builder_walk_time_of(UnitTypeId.SUPPLY_DEPOT) == GameTime(seconds=6)
+        assert depots_far.builder_walk_time_of(UnitTypeId.COMMAND_CENTER) == GameTime(seconds=8)
+
+    def test_an_scv_walks_to_a_command_center_for_as_long_as_workers_walk_to_a_new_base_by_default(self) -> None:
+        economy = EconomyModel(new_base_walk_time=GameTime(seconds=12))
+        assert economy.builder_walk_time_of(UnitTypeId.COMMAND_CENTER) == GameTime(seconds=12)
+        assert economy.builder_walk_time_of(UnitTypeId.BARRACKS) == GameTime(seconds=3)
 
     def test_a_negative_walk_raises(self) -> None:
         with pytest.raises(ValueError, match="BARRACKS"):
-            walk_seconds_of(EconomyModel(builder_walk_time=lambda _: GameTime(seconds=-1)), [UnitTypeId.BARRACKS])
+            EconomyModel(builder_walk_time=lambda _: GameTime(seconds=-1)).builder_walk_time_of(UnitTypeId.BARRACKS)
+
+    def test_mules_mine_the_share_of_an_orbital_commands_energy_they_are_given(self) -> None:
+        all_of_it = EconomyModel().mule_minerals_per_orbital_second
+        assert all_of_it == pytest.approx(225 / (50 / 0.7875))
+        assert EconomyModel(mule_energy_fraction=0.5).mule_minerals_per_orbital_second == pytest.approx(all_of_it / 2)
+        assert EconomyModel(mule_energy_fraction=0.0).mule_minerals_per_orbital_second == 0.0
 
     @pytest.mark.parametrize(
         ("rates", "marine_start"),
@@ -81,7 +92,7 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=30,
             grid=TimeGrid.uniform(GameTime(seconds=1)),
             economy=EconomyModel(minerals_per_miner_second=rates),
@@ -113,7 +124,7 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARAUDER: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARAUDER: 1.0}, half_life=None),
             horizon_seconds=40,
             grid=TimeGrid.uniform(GameTime(seconds=1)),
             economy=EconomyModel(vespene_per_collector_second=rates),
@@ -143,7 +154,7 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARAUDER: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARAUDER: 1.0}, half_life=None),
             horizon_seconds=40,
             grid=TimeGrid.uniform(GameTime(seconds=1)),
             economy=EconomyModel(initial_harvest_delay=GameTime(seconds=reassignment_seconds)),
@@ -172,7 +183,7 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=40,
             grid=TimeGrid.uniform(GameTime(seconds=1)),
             economy=EconomyModel(initial_harvest_delay=GameTime(seconds=reassignment_seconds)),
@@ -194,7 +205,7 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=80,
             grid=TimeGrid.uniform(GameTime(seconds=1)),
             fluid_after=whole_over_any_horizon,
@@ -214,7 +225,7 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=80,
             grid=TimeGrid.uniform(GameTime(seconds=1)),
             fluid_after=whole_over_any_horizon,
@@ -242,7 +253,7 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=80,
             grid=TimeGrid.uniform(GameTime(seconds=1)),
             fluid_after=whole_over_any_horizon,
@@ -280,7 +291,7 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARAUDER: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARAUDER: 1.0}, half_life=None),
             horizon_seconds=80,
             grid=TimeGrid.uniform(GameTime(seconds=1)),
             fluid_after=whole_over_any_horizon,
@@ -309,7 +320,7 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=80,
             grid=TimeGrid.uniform(GameTime(seconds=1)),
             fluid_after=whole_over_any_horizon,
@@ -338,13 +349,13 @@ class TestEconomy:
                     unit_type=UnitTypeId.COMMAND_CENTER,
                     time_left=GameTime(seconds=5),
                     builder_walks_there=False,
-                    mineral_fields=8,
+                    mineral_fields_added=8,
                 ),
             ),
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=30,
             grid=TimeGrid.uniform(GameTime(seconds=1)),
             economy=EconomyModel(new_base_walk_time=GameTime(seconds=walk_seconds)),
@@ -373,7 +384,7 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARAUDER: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARAUDER: 1.0}, half_life=None),
             horizon_seconds=60,
             grid=TimeGrid.uniform(GameTime(seconds=10)),
             economy=EconomyModel(initial_harvest_delay=GameTime(seconds=3)),
@@ -402,7 +413,7 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARAUDER: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARAUDER: 1.0}, half_life=None),
             horizon_seconds=40,
             grid=TimeGrid.uniform(GameTime(seconds=1)),
             economy=economy,
@@ -421,7 +432,9 @@ class TestEconomy:
     def test_every_worker_mines_and_its_minerals_are_in_stock_where_they_buy_nothing(self) -> None:
         """One SCV to train over 14 seconds, done too late to mine, and nothing else to buy: for the stock left at the
         horizon alone, the state's twelve mine throughout, and each interval's stock rises by what they bring in."""
-        plan = best_plan(game_start(), Reward.weighted({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14)
+        plan = best_plan(
+            game_start(), Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14
+        )
 
         assert start_seconds(plan, UnitTypeId.SCV) == [0.0]
         mined_in_an_interval = 12 * 2 * EconomyModel().minerals_per_miner_second[0]
@@ -446,17 +459,17 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=40,
             loss_rates={UnitTypeId.SCV: 0.05},
         )
         assert plan.intervals[0].collectors <= 2.0 + 1e-6
 
     @pytest.mark.parametrize(
-        ("mule_rate", "marine_starts"), [(225 / (50 / 0.7875), [14.0]), (0.0, [])], ids=["MULEs", "no MULEs"]
+        ("mule_energy_fraction", "marine_starts"), [(1.0, [14.0]), (0.0, [])], ids=["MULEs", "no MULEs"]
     )
     def test_an_orbital_commands_mules_mine_what_the_economy_says(
-        self, mule_rate: float, marine_starts: list[float]
+        self, mule_energy_fraction: float, marine_starts: list[float]
     ) -> None:
         """No SCV and no minerals, on 1-second intervals: the MULEs' 3.5 minerals a second pay for a marine at 14
         seconds, and with none, nothing pays for one. Of the marines done by the plan's end."""
@@ -467,18 +480,18 @@ class TestEconomy:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=40,
             grid=TimeGrid.uniform(GameTime(seconds=1)),
             economy=dataclasses.replace(
-                WALKING_6_SECONDS_TO_EVERY_STRUCTURE, mule_minerals_per_orbital_second=mule_rate
+                WALKING_6_SECONDS_TO_EVERY_STRUCTURE, mule_energy_fraction=mule_energy_fraction
             ),
         )
         assert start_seconds_of_units_done_in_time(plan, UnitTypeId.MARINE) == marine_starts
 
     def test_with_a_limit_of_no_new_command_center_none_starts(self) -> None:
         """The known plan that starts one at 48 seconds."""
-        reward = Reward.weighted({UnitTypeId.SCV: 2.0, UnitTypeId.COMMAND_CENTER: 1.0}, half_life=None)
+        reward = Reward.from_unit_weights({UnitTypeId.SCV: 2.0, UnitTypeId.COMMAND_CENTER: 1.0}, half_life=None)
         plan = best_plan(
             game_start(),
             reward,

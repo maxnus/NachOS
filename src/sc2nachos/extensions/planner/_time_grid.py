@@ -16,13 +16,15 @@ SECONDS_TOLERANCE: Final = 1e-9
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
 class GridSegment:
-    """A stretch of a `TimeGrid` whose intervals are all one length.
+    """A stretch of a `TimeGrid` made of many intervals that are all equally long:
+    `GridSegment(interval_duration=GameTime(seconds=2), end=GameTime(seconds=30))` is intervals of 2 seconds, one after
+    another, until 30 seconds from the plan's start.
 
-    Raises `ValueError` for an `interval_length` not longer than 0.
+    Raises `ValueError` for an `interval_duration` not longer than 0.
     """
 
-    interval_length: GameTime
-    """How long each of its intervals is."""
+    interval_duration: GameTime
+    """How long each interval of the segment is."""
     end: GameTime
     """The time from the plan's start the segment runs to: `GameTime.INFINITE` for one that runs on to any horizon."""
 
@@ -31,8 +33,8 @@ class GridSegment:
 
     def _validate(self) -> None:
         """Raise `ValueError` for a field that holds what the class's docstring refuses."""
-        if self.interval_length <= GameTime.ZERO:
-            raise ValueError(f"an interval must be longer than 0, not {self.interval_length}")
+        if self.interval_duration <= GameTime.ZERO:
+            raise ValueError(f"an interval must be longer than 0, not {self.interval_duration}")
 
 
 @final
@@ -65,12 +67,12 @@ class TimeGrid:
     def doubling(
         cls,
         *,
-        initial_interval_length: GameTime = GameTime(steps=34),
+        initial_interval_duration: GameTime = GameTime(steps=34),
         initial_interval_count: int = 16,
         max_interval_doublings: int = 4,
     ) -> Self:
         """A grid whose intervals double in length each time the time from the plan's start doubles:
-        `initial_interval_count` intervals of `initial_interval_length`, then half as many of each doubling of it, the
+        `initial_interval_count` intervals of `initial_interval_duration`, then half as many of each doubling of it, the
         last of at most `max_interval_doublings`, which runs on to any horizon. By default 16 intervals of 34 game
         steps, 8 each of 68, 136 and 272, and intervals of 544 after: 1.5 seconds until 0:24, doubling to 24.3 seconds
         from 3:14, 57 intervals to a 10-minute horizon.
@@ -80,7 +82,7 @@ class TimeGrid:
         build time no interval divides is planned up to an interval longer where one follows another on a producer: a
         marine's 400 steps as 408.
 
-        Raises `ValueError` unless `initial_interval_length` is longer than 0, `initial_interval_count` is even and
+        Raises `ValueError` unless `initial_interval_duration` is longer than 0, `initial_interval_count` is even and
         above 0, and `max_interval_doublings` is not negative.
         """
         if initial_interval_count <= 0 or initial_interval_count % 2:
@@ -88,19 +90,19 @@ class TimeGrid:
         if max_interval_doublings < 0:
             raise ValueError(f"the interval doublings must not be negative, not {max_interval_doublings}")
         segments: list[GridSegment] = []
-        interval = initial_interval_length
-        end = initial_interval_length * initial_interval_count
+        interval_duration = initial_interval_duration
+        end = initial_interval_duration * initial_interval_count
         for _ in range(max_interval_doublings):
-            segments.append(GridSegment(interval_length=interval, end=end))
-            interval *= 2
+            segments.append(GridSegment(interval_duration=interval_duration, end=end))
+            interval_duration *= 2
             end *= 2
-        segments.append(GridSegment(interval_length=interval, end=GameTime.INFINITE))
+        segments.append(GridSegment(interval_duration=interval_duration, end=GameTime.INFINITE))
         return cls(segments=segments)
 
     @classmethod
-    def uniform(cls, interval_length: GameTime) -> Self:
-        """A grid of intervals all `interval_length` long."""
-        return cls(segments=[GridSegment(interval_length=interval_length, end=GameTime.INFINITE)])
+    def uniform(cls, interval_duration: GameTime) -> Self:
+        """A grid of intervals all `interval_duration` long."""
+        return cls(segments=[GridSegment(interval_duration=interval_duration, end=GameTime.INFINITE)])
 
     @property
     def segments(self) -> tuple[GridSegment, ...]:
@@ -113,7 +115,31 @@ class TimeGrid:
 
         Raises `ValueError` for a horizon not longer than 0, or infinite.
         """
-        return tuple(on_a_whole_step(GameTime(seconds=seconds)) for seconds in edge_seconds_of(self, horizon))
+        return tuple(on_a_whole_step(GameTime(seconds=seconds)) for seconds in self.edge_seconds(horizon))
+
+    def edge_seconds(self, horizon: GameTime) -> tuple[float, ...]:
+        """What `edges` gives, in seconds from the plan's start, 0 first and the horizon last, as the planner's program
+        counts time: summed in seconds, so that a grid of whole seconds has its edges on them exactly.
+
+        Raises `ValueError` for a horizon not longer than 0, or infinite.
+        """
+        if horizon <= GameTime.ZERO or not math.isfinite(horizon.seconds):
+            raise ValueError(f"a horizon must be longer than 0 and finite, not {horizon}")
+
+        end_of_plan = horizon.seconds
+        edges = [0.0]
+        for segment in self._segments:
+            interval_seconds = segment.interval_duration.seconds
+            segment_end = min(segment.end.seconds, end_of_plan)
+            while edges[-1] + interval_seconds <= segment_end + SECONDS_TOLERANCE:
+                edges.append(edges[-1] + interval_seconds)
+            if segment_end >= end_of_plan:
+                break
+        if end_of_plan - edges[-1] > SECONDS_TOLERANCE:
+            edges.append(end_of_plan)
+        else:
+            edges[-1] = end_of_plan
+        return tuple(edges)
 
 
 def on_a_whole_step(time: GameTime) -> GameTime:
@@ -121,27 +147,3 @@ def on_a_whole_step(time: GameTime) -> GameTime:
     beside the step it is meant for, 720.0000000000001 for 720."""
     nearest_step = round(time.steps)
     return GameTime(steps=nearest_step) if abs(time.steps - nearest_step) < 1e-6 else time
-
-
-def edge_seconds_of(grid: TimeGrid, horizon: GameTime) -> tuple[float, ...]:
-    """`grid`'s edges to `horizon` in seconds from the plan's start, 0 first and the horizon last, as the planner's
-    program counts time: summed in seconds, so that a grid of whole seconds has its edges on them exactly.
-
-    Raises `ValueError` for a horizon not longer than 0, or infinite.
-    """
-    if horizon <= GameTime.ZERO or not math.isfinite(horizon.seconds):
-        raise ValueError(f"a horizon must be longer than 0 and finite, not {horizon}")
-    end_of_plan = horizon.seconds
-    edges = [0.0]
-    for segment in grid.segments:
-        interval_seconds = segment.interval_length.seconds
-        segment_end = min(segment.end.seconds, end_of_plan)
-        while edges[-1] + interval_seconds <= segment_end + SECONDS_TOLERANCE:
-            edges.append(edges[-1] + interval_seconds)
-        if segment_end >= end_of_plan:
-            break
-    if end_of_plan - edges[-1] > SECONDS_TOLERANCE:
-        edges.append(end_of_plan)
-    else:
-        edges[-1] = end_of_plan
-    return tuple(edges)

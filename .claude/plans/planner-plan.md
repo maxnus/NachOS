@@ -43,7 +43,7 @@ rows of the table below and a few sentences of the decisions, can be run again f
    relative timing error constant along the plan. Durations are never rounded: a build enters the producer constraints
    in exact seconds split across the intervals it overlaps; only a start sits on an interval's first second and a
    completion on the next edge. A bot hands `Planner` any other `TimeGrid`. `TimeGrid.doubling` takes
-   `initial_interval_length`, `initial_interval_count`, an even number, and `max_interval_doublings` (the owner,
+   `initial_interval_duration`, `initial_interval_count`, an even number, and `max_interval_doublings` (the owner,
    2026-11-19, the names too), counts where it took the time of the first doubling and the longest interval: a time need
    not be a whole number of intervals, and the grid then doubled at the last edge before it, at 0:44 for the 0:45 it was
    asked, which a grid cut to a worker cannot afford.
@@ -484,6 +484,54 @@ file as it was at `807304c`.
       solver layer is a package of its own, `planner/_milp/`, the rest of the planner flat. From the second round:
       `HighsPresolve.run` presolves and its constructor stores; `_milp` lists what the planner takes in its
       `__init__`; and a conversion names both kinds, a rule of the code style now.
+20. **The owner's second round of review, 87 comments, 2026-12-25** ("Address and fix everything that you agree with.
+    Report the rest back to me with your thoughts."). Done as asked, with the names this file's earlier entries use
+    for them:
+    - **Names.** `Reward.weighted` is `Reward.from_unit_weights`, and `RewardTerm.weighted` and
+      `RewardTerm.combination` are one `RewardTerm.from_units`, which takes a unit type, a mapping or a list of
+      mappings ("I don't like the name `weighted`", "there is barely any justification to having to separate
+      methods"); the `from_` is the code style's, and his `create` and `build` stay open to him.
+      `WeightCurve.up_to(weight, count)` is `WeightCurve.constant(weight, end_count=count)`. `Planner.state()` is
+      `read_state()`, `BuildPlan.deviation_of` is `measure_deviation`, `collected` is `collected_resources`,
+      `NewBase` is `PlannedExpansion`, `ProducerActivity.producer` is `producer_type`, a `WorkerBuild`'s fields and
+      geysers end in `_added`, a `GridSegment`'s `interval_length` is `interval_duration`, and in the solver package
+      `Solution` is `SolverResult`, `constrain` is `add_constraints`, `RowExpression.add` is `add_coefficients`.
+    - **MULEs as a share of the energy** ("more natural to express mule income as a ratio of how much is used for
+      mules (vs scans or saved)"): `EconomyModel.mule_energy_fraction`, 0 to 1, in place of
+      `mule_minerals_per_orbital_second`, which is now read from it. Its default stays 1.0, all of it, which changes
+      no plan; his "The default should maybe be `0.5`" is open, since it changes every plan with an orbital command.
+    - **The economy's helpers are its methods**: `minerals_mined_a_second` and `builder_walk_time_of`, whose default
+      for a townhall is `new_base_walk_time` ("arguably they should agree"). Its measured rates are module constants.
+    - **A `ProductionItem` holds a `Cost`** in place of four numbers ("Should we use a `Resources` or `Cost` class
+      instead?").
+    - **The solvers' arguments**: `Solver.HIGHS` the default of `LinearProgram.maximize`; `display` on both solvers;
+      `threads` and `presolve_with_highs`, `True` by default, on Gurobi's ("I think presolving should be gated behind
+      a boolean argument"). None is an argument of `Planner` yet. What takes over where Gurobi gives nothing is logged
+      by the caller that decides it.
+    - **`BuildPlan.units_at_horizon(min_count=0.05)`**, which `to_string` prints.
+    - **A blank line after an `if` that returns early**, in the planner, its example bot and its benchmark, and a rule
+      of the code style from here on; the rest of the library gets it as it is touched.
+    - **The tests are a folder**, `tests/planner`, a file a test class.
+
+    Not changed, each answered on its thread and his to decide:
+    - **The loss rates** ("the planner could delay building units in order to reduce the (time proportional losses)").
+      Measured from the game's start for marines alone, 5 minutes, proven with Gurobi: at 0, 0.005 and 0.02 of the
+      marines lost a second, the first barracks starts at 0:30 in each, the marines started by 2:30 are 15, 15 and 15,
+      by 4:00 42, 43 and 44, the barracks at 5:00 5.9, 6.3 and 6.5 and the SCVs 17.4, 17.5 and 17.8. So the pull is
+      there and small: a marine alive pays a second at a time, and waiting gives that up. A list of losses at times
+      needs a whole variable a loss, where a plan dodges by having none of the type alive at that time; a `TimeCurve`
+      as the rate already makes a loss at a time, as a share.
+    - **Inheritance in the program** (`PlanVariables`, `PlanConstraints`, `PlanProgram`: "Is inheritance a good fit
+      here?", "This class has a lot of slots"): it is one class cut into three files. Composition, with the
+      settings, the workers' variables and the stocks grouped, is offered as a change of its own.
+    - **A term that requires unit types** ("or does that add code or variables?"): it can, by the mechanism upgrades
+      use, for a whole variable an interval for each required type.
+    - **`create_` names** (`create_doubling_grid`, `create_uniform_grid`, `create_constant`): the code style has a
+      classmethod that builds a shape name the shape, as `Grid.zeros`; a rule for the whole library if he wants it.
+    - **`GridSegment` as an `Interval` of the main library, `TimeGrid` as `PlanIntervals`, `on_a_whole_step` on
+      `GameTime`, the HiGHS conversions on `MatrixForm`, `read_planner_state` on `PlannerState`, a class for a block
+      with its coefficients, `scv_built`, `TerranModel.units`, `until` for `horizon`**: kept, each for the reason its
+      thread gives.
 
 ## Risks
 

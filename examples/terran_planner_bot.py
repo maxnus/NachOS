@@ -61,19 +61,19 @@ ARMY_WORTH_RISING = TimeCurve([(GameTime(minutes=5), 1.0), (GameTime(minutes=12)
 # What each unit is worth a second it is alive, and each upgrade a second it is done. SCVs up to three bases' worth, for
 # which the plans take command centers. Marines and marauders without end, and as much again in a mix of three marines
 # to a marauder up to 45 marines, so that a plan makes both; and each more once Stimpack is done, a marauder for two.
-REWARD = Reward.weighted(
-    {UnitTypeId.SCV: WeightCurve.up_to(1.0, 66)},
+REWARD = Reward.from_unit_weights(
+    {UnitTypeId.SCV: WeightCurve.constant(1.0, end_count=66)},
     terms=[
-        RewardTerm.weighted(UnitTypeId.MARINE, 0.5, time_factor=ARMY_WORTH_RISING),
-        RewardTerm.weighted(UnitTypeId.MARAUDER, 1.1, time_factor=ARMY_WORTH_RISING),
-        RewardTerm.combination(
+        RewardTerm.from_units(UnitTypeId.MARINE, 0.5, time_factor=ARMY_WORTH_RISING),
+        RewardTerm.from_units(UnitTypeId.MARAUDER, 1.1, time_factor=ARMY_WORTH_RISING),
+        RewardTerm.from_units(
             [{UnitTypeId.MARINE: 1}, {UnitTypeId.MARAUDER: 3}],
-            WeightCurve.up_to(0.87, 45),
+            WeightCurve.constant(0.87, end_count=45),
             time_factor=ARMY_WORTH_RISING,
         ),
-        RewardTerm.weighted(
+        RewardTerm.from_units(
             {UnitTypeId.MARINE: 1, UnitTypeId.MARAUDER: 2},
-            WeightCurve.up_to(0.25, 70),
+            WeightCurve.constant(0.25, end_count=70),
             time_factor=ARMY_WORTH_RISING,
             requirements=[UpgradeId.STIMPACK],
         ),
@@ -117,12 +117,16 @@ class Budget:
         product = item.product
         if isinstance(product, UpgradeId):
             return self.research(product)
+
         if product is UnitTypeId.ORBITAL_COMMAND:
             return self.morph_to_orbital_command()
+
         if product in UnitType.AnyAddOn.type_ids:
             return self.build_add_on(product)
+
         if UnitTypeId.SCV in api.data.units[product].producers:
             return self.build_structure(product)
+
         return self.train(product)
 
     def train(self, unit_type: UnitTypeId) -> bool:
@@ -140,6 +144,7 @@ class Budget:
         )
         if not producers or not api.is_unlocked(unit_type) or not self._try_pay_for(row.cost):
             return False
+
         min(producers, key=lambda producer: producer.has_tech_lab).train(unit_type)
         return True
 
@@ -149,6 +154,7 @@ class Budget:
         command_centers = api.units.own.of_type(UnitType.CommandCenter).complete.idle.filter(_unit_is_free)
         if not command_centers or not api.is_unlocked(UnitTypeId.ORBITAL_COMMAND) or not self._try_pay_for(row.cost):
             return False
+
         command_centers[0].command(AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND)
         return True
 
@@ -160,6 +166,7 @@ class Budget:
         )
         if not hosts or not self._try_pay_for(api.data.units[add_on_type].cost):
             return False
+
         hosts[0].build(add_on_type)
         return True
 
@@ -169,6 +176,7 @@ class Budget:
         researchers = api.units.own.of_type(row.researchers).complete.idle.filter(_unit_is_free)
         if not researchers or not api.is_unlocked(upgrade) or not self._try_pay_for(row.cost):
             return False
+
         researchers[0].research(upgrade)
         return True
 
@@ -179,9 +187,11 @@ class Budget:
         scvs = _free_scvs()
         if not scvs or not api.is_unlocked(unit_type):
             return False
+
         site = _site_for_structure(unit_type)
         if site is None or not self._try_pay_for(row.cost):
             return False
+
         scvs.closest_to(site).build(unit_type, target=site)
         if unit_type is UnitTypeId.BARRACKS and isinstance(site, Point):
             # Its add-on's ground, 2.5 right of its center and 0.5 below, kept free of the structures placed after it.
@@ -225,6 +235,7 @@ class PlanFollower:
         if plan is None:
             logger.warning("The planner found no plan at {}; following the last one", api.time.to_string(0))
             return
+
         logger.info("{}", plan.to_string())
         self.items_left = list(plan.items)
 
@@ -280,15 +291,18 @@ def _site_for_structure(unit_type: UnitTypeId) -> Point | Unit[Any] | None:
     the far side of the main's townhall from its minerals, out of the miners' way, and within 25 of there."""
     if unit_type is UnitTypeId.REFINERY:
         return _free_geyser()
+
     if unit_type is UnitTypeId.COMMAND_CENTER:
         expansions = _expansions_to_take()
         return expansions[0].center if expansions else None
+
     main = api.player.start_location
     if unit_type is UnitTypeId.BARRACKS:
         anchor = main.center.towards(main.natural.center, 9)
         # Free tiles on its left, right, bottom and top: its add-on's two on the right, and one more all around, so that
         # the units it trains can walk out.
         return api.placement.nearest_free(unit_type, near=anchor, max_distance=math.inf, margin=(1, 3, 1, 1))
+
     anchor = main.center.towards(main.mineral_fields.center, -8)
     margin = 0 if unit_type is UnitTypeId.SUPPLY_DEPOT else 1
     return api.placement.nearest_free(unit_type, near=anchor, max_distance=25, margin=margin)
@@ -305,6 +319,7 @@ def _free_geyser() -> Unit[Any] | None:
         for geyser in expansion.geysers:
             if geyser.position not in taken and geyser.vespene_contents > 0:
                 return geyser
+
     return None
 
 
@@ -354,6 +369,7 @@ def _collectors_wanted() -> int:
     plan = api.extensions.planner.plan
     if plan is None:
         return 0
+
     interval = plan.interval_at(api.time) or plan.intervals[-1]
     refineries = api.units.own.of_type(UnitType.Refinery).complete.filter(
         lambda refinery: refinery.vespene_contents > 0
@@ -397,6 +413,7 @@ def _has_attack_aimed_near(unit: OwnUnit[Any], target: Point) -> bool:
             and aimed_at.distance_to(target) <= SAME_TARGET_WITHIN
         ):
             return True
+
     return False
 
 
@@ -444,6 +461,7 @@ class Army:
         stimmed already."""
         if UpgradeId.STIMPACK not in api.upgrades:
             return
+
         enemies = api.units.enemy.non_structures
         stimming = _army_units().filter(
             lambda unit: (
@@ -466,6 +484,7 @@ class Army:
         structures = api.units.enemy.structures
         if structures:
             return structures.closest_to(army.center).position
+
         last_in_sight = api.vision.last_in_sight
         return min(_possible_enemy_base_locations(), key=lambda place: last_in_sight[place])
 

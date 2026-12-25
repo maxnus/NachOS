@@ -50,13 +50,13 @@ class TestTerranModel:
             UnitTypeId.HELLION: UnitTypeId.HELLION,
             UnitTypeId.REFINERY_RICH: UnitTypeId.REFINERY,
         }
-        assert {unit_type: TERRAN_MODEL.counted_as(unit_type) for unit_type in expected} == expected
+        assert {unit_type: TERRAN_MODEL.unit_type_counted_as(unit_type) for unit_type in expected} == expected
 
     def test_every_terran_type_counts_as_one_of_its_equivalent_types_but_a_rich_refinery(self) -> None:
         game_data = TERRAN_MODEL.game_data
         for unit_type, row in game_data.units.items():
             if row.race == Race.TERRAN and unit_type != UnitTypeId.REFINERY_RICH:
-                assert TERRAN_MODEL.counted_as(unit_type) in row.equivalent_types.type_ids, unit_type.name
+                assert TERRAN_MODEL.unit_type_counted_as(unit_type) in row.equivalent_types.type_ids, unit_type.name
 
     def test_a_hellbat_is_no_item_and_a_reward_on_it_brings_hellions_and_no_armory(self) -> None:
         items = TERRAN_MODEL.items_for(unit_types=[UnitTypeId.HELLBAT], upgrades=[])
@@ -70,7 +70,7 @@ class TestTerranModel:
         assert orbital.morphed_from == UnitTypeId.COMMAND_CENTER
         assert orbital.producers == {UnitTypeId.COMMAND_CENTER}
         assert orbital.supply_provided == 0.0
-        assert (orbital.minerals, orbital.build_seconds) == (150.0, 25.0)
+        assert (orbital.cost.minerals, orbital.build_seconds) == (150.0, 25.0)
 
     @pytest.mark.parametrize("unit_type", [UnitTypeId.ZERGLING, UnitTypeId.MULE, UnitTypeId.AUTO_TURRET])
     def test_a_type_terran_does_not_make_raises(self, unit_type: UnitTypeId) -> None:

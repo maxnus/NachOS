@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, final
 
-from sc2nachos.gamedata import Tech
+from sc2nachos.gamedata import Cost, Tech
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.match import Race
 from sc2nachos.units import UnitType
@@ -17,16 +17,6 @@ if TYPE_CHECKING:
 
 # The game's supply limit.
 SUPPLY_LIMIT: Final = 200
-# What the economy needs whatever the reward: workers, supply, expansions, orbital commands and refineries.
-ECONOMY_TYPES: Final = (
-    UnitTypeId.SCV,
-    UnitTypeId.SUPPLY_DEPOT,
-    UnitTypeId.COMMAND_CENTER,
-    UnitTypeId.ORBITAL_COMMAND,
-    UnitTypeId.REFINERY,
-)
-_TECH_LAB_TYPES: Final = UnitType.AnyTechLab.type_ids
-_REACTOR_TYPES: Final = UnitType.AnyReactor.type_ids
 
 
 @final
@@ -38,14 +28,9 @@ class ProductionItem:
     """What it makes, or `None` for an upgrade."""
     upgrade: UpgradeId | None
     """What it researches, or `None` for anything else."""
-    minerals: float
-    """Its cost in minerals, paid as it starts."""
-    vespene: float
-    """Its cost in vespene, paid as it starts."""
-    build_seconds: float
-    """How long it takes, never rounded to the plan's intervals."""
-    supply_used: float
-    """The supply it takes from its start."""
+    cost: Cost
+    """What it costs: the minerals and the vespene, paid as it starts, the supply it takes from its start, and the time
+    it takes, never rounded to the plan's intervals."""
     supply_provided: float
     """The supply it adds to the cap once done, less what the type it morphs from provided."""
     producers: frozenset[UnitTypeId]
@@ -53,9 +38,9 @@ class ProductionItem:
     for a structure a worker builds."""
     needs_tech_lab: bool
     """Whether its producer must have a tech lab."""
-    techs: frozenset[Tech]
+    required_techs: frozenset[Tech]
     """The techs that must stand before it starts."""
-    upgrades_needed: frozenset[UpgradeId]
+    required_upgrades: frozenset[UpgradeId]
     """The upgrades that must be done before it starts."""
     morphed_from: UnitTypeId | None
     """The type it is made from and uses up, a command center for an orbital command."""
@@ -63,14 +48,19 @@ class ProductionItem:
     """Whether an SCV builds it, away from its work from the walk there through the build to the walk back."""
 
     @property
-    def made(self) -> UnitTypeId | UpgradeId | None:
+    def product(self) -> UnitTypeId | UpgradeId | None:
         """What it makes or researches."""
         return self.unit_type if self.unit_type is not None else self.upgrade
 
     @property
     def name(self) -> str:
         """The name of what it makes or researches."""
-        return "" if self.made is None else self.made.name
+        return "" if self.product is None else self.product.name
+
+    @property
+    def build_seconds(self) -> float:
+        """How long it takes, in seconds."""
+        return self.cost.time.seconds
 
 
 @final
@@ -97,20 +87,17 @@ class TerranModel:
         self._items_by_type: Mapping[UnitTypeId, ProductionItem] = MappingProxyType(items_by_type)
         items_by_upgrade: dict[UpgradeId, ProductionItem] = {}
         for upgrade, upgrade_row in game_data.upgrades.items():
-            researchers = frozenset(self.counted_as(researcher) for researcher in upgrade_row.researchers)
+            researchers = frozenset(self.unit_type_counted_as(researcher) for researcher in upgrade_row.researchers)
             if researchers and researchers <= items_by_type.keys():
                 items_by_upgrade[upgrade] = ProductionItem(
                     unit_type=None,
                     upgrade=upgrade,
-                    minerals=upgrade_row.cost.minerals,
-                    vespene=upgrade_row.cost.vespene,
-                    build_seconds=upgrade_row.cost.time.seconds,
-                    supply_used=0.0,
+                    cost=upgrade_row.cost,
                     supply_provided=0.0,
                     producers=researchers,
                     needs_tech_lab=False,
-                    techs=upgrade_row.tech_requirements.techs,
-                    upgrades_needed=upgrade_row.tech_requirements.upgrades,
+                    required_techs=upgrade_row.tech_requirements.techs,
+                    required_upgrades=upgrade_row.tech_requirements.upgrades,
                     morphed_from=None,
                     is_built_by_worker=False,
                 )
@@ -137,26 +124,26 @@ class TerranModel:
         counted_types = self._counted_types.items()
         return frozenset(unit_type for unit_type, counted in counted_types if counted in self._items_by_type)
 
-    def counted_as(self, unit_type: UnitTypeId) -> UnitTypeId:
+    def unit_type_counted_as(self, unit_type: UnitTypeId) -> UnitTypeId:
         """The type a unit of `unit_type` counts as, an item's or one nothing makes: a barracks for a flying one, a
         hellion for a hellbat, a refinery for a rich one; `unit_type` itself for a type of another race."""
         return self._counted_types.get(unit_type, unit_type)
 
-    def types_granting(self, tech: Tech) -> frozenset[UnitTypeId]:
+    def types_granting_tech(self, tech: Tech) -> frozenset[UnitTypeId]:
         """The types that grant `tech`, each as the type it counts as."""
-        return frozenset(self.counted_as(granting) for granting in self._game_data.types_granting(tech))
+        return frozenset(self.unit_type_counted_as(granting) for granting in self._game_data.types_granting(tech))
 
     def tech_lab_of(self, host: UnitTypeId) -> UnitTypeId | None:
         """The tech lab type `host` builds, or `None` if it builds none."""
-        return _add_on_of(host, _TECH_LAB_TYPES, self._items_by_type)
+        return _add_on_of(host, UnitType.AnyTechLab.type_ids, self._items_by_type)
 
     def reactor_of(self, host: UnitTypeId) -> UnitTypeId | None:
         """The reactor type `host` builds, or `None` if it builds none."""
-        return _add_on_of(host, _REACTOR_TYPES, self._items_by_type)
+        return _add_on_of(host, UnitType.AnyReactor.type_ids, self._items_by_type)
 
     def is_add_on(self, unit_type: UnitTypeId) -> bool:
         """Whether `unit_type` is a tech lab or a reactor."""
-        return unit_type in _TECH_LAB_TYPES or unit_type in _REACTOR_TYPES
+        return unit_type in UnitType.AnyTechLab.type_ids or unit_type in UnitType.AnyReactor.type_ids
 
     def items_for(
         self, *, unit_types: Iterable[UnitTypeId], upgrades: Iterable[UpgradeId]
@@ -169,7 +156,15 @@ class TerranModel:
         Raises `ValueError` for a unit type or an upgrade Terran does not make.
         """
         wanted_types = {self._item_type_of(unit_type) for unit_type in unit_types}
-        wanted_types.update(ECONOMY_TYPES)
+        wanted_types.update(
+            (
+                UnitTypeId.SCV,
+                UnitTypeId.SUPPLY_DEPOT,
+                UnitTypeId.COMMAND_CENTER,
+                UnitTypeId.ORBITAL_COMMAND,
+                UnitTypeId.REFINERY,
+            )
+        )
         wanted_upgrades: set[UpgradeId] = set()
         for upgrade in upgrades:
             if upgrade not in self._items_by_upgrade:
@@ -191,7 +186,7 @@ class TerranModel:
 
     def _item_type_of(self, unit_type: UnitTypeId) -> UnitTypeId:
         """The type `unit_type` counts as, raising `ValueError` unless it is an item's."""
-        counted = self.counted_as(unit_type)
+        counted = self.unit_type_counted_as(unit_type)
         if counted not in self._items_by_type:
             raise ValueError(f"the planner cannot make {unit_type.name} for Terran")
         return counted
@@ -206,7 +201,7 @@ class TerranModel:
         needed_types = set(producers)
         if item.morphed_from is not None:
             needed_types.add(item.morphed_from)
-        needed_types.update(self.counted_as(tech.base_type) for tech in item.techs)
+        needed_types.update(self.unit_type_counted_as(tech.base_type) for tech in item.required_techs)
         add_on_of = self.tech_lab_of if item.needs_tech_lab else self.reactor_of
         if item.unit_type is not None and not _is_structure(self._game_data.units[item.unit_type]):
             needed_types.update(add_on for producer in producers if (add_on := add_on_of(producer)) is not None)
@@ -215,25 +210,22 @@ class TerranModel:
             for needed_type in sorted(needed_types)
             if needed_type in self._items_by_type
         ]
-        return needed + [self._items_by_upgrade[upgrade] for upgrade in sorted(item.upgrades_needed)]
+        return needed + [self._items_by_upgrade[upgrade] for upgrade in sorted(item.required_upgrades)]
 
     def _unit_item(self, row: UnitTypeData) -> ProductionItem:
         """The item making the unit type of `row`."""
-        producers = frozenset(self.counted_as(producer) for producer in row.producers)
-        morphed_from = None if row.morphed_from is None else self.counted_as(row.morphed_from)
+        producers = frozenset(self.unit_type_counted_as(producer) for producer in row.producers)
+        morphed_from = None if row.morphed_from is None else self.unit_type_counted_as(row.morphed_from)
         provided_before = 0.0 if morphed_from is None else self._game_data.units[morphed_from].supply_provided
         return ProductionItem(
             unit_type=row.id,
             upgrade=None,
-            minerals=row.cost.minerals,
-            vespene=row.cost.vespene,
-            build_seconds=row.build_time.seconds,
-            supply_used=max(row.cost.supply, 0.0),
+            cost=Cost(row.cost.minerals, row.cost.vespene, max(row.cost.supply, 0.0), row.build_time),
             supply_provided=row.supply_provided - provided_before,
             producers=producers,
             needs_tech_lab=row.tech_requirements.needs_tech_lab,
-            techs=row.tech_requirements.techs,
-            upgrades_needed=row.tech_requirements.upgrades,
+            required_techs=row.tech_requirements.techs,
+            required_upgrades=row.tech_requirements.upgrades,
             morphed_from=morphed_from,
             is_built_by_worker=UnitTypeId.SCV in producers,
         )
@@ -275,6 +267,7 @@ def _made_by_its_order(game_data: GameData, row: UnitTypeData) -> UnitTypeId:
             made = ability.products.get(producer)
             if isinstance(made, UnitTypeId) and made != row.id and made in game_data.units:
                 return made
+
     return row.id
 
 
@@ -286,4 +279,5 @@ def _add_on_of(
         item = items.get(add_on_type)
         if item is not None and host in item.producers:
             return add_on_type
+
     return None

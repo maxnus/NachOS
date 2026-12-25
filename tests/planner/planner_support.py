@@ -10,10 +10,9 @@ from s2clientprotocol import raw_pb2, sc2api_pb2
 from sc2nachos import GameTime, Resources
 from sc2nachos.extensions.planner import BuildPlan, EconomyModel, PlannerState, Reward, Solver, TimeGrid
 from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._plan_variables import NewBase
+from sc2nachos.extensions.planner._plan_variables import PlannedExpansion
 from sc2nachos.extensions.planner._planner import fluid_after_seconds_of
 from sc2nachos.extensions.planner._terran_model import TerranModel
-from sc2nachos.extensions.planner._time_grid import edge_seconds_of
 from sc2nachos.gametime import TimeDependent
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.ids.raw import RawAbilityId
@@ -69,7 +68,7 @@ def best_plan(
     economy: EconomyModel = WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
     loss_rates: Mapping[UnitTypeId, float | TimeDependent[float]] | None = None,
     start_limits: dict[UnitTypeId | UpgradeId, int] | None = None,
-    new_bases: Sequence[NewBase] = (),
+    planned_expansions: Sequence[PlannedExpansion] = (),
     max_ignored_overrun: float = 0.25,
     unlock_fraction: float = 1.0,
     spendable_income_fraction: float = 0.5,
@@ -83,13 +82,13 @@ def best_plan(
     program = PlanProgram(
         items=items,
         model=TERRAN_MODEL,
-        edges=edge_seconds_of(grid, GameTime(seconds=horizon_seconds)),
+        edges=grid.edge_seconds(GameTime(seconds=horizon_seconds)),
         state=state,
         reward=reward,
         economy=economy,
         loss_rates=loss_rates or {},
         start_limits=start_limits or {},
-        new_bases=new_bases,
+        planned_expansions=planned_expansions,
         fluid_after_seconds=fluid_after_seconds_of(items, fluid_after=fluid_after, state=state, economy=economy),
         max_ignored_overrun=max_ignored_overrun,
         unlock_fraction=unlock_fraction,
@@ -103,7 +102,7 @@ def best_plan(
 
 
 # What a townhall at a full base brings.
-A_FULL_BASE = NewBase(mineral_fields=8, geysers=2)
+A_FULL_BASE = PlannedExpansion(mineral_fields=8, geysers=2)
 
 
 def whole_over_any_horizon(_: UnitTypeId | UpgradeId) -> GameTime:

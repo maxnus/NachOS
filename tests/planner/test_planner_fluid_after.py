@@ -9,7 +9,6 @@ from sc2nachos import GameTime
 from sc2nachos.extensions.planner import EconomyModel, PlannerState, Reward
 from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.extensions.planner._planner import fluid_after_seconds_of
-from sc2nachos.extensions.planner._time_grid import edge_seconds_of
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 
@@ -39,7 +38,7 @@ class TestFluidAfter:
         assert seconds_by_name["SUPPLY_DEPOT"] == 20.0
         assert seconds_by_name["COMMAND_CENTER"] == 240.0
         assert seconds_by_name["STIMPACK"] == math.inf
-        assert asked == [item.made for item in items]
+        assert asked == [item.product for item in items]
 
     def test_at_a_games_start_it_is_by_default_60_seconds_each_100_resources_and_at_least_30(self) -> None:
         assert _default_whole_seconds_by_name(game_start(), EconomyModel()) == {
@@ -55,7 +54,8 @@ class TestFluidAfter:
     def test_at_a_higher_income_it_is_by_default_shorter_in_proportion_and_at_least_30_seconds(self) -> None:
         # Thirty SCVs mine sixteen fields and an orbital command's MULEs add three SCVs' worth, against a game's twelve.
         state = game_start(units={UnitTypeId.SCV: 30, UnitTypeId.ORBITAL_COMMAND: 1}, mineral_fields=16)
-        economy = EconomyModel(minerals_per_miner_second=(1.0, 1.0, 0.5), mule_minerals_per_orbital_second=3.0)
+        per_miner = EconomyModel().mule_minerals_per_orbital_second / 3
+        economy = EconomyModel(minerals_per_miner_second=(per_miner, per_miner, per_miner / 2))
 
         seconds_by_name = _default_whole_seconds_by_name(state, economy)
 
@@ -105,12 +105,11 @@ class TestFluidAfter:
 
     def test_the_income_is_by_the_economy_it_is_handed(self) -> None:
         state = game_start(units={UnitTypeId.SCV: 12, UnitTypeId.ORBITAL_COMMAND: 2})
-        with_mules_of_three_workers = EconomyModel(
-            minerals_per_miner_second=(1.0, 1.0, 0.5), mule_minerals_per_orbital_second=3.0
-        )
+        per_miner = EconomyModel().mule_minerals_per_orbital_second / 3
+        with_mules_of_three_workers = EconomyModel(minerals_per_miner_second=(per_miner, per_miner, per_miner / 2))
         mining_half_as_fast = EconomyModel(minerals_per_miner_second=(0.5, 0.5, 0.25))
-        with_no_mules = EconomyModel(mule_minerals_per_orbital_second=0.0)
-        mining_nothing = EconomyModel(minerals_per_miner_second=(), mule_minerals_per_orbital_second=0.0)
+        with_no_mules = EconomyModel(mule_energy_fraction=0.0)
+        mining_nothing = EconomyModel(minerals_per_miner_second=(), mule_energy_fraction=0.0)
 
         with_mules_seconds = _default_whole_seconds_by_name(state, with_mules_of_three_workers)["COMMAND_CENTER"]
         slower_seconds = _default_whole_seconds_by_name(game_start(), mining_half_as_fast)["COMMAND_CENTER"]
@@ -131,20 +130,20 @@ class TestFluidAfter:
             )
 
     def test_starts_are_whole_in_the_intervals_that_start_before_their_items_time(self) -> None:
-        reward = Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None)
+        reward = Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None)
         items = TERRAN_MODEL.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
 
         def whole_numbers(fluid_after: GameTime) -> int:
             program = PlanProgram(
                 items=items,
                 model=TERRAN_MODEL,
-                edges=edge_seconds_of(TWO_SECOND_INTERVALS, GameTime(seconds=60)),
+                edges=TWO_SECOND_INTERVALS.edge_seconds(GameTime(seconds=60)),
                 state=game_start(),
                 reward=reward,
                 economy=EconomyModel(),
                 loss_rates={},
                 start_limits={},
-                new_bases=(),
+                planned_expansions=(),
                 fluid_after_seconds=[fluid_after.seconds] * len(items),
                 max_ignored_overrun=0.25,
                 unlock_fraction=0.0,
@@ -159,7 +158,7 @@ class TestFluidAfter:
     def test_a_plans_item_is_fluid_if_it_starts_no_earlier_than_its_items_time(self) -> None:
         plan = best_plan(
             game_start(),
-            Reward.weighted({UnitTypeId.SCV: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None),
             horizon_seconds=60,
             fluid_after=lambda _: GameTime(seconds=20),
         )

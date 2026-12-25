@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 class ProducerActivity:
     """A producer kept busy by what it makes now: a train, a morph, an add-on or a research."""
 
-    producer: UnitTypeId
+    producer_type: UnitTypeId
     """The type the producer counts as."""
     time_until_start: GameTime
     """The time from the state's until it starts: zero for one running, more for one queued behind another."""
@@ -58,10 +58,10 @@ class WorkerBuild:
     builder_walks_there: bool
     """Whether a worker has yet to walk there: for a build not begun, and for a structure going up whose worker has
     left."""
-    mineral_fields: int = 0
+    mineral_fields_added: int = 0
     """The mineral fields it brings once done. For a townhall at an expansion, the fields the expansion has left; none
     for a townhall anywhere else, and for any other structure."""
-    geysers: int = 0
+    geysers_added: int = 0
     """The geysers it brings once done, each free for a gas building. For a townhall at an expansion, the expansion's
     geysers with no gas building on them; none for a townhall anywhere else, and for any other structure."""
 
@@ -69,9 +69,9 @@ class WorkerBuild:
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PlannerState:
-    """The state of the game a plan starts from, as plain values: what `Planner.state` reads, which a bot may change
-    with `dataclasses.replace` and hand to `Planner.plan_now`, to leave out a base about to fall, say. The planner pools
-    what it holds: it never knows which base a field, a gas building or a worker is at.
+    """The state of the game a plan starts from, as plain values: what `Planner.read_state` reads, which a bot may
+    change with `dataclasses.replace` and hand to `Planner.plan_now`, to leave out a base about to fall, say. The
+    planner pools what it holds: it never knows which base a field, a gas building or a worker is at.
 
     It holds each unit as the type it counts as, as `Planner` says: a barracks for a flying one, a siege tank for a
     sieged one, a hellion for a hellbat, a refinery for a rich one."""
@@ -80,9 +80,9 @@ class PlannerState:
     """The game time it was taken at, from which the plan's times count."""
     resources: Resources
     """The minerals and vespene in stock."""
-    collected: Resources = Resources(0.0, 0.0)
+    collected_resources: Resources = Resources(0.0, 0.0)
     """The minerals and vespene collected in the game so far, as its score counts them. A plan adds what it expects to
-    collect to it, for `BuildPlan.deviation_of` to hold a later state's against: nothing by default, which serves a
+    collect to it, for `BuildPlan.measure_deviation` to hold a later state's against: nothing by default, which serves a
     state made by hand as long as the later one's counts from there too."""
     supply_used: float
     """The supply taken, by units alive and in production."""
@@ -126,7 +126,7 @@ def read_planner_state(api: Api[object], *, model: TerranModel) -> PlannerState:
     return PlannerState(
         time=api.time,
         resources=api.resources,
-        collected=api.score.collected,
+        collected_resources=api.score.collected,
         supply_used=api.supply.used,
         supply_cap=api.supply.cap,
         units=counts,
@@ -152,7 +152,7 @@ def _counts_of_own_units(api: Api[object], model: TerranModel) -> tuple[dict[Uni
     for unit in api.known_units.own:
         if not unit.is_complete:
             continue
-        counted = model.counted_as(unit.type_id)
+        counted = model.unit_type_counted_as(unit.type_id)
         counts[counted] = counts.get(counted, 0) + 1
         if UnitType.GasBuilding.includes(unit) and unit.vespene_contents > 0:
             gas_buildings_with_vespene += 1
@@ -192,7 +192,7 @@ def _production_of(
     by_producer: dict[int, list[InProduction]] = {}
     producers: dict[int, OwnUnit[Any]] = {}
     for in_production in api.in_production(model.types_counted_as_items):
-        unit_type = model.counted_as(in_production.product)
+        unit_type = model.unit_type_counted_as(in_production.product)
         producer = in_production.producer
         if model.unit_items[unit_type].is_built_by_worker:
             walks_there = in_production.unit is None or producer is None
@@ -201,8 +201,8 @@ def _production_of(
                 unit_type=unit_type,
                 time_left=in_production.time_left,
                 builder_walks_there=walks_there,
-                mineral_fields=mineral_fields,
-                geysers=geysers,
+                mineral_fields_added=mineral_fields,
+                geysers_added=geysers,
             )
             worker_builds.append((build, in_production))
         elif producer is None:
@@ -215,14 +215,14 @@ def _production_of(
         producer = producers[producer_id]
         lanes = [GameTime.ZERO] * max(producer.production_capacity, 1)
         for in_production in sorted(queue, key=lambda queued: queued.fraction == 0):
-            unit_type = model.counted_as(in_production.product)
+            unit_type = model.unit_type_counted_as(in_production.product)
             lane = lanes.index(min(lanes))
             start = lanes[lane]
             lanes[lane] = start + in_production.time_left
             completions.append(UnitCompletion(unit_type=unit_type, time_left=lanes[lane]))
             producer_activities.append(
                 ProducerActivity(
-                    producer=model.counted_as(producer.type_id),
+                    producer_type=model.unit_type_counted_as(producer.type_id),
                     time_until_start=start,
                     time_left=lanes[lane],
                     needs_tech_lab=model.unit_items[unit_type].needs_tech_lab,
@@ -242,13 +242,16 @@ def _fields_and_geysers_brought_by(
     footprint = data.footprint
     if in_production.product not in UnitType.Townhall.type_ids or footprint is None:
         return 0, 0
+
     built_at = _point_built_at(in_production, data.creation_ability, builds_not_begun)
     if built_at is None:
         return 0, 0
+
     covered = footprint.bounding_box(at=built_at)
     for expansion in api.expansions:
         if expansion.center in covered:
             return fields_and_free_geysers_of(api, expansion)
+
     return 0, 0
 
 
@@ -260,9 +263,11 @@ def _point_built_at(
     `builds_not_begun` counts them, the second for the second. `None` where neither says."""
     if in_production.unit is not None:
         return in_production.unit.position
+
     worker = in_production.producer
     if worker is None:
         return None
+
     read_before = builds_not_begun.get(worker.id, 0)
     builds_not_begun[worker.id] = read_before + 1
     points = [
@@ -287,7 +292,7 @@ def _researches_of(api: Api[object], model: TerranModel) -> tuple[dict[UpgradeId
         completions[upgrade] = end
         producer_activities.append(
             ProducerActivity(
-                producer=model.counted_as(research.unit.type_id),
+                producer_type=model.unit_type_counted_as(research.unit.type_id),
                 time_until_start=start,
                 time_left=end,
                 needs_tech_lab=False,

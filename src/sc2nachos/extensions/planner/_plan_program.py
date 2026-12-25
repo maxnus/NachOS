@@ -11,7 +11,7 @@ import numpy as np
 from sc2nachos.extensions.planner._build_plan import BuildPlan, PlanInterval, PlanItem, PlanMoment, SolveReport
 from sc2nachos.extensions.planner._milp import FloatArray, LinearProgram, RowExpression, Solver
 from sc2nachos.extensions.planner._plan_constraints import PlanConstraints
-from sc2nachos.extensions.planner._plan_variables import NewBase
+from sc2nachos.extensions.planner._plan_variables import PlannedExpansion
 from sc2nachos.extensions.planner._terran_model import SUPPLY_LIMIT
 from sc2nachos.extensions.planner._time_grid import on_a_whole_step
 from sc2nachos.gamedata import Resources
@@ -48,9 +48,9 @@ class PlanProgram(PlanConstraints):
     highest of those of one type, and a number or a `TimeDependent`, read at each game step and summed, so that a peak
     in it loses its share whatever the grid. Of an item in `start_limits` at most that many start over the plan: a unit
     type's limit is that of the type it counts as, the lowest of those of one type, and a limit on no item here does
-    nothing. The plan starts at most as many command centers as `new_bases` holds, each bringing the geysers of the
-    next of them once done and its fields `economy`'s `new_base_walk_time` later, and one in production brings what
-    `state` says of it, alike.
+    nothing. The plan starts at most as many command centers as `planned_expansions` holds, each bringing the geysers
+    of the next of them once done and its fields `economy`'s `new_base_walk_time` later, and one in production brings
+    what `state` says of it, alike.
 
     Raises `ValueError` unless `fluid_after_seconds` hold one time for each item, for a negative walk from `economy`'s
     `builder_walk_time`, for a loss rate from a `TimeDependent` that is negative or not finite, and for a unit in
@@ -59,7 +59,7 @@ class PlanProgram(PlanConstraints):
     rate that does not cover a step of the plan.
     """
 
-    __slots__ = ("_discounts", "_objective")
+    __slots__ = ("_discount_factors", "_objective")
 
     def __init__(
         self,
@@ -72,7 +72,7 @@ class PlanProgram(PlanConstraints):
         economy: EconomyModel,
         loss_rates: Mapping[UnitTypeId, float | TimeDependent[float]],
         start_limits: Mapping[UnitTypeId | UpgradeId, int],
-        new_bases: Sequence[NewBase],
+        planned_expansions: Sequence[PlannedExpansion],
         fluid_after_seconds: Sequence[float],
         max_ignored_overrun: float,
         unlock_fraction: float,
@@ -87,15 +87,15 @@ class PlanProgram(PlanConstraints):
             economy=economy,
             loss_rates=loss_rates,
             start_limits=start_limits,
-            new_bases=new_bases,
+            planned_expansions=planned_expansions,
             fluid_after_seconds=fluid_after_seconds,
             max_ignored_overrun=max_ignored_overrun,
             unlock_fraction=unlock_fraction,
             spendable_income_fraction=spendable_income_fraction,
         )
-        self._discounts = self._discounts_of(reward)
+        self._discount_factors = self._build_discount_factors(reward)
         self._add_constraints()
-        self._objective = self._reward_expression()
+        self._objective = self._build_reward_expression()
 
     @property
     def linear_program(self) -> LinearProgram:
@@ -112,6 +112,7 @@ class PlanProgram(PlanConstraints):
         )
         if solution.values is None:
             return None
+
         return BuildPlan(
             time=self._state.time,
             items=self._planned_items(solution.values),
@@ -122,7 +123,7 @@ class PlanProgram(PlanConstraints):
             ),
         )
 
-    def _discounts_of(self, reward: Reward) -> FloatArray:
+    def _build_discount_factors(self, reward: Reward) -> FloatArray:
         """What each interval's seconds count for, discounted from the plan's start, the last interval's with what the
         state at the horizon counts for after it."""
         horizon = float(self._edges[-1])
@@ -131,12 +132,13 @@ class PlanProgram(PlanConstraints):
             discounts = self._widths.copy()
             discounts[-1] += tail
             return discounts
+
         decay = math.log(2) / reward.half_life.seconds
         discounts = (np.exp(-decay * self._edges[:-1]) - np.exp(-decay * self._edges[1:])) / decay
         discounts[-1] += (math.exp(-decay * horizon) - math.exp(-decay * (horizon + tail))) / decay
         return discounts
 
-    def _reward_expression(self) -> RowExpression:
+    def _build_reward_expression(self) -> RowExpression:
         """The reward of a plan: each interval's worth, discounted, and the stock left at the horizon."""
         reward = self._reward
         worth = RowExpression(self._interval_count)
@@ -144,10 +146,10 @@ class PlanProgram(PlanConstraints):
             worth.add_expression(self._worth_of(term))
         for upgrade, weight in reward.upgrade_weights.items():
             worth.add_expression(self._upgrade_done(upgrade, at_end=True), weight)
-        objective = worth.summed(self._discounts)
+        objective = worth.summed(self._discount_factors)
         if reward.resource_weight:
             at_the_horizon = np.eye(1, self._interval_count + 1, k=self._interval_count) * reward.resource_weight
-            objective.add(self._minerals, at_the_horizon).add(self._vespene, at_the_horizon)
+            objective.add_coefficients(self._minerals, at_the_horizon).add_coefficients(self._vespene, at_the_horizon)
         return objective
 
     def _worth_of(self, term: RewardTerm) -> RowExpression:
@@ -163,14 +165,16 @@ class PlanProgram(PlanConstraints):
         worth = RowExpression(intervals)
         if not counted.any():
             return worth
+
         count_factors = np.array(
             [term.count_factor_at(time) if is_counted else 1.0 for time, is_counted in zip(ends, counted, strict=True)]
         )
         counts = [self._count_of(group) for group in term.groups]
         if len(counts) == 1 and len(term.weights.segments) == 1 and not term.requirements:
             return worth.add_expression(counts[0], factors * term.weights.segments[0].weight)
+
         values = self._program.add_variables(int(counted.sum()), lower=-math.inf)
-        worth.add(values, np.eye(intervals)[:, counted])
+        worth.add_coefficients(values, np.eye(intervals)[:, counted])
         worth_before = np.zeros(intervals)
         count_before = np.zeros(intervals)
         for segment in term.weights.segments:
@@ -178,7 +182,7 @@ class PlanProgram(PlanConstraints):
                 under_line = RowExpression(intervals).add_expression(worth)
                 under_line.add_expression(count, -segment.weight * factors)
                 at_most = (worth_before - segment.weight * count_before) * factors
-                self._program.constrain(under_line.selected(counted), upper=at_most[counted])
+                self._program.add_constraints(under_line.selected_rows(counted), upper=at_most[counted])
             if math.isfinite(segment.end_count):
                 ends_at = segment.end_count * count_factors
                 worth_before = worth_before + segment.weight * (ends_at - count_before)
@@ -194,14 +198,16 @@ class PlanProgram(PlanConstraints):
             for upgrade in sorted(term.requirements):
                 not_done = RowExpression(intervals).add_expression(worth)
                 not_done.add_expression(self._upgrade_done(upgrade, at_end=True), -most_worth * factors)
-                self._program.constrain(not_done.selected(counted), upper=0.0)
+                self._program.add_constraints(not_done.selected_rows(counted), upper=0.0)
         return worth
 
     def _count_of(self, group: Mapping[UnitTypeId, float]) -> RowExpression:
         """How many units `group` counts alive at each interval's end, each for what the group says."""
         count = RowExpression(self._interval_count)
         for unit_type, counts_for in group.items():
-            count.add_expression(self._count_alive(self._model.counted_as(unit_type), at_end=True), counts_for)
+            count.add_expression(
+                self._count_alive(self._model.unit_type_counted_as(unit_type), at_end=True), counts_for
+            )
         return count
 
     def _most_counted_by(self, term: RewardTerm) -> float:
@@ -209,7 +215,7 @@ class PlanProgram(PlanConstraints):
         than nothing, as many as the supply limit, or as the state has if those are more."""
         return min(
             sum(
-                counts_for * max(SUPPLY_LIMIT, self._state.units.get(self._model.counted_as(unit_type), 0))
+                counts_for * max(SUPPLY_LIMIT, self._state.units.get(self._model.unit_type_counted_as(unit_type), 0))
                 for unit_type, counts_for in group.items()
                 if counts_for > 0
             )
@@ -225,7 +231,7 @@ class PlanProgram(PlanConstraints):
         one each time their sum reaches a whole number, rounded, and fluid where its interval's starts are."""
         planned: list[tuple[int, int, PlanItem]] = []
         for index, item in enumerate(self._items):
-            made = item.made
+            made = item.product
             if made is None:
                 continue
             duration = on_a_whole_step(GameTime(seconds=item.build_seconds))
@@ -241,8 +247,8 @@ class PlanProgram(PlanConstraints):
         """Each interval of the grid with the workers the plan has in it, from the moment at one edge to the moment at
         the next, which two intervals share."""
         moments = self._planned_moments(values)
-        miners = self._working_in(self._mining).value_of(values)
-        collectors = self._working_in(self._collecting).value_of(values)
+        miners = self._working_in(self._mining).values_at(values)
+        collectors = self._working_in(self._collecting).values_at(values)
         return tuple(
             PlanInterval(
                 start=moments[interval],
@@ -261,7 +267,7 @@ class PlanProgram(PlanConstraints):
         state = self._state
         # What is collected by each edge: nothing more at the first, then each interval's income over its length.
         minerals_collected, vespene_collected = (
-            np.concatenate([[0.0], np.cumsum(income.value_of(values) * self._widths)])
+            np.concatenate([[0.0], np.cumsum(income.values_at(values) * self._widths)])
             for income in self._incomes_a_second()
         )
         in_production = {completion_type for completion_type, _ in self._completions}
@@ -271,8 +277,8 @@ class PlanProgram(PlanConstraints):
         at_edges = {
             unit_type: np.concatenate(
                 [
-                    self._count_alive(unit_type, at_end=False).value_of(values)[:1],
-                    self._count_alive(unit_type, at_end=True).value_of(values),
+                    self._count_alive(unit_type, at_end=False).values_at(values)[:1],
+                    self._count_alive(unit_type, at_end=True).values_at(values),
                 ]
             )
             for unit_type in unit_types
@@ -280,8 +286,8 @@ class PlanProgram(PlanConstraints):
         done_at_edges = {
             upgrade: np.concatenate(
                 [
-                    self._upgrade_done(upgrade, at_end=False).value_of(values)[:1],
-                    self._upgrade_done(upgrade, at_end=True).value_of(values),
+                    self._upgrade_done(upgrade, at_end=False).values_at(values)[:1],
+                    self._upgrade_done(upgrade, at_end=True).values_at(values),
                 ]
             )
             for upgrade in upgrades
@@ -290,7 +296,8 @@ class PlanProgram(PlanConstraints):
             PlanMoment(
                 time=self._time_after(seconds),
                 resources=Resources(float(minerals[edge]), float(vespene[edge])),
-                collected=state.collected + Resources(float(minerals_collected[edge]), float(vespene_collected[edge])),
+                collected_resources=state.collected_resources
+                + Resources(float(minerals_collected[edge]), float(vespene_collected[edge])),
                 units={unit_type: float(counts[edge]) for unit_type, counts in at_edges.items()},
                 upgrades={upgrade: float(done[edge]) for upgrade, done in done_at_edges.items()},
             )

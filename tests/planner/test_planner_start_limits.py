@@ -17,7 +17,7 @@ class TestStartLimits:
     def test_an_item_starts_at_most_its_limit_over_the_plan(
         self, fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None]
     ) -> None:
-        reward = Reward.weighted({UnitTypeId.SCV: 1.0}, half_life=None)
+        reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
 
         without = best_plan(game_start(), reward, horizon_seconds=60, fluid_after=fluid_after)
         limited = best_plan(
@@ -44,7 +44,7 @@ class TestStartLimits:
 
     def test_a_unit_types_limit_is_that_of_the_type_it_counts_as_and_the_lowest_of_them(self) -> None:
         """Twelve SCVs of 15 supply: a supply depot lets a plan for SCVs train more than three."""
-        reward = Reward.weighted({UnitTypeId.SCV: 1.0}, half_life=None)
+        reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
 
         without = best_plan(game_start(), reward, horizon_seconds=90)
         limited = best_plan(
@@ -59,7 +59,7 @@ class TestStartLimits:
         assert len(start_seconds(limited, UnitTypeId.SCV)) == 3
 
     def test_a_limit_on_what_the_plan_would_not_make_does_nothing(self) -> None:
-        reward = Reward.weighted({UnitTypeId.SCV: 1.0}, half_life=None)
+        reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
         limits: dict[UnitTypeId | UpgradeId, int] = {
             UnitTypeId.BATTLECRUISER: 0,
             UnitTypeId.ZERGLING: 0,

@@ -7,10 +7,13 @@ import math
 import numbers
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Self, final
+from typing import Final, Self, final
 
 from sc2nachos.gametime import GameTime
 from sc2nachos.ids import UnitTypeId, UpgradeId
+
+_DEFAULT_HALF_LIFE: Final = GameTime(minutes=3)
+_DEFAULT_RESOURCE_WEIGHT: Final = 1e-4
 
 
 @final
@@ -29,20 +32,18 @@ class WeightSegment:
 @dataclass(frozen=True, slots=True)
 class WeightCurve:
     """What each further unit of a count is worth a second, less the more of them there are. It is made of pieces, each
-    a weight for every unit up to the count the piece ends at: `WeightCurve([WeightSegment(weight=1.0, end_count=30),
-    WeightSegment(weight=0.3)])` makes each of the first 30 units worth 1.0 a second and each one after worth 0.3.
-    `constant` and `up_to` build the two usual ones.
+    a weight for every unit up to the count the piece ends at: `WeightCurve((WeightSegment(weight=1.0, end_count=30),
+    WeightSegment(weight=0.3)))` makes each of the first 30 units worth 1.0 a second and each one after worth 0.3.
+    `constant` builds the usual ones.
 
     Raises `ValueError` for no segments, a weight above the one before it, a count not above the one before it, or a
     segment but the last that ends at no count above 0.
     """
 
-    segments: Sequence[WeightSegment]
+    segments: tuple[WeightSegment, ...]
     """Its pieces in order, the first from a count of none. The last runs on, whatever count it says it ends at."""
 
     def __post_init__(self) -> None:
-        # A tuple, so that two curves of the same segments are equal and hash alike, whatever they were handed.
-        object.__setattr__(self, "segments", tuple(self.segments))
         self._validate()
 
     def _validate(self) -> None:
@@ -62,42 +63,31 @@ class WeightCurve:
                 raise ValueError(f"a weight curve's counts must rise: {later.end_count} after {earlier.end_count}")
 
     @classmethod
-    def constant(cls, weight: float) -> Self:
-        """Every unit worth `weight` a second, however many there are."""
-        return cls([WeightSegment(weight=weight)])
-
-    @classmethod
-    def up_to(cls, weight: float, end_count: float) -> Self:
-        """Each unit up to `end_count` worth `weight` a second, and none past it anything: a count the bot wants,
-        which a plan may fall short of. With an infinite `end_count` it is `constant`."""
+    def constant(cls, weight: float, *, end_count: float = math.inf) -> Self:
+        """Every unit worth `weight` a second, however many there are. With an `end_count`, only each unit up to that
+        count is, and none past it is worth anything: a count the bot wants, which a plan may fall short of."""
         if math.isinf(end_count):
-            return cls.constant(weight)
-        return cls([WeightSegment(weight=weight, end_count=end_count), WeightSegment(weight=0.0)])
+            return cls((WeightSegment(weight=weight),))
+
+        return cls((WeightSegment(weight=weight, end_count=end_count), WeightSegment(weight=0.0)))
 
 
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RewardTerm:
-    """One part of what a plan is worth: the units of a group counted together, each for what the group says, are worth
-    what a `WeightCurve`, `weights`, gives their count a second, from the game time `start` to `end`. Of several
-    `groups` the curve is given the smallest count, so that the term is worth only what its scarcest group allows: units
-    worth something in combination, as medivacs and the infantry they heal.
+    """One part of what a plan is worth. The units of a group are counted together, each for what the group says, and
+    their count is worth what the `WeightCurve` `weights` gives it a second, from the game time `start` to `end`.
+    `from_units` builds one from less. A reward's terms add up, so a unit type may count in several.
 
-    Every part of a reward on units is one of these, and `weighted` and `combination` build the usual ones. The terms of
-    a reward add up, each with its own curve and times, so a unit type may count in several: for what it is worth by
-    itself, with others towards a count the bot wants of them together, and for something else from a game time on,
-    where one term ends and another starts. A `time_factor` makes a term worth more or less as the game goes on, its
-    whole curve times what the function gives for a game time, and a `count_factor` makes it want more or fewer units,
-    the counts its curve's pieces end at times what that function gives.
+    With several `groups` the curve is given the smallest of their counts, so that the term is worth only what its
+    scarcest group allows: units worth something in combination, as medivacs and the infantry they heal.
 
-    A term with `requirements` is worth nothing until each of those upgrades is done: what marines are worth more with
-    combat shield than without is such a term, beside the one for what they are worth anyway. A plan starts such an
-    upgrade whole over all its horizon, whatever the planner's `fluid_after` says, since a share of one would count for
-    far more than that share of the term's units.
+    With `requirements` the term is worth nothing until each of those upgrades is done: what marines are worth more
+    with combat shield than without, beside the term for what they are worth anyway. A plan starts such an upgrade
+    whole over all its horizon, whatever the planner's `fluid_after` says.
 
     Raises `ValueError` for no group, an `end` not later than `start`, or a negative weight in a term of several groups
-    or with requirements. What `time_factor` and `count_factor` give is only seen where a plan is made: see
-    `time_factor_at` and `count_factor_at`.
+    or with requirements.
     """
 
     groups: Sequence[Mapping[UnitTypeId, float]]
@@ -110,12 +100,14 @@ class RewardTerm:
     """The game time it is worth something up to, and nothing at: none by default."""
     time_factor: Callable[[GameTime], float] | None = None
     """What the curve is multiplied by at a game time between `start` and `end`, never negative; `None` for 1
-    throughout. A plan asks it at the end of each of its intervals, so it misses what happens within one. A
-    `TimeDependent` passes as one, a `TimeCurve` for one."""
+    throughout: it makes the term worth more or less as the game goes on. A plan asks it at the end of each of its
+    intervals, so it misses what happens within one. Any function of a game time will do, and so will a
+    `TimeDependent`, such as a `TimeCurve`."""
     count_factor: Callable[[GameTime], float] | None = None
     """What every `end_count` of the curve is multiplied by at a game time between `start` and `end`, never negative,
-    each unit's weight staying what it is; `None` for 1 throughout. It changes nothing in a curve of one piece, which
-    ends at no count. A plan asks it as it does `time_factor`."""
+    each unit's weight staying what it is; `None` for 1 throughout: it makes the term want more or fewer units as the
+    game goes on. It changes nothing in a curve of one piece, which ends at no count. A plan asks it as it does
+    `time_factor`."""
     requirements: frozenset[UpgradeId] = frozenset()
     """The upgrades that must be done for the term to be worth anything."""
 
@@ -136,9 +128,9 @@ class RewardTerm:
                 raise ValueError(f"a term with requirements may not hold a negative weight: {segments}")
 
     @classmethod
-    def weighted(
+    def from_units(
         cls,
-        units: UnitTypeId | Mapping[UnitTypeId, float],
+        units: UnitTypeId | Mapping[UnitTypeId, float] | Sequence[Mapping[UnitTypeId, float]],
         weights: float | WeightCurve,
         *,
         start: GameTime = GameTime.ZERO,
@@ -147,50 +139,28 @@ class RewardTerm:
         count_factor: Callable[[GameTime], float] | None = None,
         requirements: Iterable[UpgradeId] = (),
     ) -> Self:
-        """A term for the units of `units`: one unit type, or several counted together, as a mapping of how much one
-        unit of each type counts.
+        """A term for `units`, their count worth `weights` a second.
 
-        `weights` is what their count is worth a second. A number makes every unit worth that much, however many there
-        are. A `WeightCurve` makes more of them worth less each: `WeightCurve.up_to(1.0, 8)` is a count of 8 the bot
-        wants, each unit up to it worth 1.0 and none past it anything.
+        `units` is one unit type; or several types counted together, as a mapping of how much one unit of each type
+        counts; or a list of such mappings, for units worth something in combination, where the smallest of the
+        mappings' counts is the term's. `[{MEDIVAC: 8}, {MARINE: 1, MARAUDER: 2}]` with 0.3 is 0.3 for each marine a
+        medivac heals, of which it heals 8, a marauder for two: 24 marines with 2 medivacs are worth 0.3 times 16, and
+        a third medivac makes it 24. What each unit is worth without the others is another term's.
 
-        The term counts from the game time `start`, the game's start by default, to `end`, and is worth nothing before
-        or from then. `time_factor` gives what its worth is multiplied by at a game time between them, and
-        `count_factor` what the counts its curve's segments end at are multiplied by. It is worth something only once
-        every upgrade of `requirements` is done."""
-        counted = {units: 1.0} if isinstance(units, UnitTypeId) else units
-        return cls(
-            groups=[counted],
-            weights=_weight_curve_of(weights),
-            start=start,
-            end=end,
-            time_factor=time_factor,
-            count_factor=count_factor,
-            requirements=frozenset(requirements),
-        )
+        `weights` is a number, which makes every unit worth that much, or a `WeightCurve`, which makes more of them
+        worth less each: `WeightCurve.constant(1.0, end_count=8)` is a count of 8 the bot wants.
 
-    @classmethod
-    def combination(
-        cls,
-        groups: Sequence[Mapping[UnitTypeId, float]],
-        weights: float | WeightCurve,
-        *,
-        start: GameTime = GameTime.ZERO,
-        end: GameTime = GameTime.INFINITE,
-        time_factor: Callable[[GameTime], float] | None = None,
-        count_factor: Callable[[GameTime], float] | None = None,
-        requirements: Iterable[UpgradeId] = (),
-    ) -> Self:
-        """A term for units worth something in combination. Each group of `groups` is counted, one unit of each type
-        for what the group says, and `weights` is what the smallest of those counts is worth a second, so that the
-        scarcest group limits what the others are worth.
+        `start`, `end`, `time_factor`, `count_factor` and `requirements` are the term's own.
 
-        `[{MEDIVAC: 8}, {MARINE: 1, MARAUDER: 2}]` with 0.3 is 0.3 for each marine a medivac heals, of which it heals
-        8, a marauder for two: 24 marines with 2 medivacs are worth 0.3 times 16, and a third medivac makes it 24.
-        What each unit is worth without the others is another term's.
-
-        `weights`, `start`, `end`, `time_factor`, `count_factor` and `requirements` are as `weighted` takes them.
-        Raises `ValueError` for a negative weight with several groups."""
+        Raises `TypeError` for `weights` that is neither a number nor a `WeightCurve`, and `ValueError` for what the
+        class refuses.
+        """
+        if isinstance(units, UnitTypeId):
+            groups: Sequence[Mapping[UnitTypeId, float]] = [{units: 1.0}]
+        elif isinstance(units, Mapping):
+            groups = [units]
+        else:
+            groups = units
         return cls(
             groups=groups,
             weights=_weight_curve_of(weights),
@@ -213,6 +183,7 @@ class RewardTerm:
         Raises `ValueError` for a factor that is negative or not finite."""
         if not self.start <= time < self.end:
             return 0.0
+
         return _factor_at(self.time_factor, time, "time")
 
     def count_factor_at(self, time: GameTime) -> float:
@@ -231,7 +202,8 @@ class Reward:
     Only what is expected to survive counts, by the loss rates handed to `Planner.plan_now`.
 
     `terminal_time` counts the state at the horizon for that much longer, as if it lasted, discounted alike. The stock
-    left at the horizon is worth `resource_weight` a mineral and a vespene besides.
+    left at the horizon is worth `resource_weight` a mineral and a vespene besides. `from_unit_weights` builds one from
+    what each unit type is worth.
 
     Raises `ValueError` for a `half_life` not longer than 0, or a negative `terminal_time` or `resource_weight`.
     """
@@ -240,13 +212,15 @@ class Reward:
     """What the units are worth, each term added to the others."""
     upgrade_weights: Mapping[UpgradeId, float] = field(default_factory=dict)
     """What each upgrade done is worth a second."""
-    half_life: GameTime | None = GameTime(minutes=3)
+    half_life: GameTime | None = _DEFAULT_HALF_LIFE
     """The time over which a second's worth halves, from the plan's start: by default 3 minutes, so that a unit 3
     minutes into the plan counts half of what one counts now. `None` for no discount, every second of the horizon
     counting alike. A shorter one makes a plan build its army sooner and less economy first."""
     terminal_time: GameTime = GameTime.ZERO
-    """How much longer the state at the horizon counts."""
-    resource_weight: float = 1e-4
+    """How much longer the state at the horizon counts, as if the game went on from there unchanged for that long: not
+    at all by default. Without it, what is done only shortly before the horizon counts for the few seconds left and
+    is hardly worth making; with it, a plan goes on making units and economy up to its end."""
+    resource_weight: float = _DEFAULT_RESOURCE_WEIGHT
     """What each mineral and each vespene left in stock at the horizon is worth, once and not discounted: by default
     0.0001, far less than what it could have bought under weights around 1, so that it decides only between plans
     worth the same otherwise, and a reward of much smaller weights wants it smaller in proportion. With it, a plan's
@@ -267,20 +241,20 @@ class Reward:
             raise ValueError(f"resource_weight must not be negative, not {self.resource_weight}")
 
     @classmethod
-    def weighted(
+    def from_unit_weights(
         cls,
         unit_weights: Mapping[UnitTypeId, float | WeightCurve],
         *,
         terms: Sequence[RewardTerm] = (),
         upgrade_weights: Mapping[UpgradeId, float] | None = None,
-        half_life: GameTime | None = GameTime(minutes=3),
+        half_life: GameTime | None = _DEFAULT_HALF_LIFE,
         terminal_time: GameTime = GameTime.ZERO,
-        resource_weight: float = 1e-4,
+        resource_weight: float = _DEFAULT_RESOURCE_WEIGHT,
     ) -> Self:
         """A reward of a term for each unit type of `unit_weights`, at any time: one number for what each unit of it is
         worth a second, or a `WeightCurve` where more of them are worth less each. `terms` come after them, and the rest
         is the reward's own."""
-        terms_of_unit_weights = [RewardTerm.weighted(unit_type, weight) for unit_type, weight in unit_weights.items()]
+        terms_of_unit_weights = [RewardTerm.from_units(unit_type, weight) for unit_type, weight in unit_weights.items()]
         return cls(
             terms=(*terms_of_unit_weights, *terms),
             upgrade_weights={} if upgrade_weights is None else upgrade_weights,
@@ -306,6 +280,7 @@ def _weight_curve_of(weights: float | WeightCurve) -> WeightCurve:
     Raises `TypeError` for anything else, a list of segments among it."""
     if isinstance(weights, WeightCurve):
         return weights
+
     if not isinstance(weights, (int, float, numbers.Real)):
         raise TypeError(f"what units are worth is a number or a WeightCurve, not {weights!r}")
     return WeightCurve.constant(float(weights))
@@ -316,6 +291,7 @@ def _factor_at(factor_of: Callable[[GameTime], float] | None, time: GameTime, na
     naming the factor `name`."""
     if factor_of is None:
         return 1.0
+
     factor = factor_of(time)
     if not 0 <= factor < math.inf:
         raise ValueError(f"a term's {name} factor must be a number not below 0, not {factor} at {time}")

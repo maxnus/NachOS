@@ -41,7 +41,7 @@ class TestKnownPlans:
     def test_from_50_minerals_and_twelve_scvs_the_first_depot_starts_at_8_seconds(self, solver: Solver) -> None:
         """The first SCV takes the 50 minerals at once, and the depot's SCV, walking 6 seconds, leaves at 2; a depot
         worth a little gets built as soon as it can be paid."""
-        reward = Reward.weighted({UnitTypeId.SCV: 1.0, UnitTypeId.SUPPLY_DEPOT: 0.01}, half_life=None)
+        reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0, UnitTypeId.SUPPLY_DEPOT: 0.01}, half_life=None)
         plan = best_plan(game_start(), reward, horizon_seconds=40, solver=solver)
 
         assert start_seconds(plan, UnitTypeId.SCV)[:2] == [0.0, 12.0]
@@ -65,13 +65,15 @@ class TestKnownPlans:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=40,
             spendable_income_fraction=spendable_income_fraction,
         )
 
         first = plan.intervals[0]
-        assert first.end.collected.minerals - first.start.collected.minerals == pytest.approx(25.7, abs=0.05)
+        assert first.end.collected_resources.minerals - first.start.collected_resources.minerals == pytest.approx(
+            25.7, abs=0.05
+        )
         assert start_seconds(plan, UnitTypeId.MARINE)[0] == first_marine_start
 
     @pytest.mark.parametrize(
@@ -86,7 +88,7 @@ class TestKnownPlans:
         interval if that is ignored, and in the one after if not. Of the SCVs done by the plan's end."""
         plan = best_plan(
             game_start(minerals=1000.0, supply_cap=100.0),
-            Reward.weighted({UnitTypeId.SCV: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None),
             horizon_seconds=60,
             fluid_after=lambda _: GameTime.INFINITE,
             start_limits=NOTHING_BUT_UNITS,
@@ -101,7 +103,7 @@ class TestKnownPlans:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=60,
             max_ignored_overrun=1.0,
         )
@@ -111,7 +113,7 @@ class TestKnownPlans:
         worths = [
             best_plan(
                 game_start(minerals=1000.0, supply_cap=100.0),
-                Reward.weighted({UnitTypeId.SCV: 1.0}, half_life=None),
+                Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None),
                 horizon_seconds=60,
                 fluid_after=lambda _: GameTime.ZERO,
                 start_limits=NOTHING_BUT_UNITS,
@@ -130,7 +132,10 @@ class TestKnownPlans:
         """A marine 4.2 seconds from done runs 0.2 into the third interval of 2 seconds, a tenth of it."""
         time_left = GameTime(seconds=4.2)
         training = ProducerActivity(
-            producer=UnitTypeId.BARRACKS, time_until_start=GameTime.ZERO, time_left=time_left, needs_tech_lab=False
+            producer_type=UnitTypeId.BARRACKS,
+            time_until_start=GameTime.ZERO,
+            time_left=time_left,
+            needs_tech_lab=False,
         )
         state = game_start(
             minerals=1000.0,
@@ -143,7 +148,7 @@ class TestKnownPlans:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=40,
             max_ignored_overrun=max_ignored_overrun,
         )
@@ -166,7 +171,7 @@ class TestKnownPlans:
             units={UnitTypeId.BARRACKS: 1, UnitTypeId.REACTOR_BARRACKS: reactors},
             mineral_fields=0,
         )
-        plan = best_plan(state, Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None), horizon_seconds=60)
+        plan = best_plan(state, Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None), horizon_seconds=60)
         assert start_seconds_of_units_done_in_time(plan, UnitTypeId.MARINE) == marine_starts
 
     @pytest.mark.parametrize(("tech_labs", "reactors_started"), [(0, 1), (1, 0)], ids=["free", "with a tech lab"])
@@ -185,7 +190,7 @@ class TestKnownPlans:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=180,
             fluid_after=whole_over_any_horizon,
         )
@@ -199,7 +204,7 @@ class TestKnownPlans:
         state = game_start(minerals=1000.0, supply_used=supply_used, units=units)
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=90,
             fluid_after=whole_over_any_horizon,
         )
@@ -217,7 +222,7 @@ class TestKnownPlans:
         state = game_start(minerals=1000.0, supply_used=20.0, units={UnitTypeId.SCV: 12, UnitTypeId.BARRACKS: 2})
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=90,
             fluid_after=fluid_after,
             start_limits={UnitTypeId.SUPPLY_DEPOT: 1, UnitTypeId.COMMAND_CENTER: 0},
@@ -236,7 +241,7 @@ class TestKnownPlans:
             mineral_fields=0,
             unit_completions=(marine,),
         )
-        plan = best_plan(state, Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None), horizon_seconds=16)
+        plan = best_plan(state, Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None), horizon_seconds=16)
         assert plan.items == ()
         assert [interval.end.units[UnitTypeId.MARINE] for interval in plan.intervals] == [0, 0, 0, 0, 1, 1, 1, 1]
 
@@ -250,7 +255,7 @@ class TestKnownPlans:
             units={UnitTypeId.FACTORY: 1},
             mineral_fields=0,
         )
-        plan = best_plan(state, Reward.weighted({UnitTypeId.HELLBAT: 1.0}, half_life=None), horizon_seconds=60)
+        plan = best_plan(state, Reward.from_unit_weights({UnitTypeId.HELLBAT: 1.0}, half_life=None), horizon_seconds=60)
         assert start_seconds(plan, UnitTypeId.HELLION) == [0.0, 22.0]
         assert UnitTypeId.HELLBAT not in plan.intervals[0].end.units
 
@@ -258,7 +263,7 @@ class TestKnownPlans:
         """SCVs worth more than a command center, which is built as soon as it does not hold one up, on the doubling
         grid, every start whole, a new SCV mining at once. An SCV starts each 272 steps, as in the game: eight of the
         grid's first intervals."""
-        reward = Reward.weighted({UnitTypeId.SCV: 2.0, UnitTypeId.COMMAND_CENTER: 1.0}, half_life=None)
+        reward = Reward.from_unit_weights({UnitTypeId.SCV: 2.0, UnitTypeId.COMMAND_CENTER: 1.0}, half_life=None)
         plan = best_plan(
             game_start(),
             reward,
@@ -266,7 +271,7 @@ class TestKnownPlans:
             grid=TimeGrid.doubling(),
             fluid_after=whole_over_any_horizon,
             economy=dataclasses.replace(WALKING_6_SECONDS_TO_EVERY_STRUCTURE, initial_harvest_delay=GameTime.ZERO),
-            new_bases=[A_FULL_BASE],
+            planned_expansions=[A_FULL_BASE],
         )
 
         scv_seconds = GameTime(steps=272).seconds
@@ -296,7 +301,7 @@ class TestKnownPlans:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.SCV: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None),
             horizon_seconds=100,
             fluid_after=whole_over_any_horizon,
         )
@@ -311,7 +316,7 @@ class TestKnownPlans:
         """With no field to mine, the state's 50 minerals pay the SCV that starts at once, done 12.1 seconds on: nothing
         is in stock at the first interval's end, and the SCV is alive at the last one's."""
         state = game_start(time=GameTime(seconds=30), mineral_fields=0)
-        plan = best_plan(state, Reward.weighted({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14)
+        plan = best_plan(state, Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14)
 
         assert plan.time == GameTime(seconds=30)
         assert [interval.start.time for interval in plan.intervals] == [
@@ -334,7 +339,7 @@ class TestKnownPlans:
         state = game_start(units={UnitTypeId.MARINE: 10})
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=10,
             loss_rates={UnitTypeId.MARINE: 0.01},
             solver=solver,
@@ -358,7 +363,7 @@ class TestKnownPlans:
         state = game_start(units={UnitTypeId.SIEGE_TANK: 10})
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.SIEGE_TANK: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.SIEGE_TANK: 1.0}, half_life=None),
             horizon_seconds=10,
             loss_rates=loss_rates,
         )
@@ -380,7 +385,7 @@ class TestKnownPlans:
         state = game_start(units={UnitTypeId.MARINE: 10})
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=10,
             loss_rates={UnitTypeId.MARINE: rate},
         )
@@ -393,7 +398,7 @@ class TestKnownPlans:
         state = game_start(units={UnitTypeId.MARINE: 10})
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=10,
             loss_rates={UnitTypeId.MARINE: TimeCurve([(GameTime.ZERO, 0.0), (GameTime(steps=224), 0.02)])},
         )
@@ -408,7 +413,7 @@ class TestKnownPlans:
         rate = TimeCurve([(GameTime.ZERO, 0.0), (GameTime(steps=112), 0.01)], interpolation=Interpolation.STEP)
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=10,
             loss_rates={UnitTypeId.MARINE: rate},
         )
@@ -434,7 +439,7 @@ class TestKnownPlans:
         )
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=20,
             grid=grid,
             loss_rates={
@@ -450,7 +455,7 @@ class TestKnownPlans:
         state = game_start(supply_used=0.0, units={UnitTypeId.BARRACKS: 1}, mineral_fields=0)
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=30,
             loss_rates={UnitTypeId.MARINE: TimeFunction(lambda time: 0.01 if time >= GameTime(steps=448) else 0.0)},
         )
@@ -494,7 +499,7 @@ class TestKnownPlans:
         state = game_start(units={UnitTypeId.SIEGE_TANK: 10})
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.SIEGE_TANK: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.SIEGE_TANK: 1.0}, half_life=None),
             horizon_seconds=10,
             loss_rates=loss_rates,
         )
@@ -507,7 +512,7 @@ class TestKnownPlans:
         with pytest.raises(ValueError, match="a loss rate must be a number not below 0") as raised:
             best_plan(
                 game_start(),
-                Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+                Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
                 horizon_seconds=10,
                 loss_rates={UnitTypeId.MARINE: TimeFunction(lambda time: rate if time >= refused_from else 0.0)},
             )
@@ -526,7 +531,7 @@ class TestKnownPlans:
         with pytest.raises(TypeError) as raised:
             best_plan(
                 game_start(),
-                Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+                Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
                 horizon_seconds=10,
                 loss_rates={UnitTypeId.MARINE: function_of_one_game_time},  # pyright: ignore[reportArgumentType]
             )
@@ -539,7 +544,7 @@ class TestKnownPlans:
         with pytest.raises(TypeError, match="the loss rate of MARINE .* gave an array of object") as raised:
             best_plan(
                 game_start(),
-                Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+                Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
                 horizon_seconds=10,
                 loss_rates={UnitTypeId.MARINE: TimeFunction(lambda _: "none")},  # pyright: ignore[reportArgumentType]
             )
@@ -557,7 +562,7 @@ class TestKnownPlans:
         state = game_start(time=GameTime(steps=224), units={UnitTypeId.MARINE: 10})
         plan = best_plan(
             state,
-            Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
             horizon_seconds=10,
             loss_rates={UnitTypeId.MARINE: TimeFunction(rate_of)},
         )
@@ -571,7 +576,7 @@ class TestKnownPlans:
         with pytest.raises(IndexError, match="outside the recorded range") as raised:
             best_plan(
                 game_start(),
-                Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None),
+                Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
                 horizon_seconds=10,
                 loss_rates={UnitTypeId.MARINE: TimeSeries(np.zeros(200), GameTime.ZERO, 200)},
             )
@@ -590,9 +595,13 @@ class TestKnownPlans:
             units={UnitTypeId.BARRACKS: 2, UnitTypeId.TECH_LAB_BARRACKS: 2},
             mineral_fields=0,
         )
-        air = RewardTerm.weighted({UnitTypeId.MARINE: 1.0, UnitTypeId.MARAUDER: 0.0}, WeightCurve.up_to(1.0, 10.0))
+        air = RewardTerm.from_units(
+            {UnitTypeId.MARINE: 1.0, UnitTypeId.MARAUDER: 0.0}, WeightCurve.constant(1.0, end_count=10.0)
+        )
         plan = best_plan(
-            state, Reward.weighted({UnitTypeId.MARAUDER: 0.01}, terms=[air], half_life=None), horizon_seconds=40
+            state,
+            Reward.from_unit_weights({UnitTypeId.MARAUDER: 0.01}, terms=[air], half_life=None),
+            horizon_seconds=40,
         )
         assert start_seconds(plan, UnitTypeId.MARINE) == [0.0, 0.0, 18.0, 18.0]
         assert start_seconds(plan, UnitTypeId.MARAUDER) == []
@@ -601,11 +610,17 @@ class TestKnownPlans:
         state = game_start(
             minerals=500.0, supply_used=0.0, supply_cap=100.0, units={UnitTypeId.BARRACKS: 1}, mineral_fields=0
         )
-        floor = RewardTerm.weighted(UnitTypeId.MARINE, WeightCurve.up_to(10.0, 2.0), start=GameTime(seconds=36))
+        floor = RewardTerm.from_units(
+            UnitTypeId.MARINE, WeightCurve.constant(10.0, end_count=2.0), start=GameTime(seconds=36)
+        )
 
-        without = best_plan(state, Reward.weighted({UnitTypeId.SUPPLY_DEPOT: 1.0}, half_life=None), horizon_seconds=40)
+        without = best_plan(
+            state, Reward.from_unit_weights({UnitTypeId.SUPPLY_DEPOT: 1.0}, half_life=None), horizon_seconds=40
+        )
         held = best_plan(
-            state, Reward.weighted({UnitTypeId.SUPPLY_DEPOT: 1.0}, terms=[floor], half_life=None), horizon_seconds=40
+            state,
+            Reward.from_unit_weights({UnitTypeId.SUPPLY_DEPOT: 1.0}, terms=[floor], half_life=None),
+            horizon_seconds=40,
         )
 
         assert start_seconds(without, UnitTypeId.MARINE) == []
@@ -619,8 +634,10 @@ class TestKnownPlans:
             units={UnitTypeId.BARRACKS: 1, UnitTypeId.REACTOR_BARRACKS: 1},
             mineral_fields=0,
         )
-        curve = WeightCurve([WeightSegment(weight=1.0, end_count=3), WeightSegment(weight=-0.1)])
-        plan = best_plan(state, Reward.weighted({UnitTypeId.MARINE: curve}, half_life=None), horizon_seconds=40)
+        curve = WeightCurve((WeightSegment(weight=1.0, end_count=3), WeightSegment(weight=-0.1)))
+        plan = best_plan(
+            state, Reward.from_unit_weights({UnitTypeId.MARINE: curve}, half_life=None), horizon_seconds=40
+        )
         assert len(start_seconds_of_units_done_in_time(plan, UnitTypeId.MARINE)) == 3
 
     def test_a_curve_of_one_piece_is_a_weight_whatever_count_it_runs_to(self) -> None:
@@ -632,9 +649,9 @@ class TestKnownPlans:
             units={UnitTypeId.BARRACKS: 1, UnitTypeId.REACTOR_BARRACKS: 1},
             mineral_fields=0,
         )
-        by_weight = Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None)
-        by_curve = Reward.weighted(
-            {UnitTypeId.MARINE: WeightCurve([WeightSegment(weight=1.0, end_count=3)])}, half_life=None
+        by_weight = Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None)
+        by_curve = Reward.from_unit_weights(
+            {UnitTypeId.MARINE: WeightCurve((WeightSegment(weight=1.0, end_count=3),))}, half_life=None
         )
         weighted, curved = (best_plan(state, reward, horizon_seconds=40) for reward in (by_weight, by_curve))
 
@@ -650,7 +667,7 @@ class TestKnownPlans:
         seconds, fall a hair short of their steps, which must not let that interval in."""
         state = game_start(minerals=0.0, units={UnitTypeId.MARINE: 10}, mineral_fields=0, supply_used=10.0)
         reward = Reward(
-            terms=[RewardTerm.weighted(UnitTypeId.MARINE, 1.0, end=GameTime(steps=end_steps))],
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, end=GameTime(steps=end_steps))],
             half_life=None,
             resource_weight=0.0,
         )
@@ -671,7 +688,9 @@ class TestKnownPlans:
                 UnitTypeId.TECH_LAB_FACTORY: 1,
             },
         )
-        plan = best_plan(state, Reward.weighted({UnitTypeId.SIEGE_TANK: 1.0}, half_life=None), horizon_seconds=40)
+        plan = best_plan(
+            state, Reward.from_unit_weights({UnitTypeId.SIEGE_TANK: 1.0}, half_life=None), horizon_seconds=40
+        )
 
         tanks = [planned for planned in plan.items if planned.product == UnitTypeId.SIEGE_TANK]
         assert tanks
@@ -680,7 +699,7 @@ class TestKnownPlans:
     def test_on_the_default_grid_a_plans_times_are_whole_game_steps(self) -> None:
         plan = best_plan(
             game_start(),
-            Reward.weighted({UnitTypeId.SCV: 1.0}, half_life=None),
+            Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None),
             horizon_seconds=60,
             grid=TimeGrid.doubling(),
         )
@@ -696,10 +715,12 @@ class TestKnownPlans:
             minerals=50.0, supply_used=0.0, supply_cap=100.0, units={UnitTypeId.BARRACKS: 1}, mineral_fields=0
         )
         from_20_seconds = [
-            RewardTerm.weighted(UnitTypeId.MARINE, -1.0, end=GameTime(seconds=20)),
-            RewardTerm.weighted(UnitTypeId.MARINE, 1.0, start=GameTime(seconds=20)),
+            RewardTerm.from_units(UnitTypeId.MARINE, -1.0, end=GameTime(seconds=20)),
+            RewardTerm.from_units(UnitTypeId.MARINE, 1.0, start=GameTime(seconds=20)),
         ]
-        throughout = best_plan(state, Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None), horizon_seconds=40)
+        throughout = best_plan(
+            state, Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None), horizon_seconds=40
+        )
         late = best_plan(state, Reward(terms=from_20_seconds, half_life=None), horizon_seconds=40)
 
         assert start_seconds(throughout, UnitTypeId.MARINE) == [0.0]
@@ -711,7 +732,7 @@ class TestKnownPlans:
         state = game_start(
             minerals=50.0, supply_used=0.0, supply_cap=100.0, units={UnitTypeId.BARRACKS: 1}, mineral_fields=0
         )
-        up_to_40_seconds = RewardTerm.weighted(UnitTypeId.MARINE, 1.0, end=GameTime(seconds=40))
+        up_to_40_seconds = RewardTerm.from_units(UnitTypeId.MARINE, 1.0, end=GameTime(seconds=40))
         plan = best_plan(state, Reward(terms=[up_to_40_seconds], half_life=None), horizon_seconds=80)
 
         assert start_seconds(plan, UnitTypeId.MARINE) == [0.0]
@@ -728,8 +749,11 @@ class TestKnownPlans:
             units={UnitTypeId.BARRACKS: 1, UnitTypeId.REACTOR_BARRACKS: 1},
             mineral_fields=0,
         )
-        one_marine = RewardTerm.weighted(
-            UnitTypeId.MARINE, WeightCurve.up_to(1.0, 1.0), start=GameTime(seconds=20), end=GameTime(seconds=30)
+        one_marine = RewardTerm.from_units(
+            UnitTypeId.MARINE,
+            WeightCurve.constant(1.0, end_count=1.0),
+            start=GameTime(seconds=20),
+            end=GameTime(seconds=30),
         )
         plan = best_plan(state, Reward(terms=[one_marine], half_life=None), horizon_seconds=40)
 
@@ -740,7 +764,9 @@ class TestKnownPlans:
         state = game_start(
             minerals=500.0, supply_used=0.0, supply_cap=100.0, units={UnitTypeId.BARRACKS: 1}, mineral_fields=0
         )
-        too_late = RewardTerm.weighted(UnitTypeId.MARINE, WeightCurve.up_to(1.0, 4.0), start=GameTime(seconds=60))
+        too_late = RewardTerm.from_units(
+            UnitTypeId.MARINE, WeightCurve.constant(1.0, end_count=4.0), start=GameTime(seconds=60)
+        )
         plan = best_plan(state, Reward(terms=[too_late], half_life=None), horizon_seconds=40)
 
         assert plan.items == ()
@@ -768,7 +794,7 @@ class TestKnownPlans:
             units={UnitTypeId.BARRACKS: 1},
             mineral_fields=0,
         )
-        rising = RewardTerm.weighted(UnitTypeId.MARINE, 1.0, time_factor=a_tenth_of_the_seconds_since_100)
+        rising = RewardTerm.from_units(UnitTypeId.MARINE, 1.0, time_factor=a_tenth_of_the_seconds_since_100)
         plan = best_plan(state, Reward(terms=[rising], half_life=None), horizon_seconds=40)
 
         assert start_seconds(plan, UnitTypeId.MARINE) == [0.0]
@@ -783,9 +809,9 @@ class TestKnownPlans:
             units={UnitTypeId.BARRACKS: 1, UnitTypeId.REACTOR_BARRACKS: 1},
             mineral_fields=0,
         )
-        one_marine = RewardTerm.weighted(
+        one_marine = RewardTerm.from_units(
             UnitTypeId.MARINE,
-            WeightCurve.up_to(1.0, 1.0),
+            WeightCurve.constant(1.0, end_count=1.0),
             start=GameTime(seconds=20),
             end=GameTime(seconds=30),
             time_factor=lambda _: 3.0,
@@ -799,7 +825,9 @@ class TestKnownPlans:
         state = game_start(
             minerals=500.0, supply_used=0.0, supply_cap=100.0, units={UnitTypeId.BARRACKS: 1}, mineral_fields=0
         )
-        never = RewardTerm.weighted(UnitTypeId.MARINE, WeightCurve.up_to(1.0, 4.0), time_factor=lambda _: 0.0)
+        never = RewardTerm.from_units(
+            UnitTypeId.MARINE, WeightCurve.constant(1.0, end_count=4.0), time_factor=lambda _: 0.0
+        )
         plan = best_plan(state, Reward(terms=[never], half_life=None), horizon_seconds=40)
 
         assert plan.items == ()
@@ -809,7 +837,7 @@ class TestKnownPlans:
         state = game_start(
             minerals=500.0, supply_used=0.0, supply_cap=100.0, units={UnitTypeId.BARRACKS: 1}, mineral_fields=0
         )
-        falling = RewardTerm.weighted(UnitTypeId.MARINE, 1.0, time_factor=lambda time: 1 - time.seconds / 20)
+        falling = RewardTerm.from_units(UnitTypeId.MARINE, 1.0, time_factor=lambda time: 1 - time.seconds / 20)
         with pytest.raises(ValueError, match="time factor"):
             best_plan(state, Reward(terms=[falling], half_life=None), horizon_seconds=40)
 
@@ -818,8 +846,8 @@ class TestKnownPlans:
         ends of the intervals of 2 seconds, that is 0.4, 0.8 and so on to 6 at 30 seconds, 48 in all, and all 6 at
         each of the five ends after, each over its 2 seconds."""
         state = game_start(minerals=0.0, supply_used=6.0, units={UnitTypeId.MARINE: 6}, mineral_fields=0)
-        more_wanted = RewardTerm.weighted(
-            UnitTypeId.MARINE, WeightCurve.up_to(1.0, 1.0), count_factor=lambda time: time.seconds / 5
+        more_wanted = RewardTerm.from_units(
+            UnitTypeId.MARINE, WeightCurve.constant(1.0, end_count=1.0), count_factor=lambda time: time.seconds / 5
         )
         plan = best_plan(state, Reward(terms=[more_wanted], half_life=None), horizon_seconds=40)
 
@@ -834,8 +862,10 @@ class TestKnownPlans:
         one, two = (
             best_plan(state, Reward(terms=[wanted], half_life=None), horizon_seconds=40)
             for wanted in (
-                RewardTerm.weighted(UnitTypeId.MARINE, WeightCurve.up_to(1.0, 1.0)),
-                RewardTerm.weighted(UnitTypeId.MARINE, WeightCurve.up_to(1.0, 1.0), count_factor=lambda _: 2.0),
+                RewardTerm.from_units(UnitTypeId.MARINE, WeightCurve.constant(1.0, end_count=1.0)),
+                RewardTerm.from_units(
+                    UnitTypeId.MARINE, WeightCurve.constant(1.0, end_count=1.0), count_factor=lambda _: 2.0
+                ),
             )
         )
 
@@ -849,8 +879,8 @@ class TestKnownPlans:
         with_one, without = (
             best_plan(state, Reward(terms=[each_worth_one], half_life=None), horizon_seconds=40)
             for each_worth_one in (
-                RewardTerm.weighted(UnitTypeId.MARINE, 1.0, count_factor=lambda _: 3.0),
-                RewardTerm.weighted(UnitTypeId.MARINE, 1.0),
+                RewardTerm.from_units(UnitTypeId.MARINE, 1.0, count_factor=lambda _: 3.0),
+                RewardTerm.from_units(UnitTypeId.MARINE, 1.0),
             )
         )
 
@@ -870,13 +900,13 @@ class TestKnownPlans:
         required, without = (
             best_plan(state, Reward(terms=[wanted], half_life=None), horizon_seconds=40)
             for wanted in (
-                RewardTerm.weighted(
+                RewardTerm.from_units(
                     UnitTypeId.MARINE,
-                    WeightCurve.up_to(1.0, 2.0),
+                    WeightCurve.constant(1.0, end_count=2.0),
                     count_factor=lambda _: 4.0,
                     requirements=[UpgradeId.COMBAT_SHIELD],
                 ),
-                RewardTerm.weighted(UnitTypeId.MARINE, WeightCurve.up_to(1.0, 8.0)),
+                RewardTerm.from_units(UnitTypeId.MARINE, WeightCurve.constant(1.0, end_count=8.0)),
             )
         )
 
@@ -887,8 +917,8 @@ class TestKnownPlans:
         state = game_start(
             minerals=500.0, supply_used=0.0, supply_cap=100.0, units={UnitTypeId.BARRACKS: 1}, mineral_fields=0
         )
-        fewer_wanted = RewardTerm.weighted(
-            UnitTypeId.MARINE, WeightCurve.up_to(1.0, 4.0), count_factor=lambda time: 1 - time.seconds / 20
+        fewer_wanted = RewardTerm.from_units(
+            UnitTypeId.MARINE, WeightCurve.constant(1.0, end_count=4.0), count_factor=lambda time: 1 - time.seconds / 20
         )
         with pytest.raises(ValueError, match="count factor"):
             best_plan(state, Reward(terms=[fewer_wanted], half_life=None), horizon_seconds=40)
@@ -899,12 +929,12 @@ class TestKnownPlans:
             minerals=1000.0, supply_used=0.0, supply_cap=100.0, units={UnitTypeId.BARRACKS: 1}, mineral_fields=0
         )
         halves = Reward(
-            terms=[RewardTerm.weighted(UnitTypeId.MARINE, 0.5), RewardTerm.weighted(UnitTypeId.MARINE, 0.5)],
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 0.5), RewardTerm.from_units(UnitTypeId.MARINE, 0.5)],
             half_life=None,
         )
         in_two, in_one = (
             best_plan(state, reward, horizon_seconds=40)
-            for reward in (halves, Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None))
+            for reward in (halves, Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None))
         )
 
         assert in_two.reward == pytest.approx(in_one.reward)
@@ -923,7 +953,7 @@ class TestKnownPlans:
             mineral_fields=0,
         )
         with_the_shield = Reward(
-            terms=[RewardTerm.weighted(UnitTypeId.MARINE, 1.0, requirements=[UpgradeId.COMBAT_SHIELD])],
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, requirements=[UpgradeId.COMBAT_SHIELD])],
             half_life=None,
         )
         plan = best_plan(state, with_the_shield, horizon_seconds=120, fluid_after=whole_over_any_horizon)
@@ -944,7 +974,7 @@ class TestKnownPlans:
             mineral_fields=0,
         )
         with_the_shield = Reward(
-            terms=[RewardTerm.weighted(UnitTypeId.MARINE, 1.0, requirements=[UpgradeId.COMBAT_SHIELD])],
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, requirements=[UpgradeId.COMBAT_SHIELD])],
             half_life=None,
         )
         plan = best_plan(state, with_the_shield, horizon_seconds=120, fluid_after=lambda _: GameTime.ZERO)
@@ -965,12 +995,12 @@ class TestKnownPlans:
             upgrades=frozenset({UpgradeId.COMBAT_SHIELD}),
         )
         with_the_shield = Reward(
-            terms=[RewardTerm.weighted(UnitTypeId.MARINE, 1.0, requirements=[UpgradeId.COMBAT_SHIELD])],
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, requirements=[UpgradeId.COMBAT_SHIELD])],
             half_life=None,
         )
         required, weighted = (
             best_plan(state, reward, horizon_seconds=60)
-            for reward in (with_the_shield, Reward.weighted({UnitTypeId.MARINE: 1.0}, half_life=None))
+            for reward in (with_the_shield, Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None))
         )
 
         assert required.reward == pytest.approx(weighted.reward)
@@ -988,7 +1018,7 @@ class TestKnownPlans:
             units={UnitTypeId.BARRACKS: 1, UnitTypeId.MEDIVAC: 2},
             mineral_fields=0,
         )
-        healed = RewardTerm.combination([{UnitTypeId.MEDIVAC: 2.0}, {UnitTypeId.MARINE: 1.0}], 1.0)
+        healed = RewardTerm.from_units([{UnitTypeId.MEDIVAC: 2.0}, {UnitTypeId.MARINE: 1.0}], 1.0)
         plan = best_plan(
             state, Reward(terms=[healed], half_life=None), horizon_seconds=80, fluid_after=whole_over_any_horizon
         )
@@ -1006,7 +1036,7 @@ class TestKnownPlans:
             units={UnitTypeId.STARPORT: 1, UnitTypeId.MARINE: 16},
             mineral_fields=0,
         )
-        healed = RewardTerm.combination([{UnitTypeId.MEDIVAC: 8.0}, {UnitTypeId.MARINE: 1.0}], 1.0)
+        healed = RewardTerm.from_units([{UnitTypeId.MEDIVAC: 8.0}, {UnitTypeId.MARINE: 1.0}], 1.0)
         plan = best_plan(state, Reward(terms=[healed], half_life=None), horizon_seconds=80)
 
         assert start_seconds(plan, UnitTypeId.MEDIVAC) == [0.0, 30.0]
@@ -1021,8 +1051,8 @@ class TestKnownPlans:
             units={UnitTypeId.STARPORT: 1, UnitTypeId.MARINE: 24},
             mineral_fields=0,
         )
-        healed = RewardTerm.combination(
-            [{UnitTypeId.MEDIVAC: 8.0}, {UnitTypeId.MARINE: 1.0}], WeightCurve.up_to(1.0, 16.0)
+        healed = RewardTerm.from_units(
+            [{UnitTypeId.MEDIVAC: 8.0}, {UnitTypeId.MARINE: 1.0}], WeightCurve.constant(1.0, end_count=16.0)
         )
         plan = best_plan(state, Reward(terms=[healed], half_life=None), horizon_seconds=100)
 
@@ -1041,8 +1071,8 @@ class TestKnownPlans:
         required, without = (
             best_plan(state, Reward(terms=[healed], half_life=None), horizon_seconds=80)
             for healed in (
-                RewardTerm.combination(groups, 1.0, requirements=[UpgradeId.COMBAT_SHIELD]),
-                RewardTerm.combination(groups, 1.0),
+                RewardTerm.from_units(groups, 1.0, requirements=[UpgradeId.COMBAT_SHIELD]),
+                RewardTerm.from_units(groups, 1.0),
             )
         )
 

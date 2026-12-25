@@ -11,7 +11,7 @@ import numpy as np
 from loguru import logger
 
 from sc2nachos.extensions.planner._milp._highs_presolve import HighsPresolve
-from sc2nachos.extensions.planner._milp._matrix_form import FloatArray, MatrixForm, Solution
+from sc2nachos.extensions.planner._milp._matrix_form import FloatArray, MatrixForm, SolverResult
 from sc2nachos.extensions.planner._milp._solver import Solver
 
 if TYPE_CHECKING:
@@ -35,57 +35,93 @@ def check_gurobi_starts() -> None:
 
 
 def maximize_with_gurobi(
-    form: MatrixForm, *, time_limit: float | None, node_limit: int | None, relative_gap: float
-) -> Solution | None:
-    """The best values Gurobi finds for `form` on one thread, within `time_limit` seconds of wall-clock time, HiGHS's
-    presolve and postsolve counted in it, and `node_limit` nodes of branching, each unlimited if `None`. It stops once
-    it has proven its values within `relative_gap` of the best, relative to the objective less its constant. Gurobi
-    solves what HiGHS's presolve leaves of `form`, and HiGHS's postsolve maps its values back.
+    form: MatrixForm,
+    *,
+    time_limit: float | None,
+    node_limit: int | None,
+    relative_gap: float,
+    presolve_with_highs: bool = True,
+    threads: int = 1,
+    display: bool = False,
+) -> SolverResult | None:
+    """The best values Gurobi finds for `form` on `threads` threads, within `time_limit` seconds of wall-clock time and
+    `node_limit` nodes of branching, each unlimited if `None`. It stops once it has proven its values within
+    `relative_gap` of the best, relative to the objective less its constant. With `display`, Gurobi prints its log of
+    the solve.
 
-    `None`, logged as a warning, where Gurobi refuses the program left, as one larger than its licence allows, or HiGHS
+    With `presolve_with_highs`, the default, Gurobi solves what HiGHS's presolve leaves of `form`, which is what fits
+    most programs into Gurobi's size-limited licence, and HiGHS's postsolve maps its values back; both count against
+    `time_limit`. Without it Gurobi is handed `form` as it is, for a licence that takes it.
+
+    `None`, logged as a warning, where Gurobi refuses the program, as one larger than its licence allows, or HiGHS
     cannot map Gurobi's values back.
     """
     import gurobipy as gp
 
     started = time.perf_counter()
-    presolve = HighsPresolve.run(form, time_limit=time_limit)
-    presolved = presolve.presolved
-    if presolved is None:
-        message = f"HiGHS's presolve ended {presolve.outcome.value}"
-        return Solution.none_found(seconds=time.perf_counter() - started, message=message, solver=Solver.GUROBI)
-    remaining = None if time_limit is None else time_limit - (time.perf_counter() - started)
-    if remaining is not None and remaining <= 0:
-        message = "the time limit was reached in HiGHS's presolve"
-        return Solution.none_found(seconds=time.perf_counter() - started, message=message, solver=Solver.GUROBI)
+    presolve = None
+    form_to_solve = form
+    remaining = time_limit
+    if presolve_with_highs:
+        presolve = HighsPresolve.presolve_matrix_form(form, time_limit=time_limit)
+        if presolve.presolved_matrix_form is None:
+            message = f"HiGHS's presolve ended {presolve.outcome.value}"
+            return SolverResult.not_found(seconds=time.perf_counter() - started, message=message, solver=Solver.GUROBI)
+
+        form_to_solve = presolve.presolved_matrix_form
+        remaining = None if time_limit is None else time_limit - (time.perf_counter() - started)
+        if remaining is not None and remaining <= 0:
+            message = "the time limit was reached in HiGHS's presolve"
+            return SolverResult.not_found(seconds=time.perf_counter() - started, message=message, solver=Solver.GUROBI)
+
     try:
-        found = _maximize(presolved, time_limit=remaining, node_limit=node_limit, relative_gap=relative_gap)
+        result = _maximize_matrix_form(
+            form_to_solve,
+            time_limit=remaining,
+            node_limit=node_limit,
+            relative_gap=relative_gap,
+            threads=threads,
+            display=display,
+        )
     except gp.GurobiError as error:
-        logger.warning("Gurobi refused the program, so HiGHS solves it: {}", error)
+        logger.warning("Gurobi refused the program: {}", error)
         return None
-    if found.values is None:
-        return dataclasses.replace(found, seconds=time.perf_counter() - started)
-    values = presolve.postsolved(found.values)
+
+    if result.values is None or presolve is None:
+        return dataclasses.replace(result, seconds=time.perf_counter() - started)
+
+    values = presolve.postsolved(result.values)
     if values is None:
-        logger.warning("HiGHS could not map Gurobi's values back to the program, so HiGHS solves it")
+        logger.warning("HiGHS could not map Gurobi's values back to the program")
         return None
+
     return dataclasses.replace(
-        found,
+        result,
         values=values,
         objective=float(form.objective_coefficients @ values) + form.objective_constant,
         seconds=time.perf_counter() - started,
     )
 
 
-def _maximize(form: MatrixForm, *, time_limit: float | None, node_limit: int | None, relative_gap: float) -> Solution:
-    """The greatest objective Gurobi finds for `form` on one thread within its limits. A program of no variables needs
-    no Gurobi. Raises `gurobipy.GurobiError` where Gurobi refuses it."""
+def _maximize_matrix_form(
+    form: MatrixForm,
+    *,
+    time_limit: float | None,
+    node_limit: int | None,
+    relative_gap: float,
+    threads: int,
+    display: bool,
+) -> SolverResult:
+    """The greatest objective Gurobi finds for `form` on `threads` threads within its limits, printing its log with
+    `display`. A program of no variables needs no Gurobi. Raises `gurobipy.GurobiError` where Gurobi refuses it."""
     import gurobipy as gp
     from gurobipy import GRB
 
     variable_count = len(form.objective_coefficients)
     if variable_count == 0:
-        return Solution(np.zeros(0), form.objective_constant, 0.0, True, 0.0, "nothing to solve", Solver.GUROBI)
-    parameters: dict[str, float | int] = {"OutputFlag": 0, "Threads": 1, "MIPGap": relative_gap}
+        return SolverResult(np.zeros(0), form.objective_constant, 0.0, True, 0.0, "nothing to solve", Solver.GUROBI)
+
+    parameters: dict[str, float | int] = {"OutputFlag": int(display), "Threads": threads, "MIPGap": relative_gap}
     if time_limit is not None:
         parameters["TimeLimit"] = time_limit
     if node_limit is not None:
@@ -93,17 +129,18 @@ def _maximize(form: MatrixForm, *, time_limit: float | None, node_limit: int | N
     with gp.Env(params=parameters) as environment, gp.Model(env=environment) as model:
         variables = model.addMVar(
             variable_count,
-            lb=form.lower,
-            ub=form.upper,
-            vtype=np.where(form.integral > 0, GRB.INTEGER, GRB.CONTINUOUS),
+            lb=form.variable_lower_bounds,
+            ub=form.variable_upper_bounds,
+            vtype=np.where(form.is_integral, GRB.INTEGER, GRB.CONTINUOUS),
         )
         model.setObjective(form.objective_coefficients @ variables + form.objective_constant, GRB.MAXIMIZE)
-        _add_rows(model, variables, form.matrix, lower=form.row_lower, upper=form.row_upper)
+        _add_rows(model, variables, form.matrix, lower=form.row_lower_bounds, upper=form.row_upper_bounds)
         model.optimize()
         message = _gurobi_status_to_name(model.Status)
         if model.SolCount == 0:
-            return Solution.none_found(seconds=model.Runtime, message=message, solver=Solver.GUROBI)
-        return Solution(
+            return SolverResult.not_found(seconds=model.Runtime, message=message, solver=Solver.GUROBI)
+
+        return SolverResult(
             values=np.asarray(variables.X, dtype=float),
             objective=float(model.ObjVal),
             gap=float(model.MIPGap) if model.IsMIP else 0.0,

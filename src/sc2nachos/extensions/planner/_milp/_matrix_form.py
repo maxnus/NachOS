@@ -1,4 +1,4 @@
-"""A mixed-integer linear program as the solvers take it, and what a solver found for it."""
+"""A mixed-integer linear program as the solvers take it, and the result of solving it."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from scipy.sparse import csr_array
 from sc2nachos.extensions.planner._milp._solver import Solver
 
 type FloatArray = NDArray[np.float64]
+type BoolArray = NDArray[np.bool_]
 
 
 @final
@@ -26,22 +27,22 @@ class MatrixForm:
     """The objective's constant term, which no variable multiplies."""
     matrix: csr_array
     """Each row's coefficients, a column to each variable."""
-    row_lower: FloatArray
+    row_lower_bounds: FloatArray
     """Each row's lower bound, `-inf` for none."""
-    row_upper: FloatArray
+    row_upper_bounds: FloatArray
     """Each row's upper bound, `inf` for none."""
-    lower: FloatArray
+    variable_lower_bounds: FloatArray
     """Each variable's lower bound, `-inf` for none."""
-    upper: FloatArray
+    variable_upper_bounds: FloatArray
     """Each variable's upper bound, `inf` for none."""
-    integral: FloatArray
-    """1 for each integral variable and 0 for each other."""
+    is_integral: BoolArray
+    """Whether each variable is integral."""
 
 
 @final
 @dataclass(frozen=True, slots=True)
-class Solution:
-    """What the solver found."""
+class SolverResult:
+    """What a solver found for a program."""
 
     values: FloatArray | None
     """Each variable's value, or `None` if it found none within its limits."""
@@ -54,11 +55,11 @@ class Solution:
     seconds: float
     """The wall-clock seconds it took."""
     message: str
-    """What it said of the solve."""
+    """The solver's own words for how the solve ended, as `TIME_LIMIT`."""
     solver: Solver
-    """The solver that found it."""
+    """The solver that was used."""
 
     @classmethod
-    def none_found(cls, *, seconds: float, message: str, solver: Solver) -> Solution:
-        """A solve by `solver` that found no values in `seconds`, and ended with `message`."""
+    def not_found(cls, *, seconds: float, message: str, solver: Solver) -> SolverResult:
+        """The result of a solve by `solver` that found no values in `seconds`, and ended with `message`."""
         return cls(None, math.nan, math.inf, False, seconds, message, solver)
