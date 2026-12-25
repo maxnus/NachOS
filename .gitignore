@@ -3,6 +3,7 @@
 .claude/*
 !.claude/CLAUDE.md
 !.claude/plans/
+!.claude/skills/
 .env
 
 __pycache__/
