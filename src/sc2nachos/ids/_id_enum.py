@@ -26,7 +26,7 @@ class IdEnum(ReadableIntEnum):
     """A curated enum of game ids, each member defined by its raw catalog member.
 
     A member's `game_id` is the id the game has for it. Its value as an integer is that plus its enum's own offset
-    (`_VALUES_FROM`), so that no two members of different enums are equal: the game numbers each kind of id from zero,
+    (`_VALUE_OFFSET`), so that no two members of different enums are equal: the game numbers each kind of id from zero,
     a supply depot and Infernal Pre-Igniter both 19, and members of one number would be one key of a mapping. The
     offsets are multiples of 2**32, so a member written where the game expects an id is out of range there and raises,
     rather than name something else. A member is never false, `AbilityId.NULL` and `UnitTypeId.NOT_A_UNIT` neither.
@@ -38,14 +38,15 @@ class IdEnum(ReadableIntEnum):
     `_read_each` reads several game ids, passing over those that say nothing (`_SKIPPED_IDS`).
 
     A member assigned `auto()` is a custom id, one the game does not have: its `game_id` is the next from
-    `CUSTOM_IDS_FROM` up after the custom ids defined before it. It depends on its place among them, so a custom id is
-    never written down by number.
+    `CUSTOM_ID_OFFSET` up after the custom ids defined before it. It depends on its place among them, so a custom id
+    is never written down by number.
     """
 
-    CUSTOM_IDS_FROM = nonmember(1_000_000)
-    """The first custom id, above every id the game has."""
+    CUSTOM_ID_OFFSET = nonmember(1_000_000)
+    """The `game_id` of the first custom id, above every id the game has. It is a game id, not a value: a custom id's
+    value is its enum's `_VALUE_OFFSET` above its `game_id`, as every member's is."""
 
-    _VALUES_FROM = nonmember(0)
+    _VALUE_OFFSET = nonmember(0)
     """What a member's value is above its `game_id`: a multiple of 2**32, and each enum's own."""
 
     _REMAPPED_IDS = nonmember(MappingProxyType[int, int]({}))
@@ -57,17 +58,16 @@ class IdEnum(ReadableIntEnum):
     where the game reports such ids."""
 
     _MEMBER_READ_FROM_GAME_ID = nonmember(MappingProxyType[int, Any]({}))
-    """The member each game id reads as: each member's own id, and the remapped ids. Each member's value is a key too,
-    so that a member reads as itself. Each enum's own, filled once its members are made."""
+    """The member each game id reads as. `read` and `get` look a game id up here, which is one step. Adding the offset
+    and asking the enum for the member of that value would be slower, and take one more step for a remapped id.
 
-    game_id: int
-    """The id the game has for it, or for a custom id, a number above every id of the game's."""
+    The keys are each member's own game id, the remapped ids, and each member's value, so that a member reads as
+    itself. Each enum's own, filled once its members are made."""
 
     def __new__(cls, game_id: int) -> Self:
-        value = cls._VALUES_FROM + game_id
+        value = cls._VALUE_OFFSET + game_id
         member = int.__new__(cls, value)
         member._value_ = value
-        member.game_id = int(game_id)
         return member
 
     def __init_subclass__(cls) -> None:
@@ -82,12 +82,14 @@ class IdEnum(ReadableIntEnum):
     @staticmethod
     def _generate_next_value_(name: str, start: int, count: int, last_values: Sequence[int]) -> int:
         # The values assigned so far, which are game ids: the offset is added as each member is made.
-        first = IdEnum.CUSTOM_IDS_FROM
+        first = IdEnum.CUSTOM_ID_OFFSET
         return max((value for value in last_values if value >= first), default=first - 1) + 1
 
     @classmethod
     def _missing_(cls, value: object) -> Self | None:
-        """The member whose own game id `value` is, for a call of the enum."""
+        """The member whose own game id `value` is, so that calling the enum with a game id gives its member, as
+        calling it with a value does. Reading the game's tables needs it: a remapped id has a row of its own there,
+        which is not its member's row, so `read` would not do."""
         member = cls._MEMBER_READ_FROM_GAME_ID.get(value)  # pyright: ignore[reportArgumentType, reportCallIssue]
         return member if member is not None and member.game_id == value else None
 
@@ -100,10 +102,16 @@ class IdEnum(ReadableIntEnum):
         return str(self)
 
     @property
+    def game_id(self) -> int:
+        """The id the game has for it, or for a custom id, a number above every id of the game's."""
+        # Worked out from the value: there is no second number to keep in step with it, or to overwrite.
+        return self._value_ - self._VALUE_OFFSET
+
+    @property
     def is_custom(self) -> bool:
         """Whether this is a custom id: the game has none of it. NachOS sends a custom ability as one of the game's, and
         never sends a buff."""
-        return self.game_id >= self.CUSTOM_IDS_FROM
+        return self.game_id >= self.CUSTOM_ID_OFFSET
 
     @classmethod
     def read(cls, value: int) -> Self:

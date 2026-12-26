@@ -236,8 +236,10 @@ The issue, discussion or pull request named holds the reasons, and the alternati
   The offsets are multiples of 2**32, none of them zero, so that a member written into a message raises rather than
   name something else (the owner, 2026-12-26: "Keep 2**32", over offsets under 2**30, which would keep a comparison
   about 1 ns cheaper and let the game take a member for some other id); `read`, `get` and a call of the enum take the
-  game's id. Two choices beyond the owner's words, `game_id` as the name and a member never being false, are the
-  agent's, open to him.
+  game's id. From the owner's review of #273, the same day: `game_id` is a property ("to disallow overwriting"),
+  worked out from the value; a read stays one lookup in a mapping of the enum's own, over adding the offset as main
+  did ("Keep the mapping"); and the enums get no `game_ids` method for several members ("Leave it out"). One choice
+  beyond the owner's words, a member never being false, is the agent's, open to him.
 
 ### The map
 

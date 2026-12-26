@@ -13,7 +13,7 @@ from sc2nachos.ids.raw import RawUpgradeId
 class UpgradeId(IdEnum):
     """Upgrade ids used in multiplayer games."""
 
-    _VALUES_FROM = nonmember(2 << 32)
+    _VALUE_OFFSET = nonmember(2 << 32)
 
     ADRENAL_GLANDS = RawUpgradeId.zerglingattackspeed  # "Adrenal Glands" in game
     BANELING_SPEED = RawUpgradeId.CentrificalHooks  # "Centrifugal Hooks" in game

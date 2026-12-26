@@ -13,7 +13,7 @@ from sc2nachos.ids.raw import RawUnitTypeId
 class UnitTypeId(IdEnum):
     """UnitType ids used in multiplayer games."""
 
-    _VALUES_FROM = nonmember(1 << 32)
+    _VALUE_OFFSET = nonmember(1 << 32)
 
     ACCELERATION_ZONE_FLYING_LARGE = RawUnitTypeId.AccelerationZoneFlyingLarge
     ACCELERATION_ZONE_FLYING_MEDIUM = RawUnitTypeId.AccelerationZoneFlyingMedium

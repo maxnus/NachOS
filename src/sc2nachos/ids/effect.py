@@ -13,7 +13,7 @@ from sc2nachos.ids.raw import RawEffectId
 class EffectId(IdEnum):
     """Effect ids used in multiplayer games."""
 
-    _VALUES_FROM = nonmember(5 << 32)
+    _VALUE_OFFSET = nonmember(5 << 32)
 
     COLOSSUS_BEAM = RawEffectId.ThermalLancesForward  # "Thermal Lances" in game
     GHOST_NUKE = RawEffectId.NukePersistent

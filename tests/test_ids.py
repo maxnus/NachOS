@@ -91,11 +91,11 @@ def test_no_two_members_of_different_enums_are_equal() -> None:
 
 
 def test_each_enums_values_start_at_a_multiple_of_two_to_the_32_of_its_own() -> None:
-    offsets = [enum._VALUES_FROM for enum in CURATED]
+    offsets = [enum._VALUE_OFFSET for enum in CURATED]
     assert len(set(offsets)) == len(offsets)
     assert all(offset > 0 and offset % 2**32 == 0 for offset in offsets)
     for enum in CURATED:
-        assert all(int(member) == enum._VALUES_FROM + member.game_id for member in enum)
+        assert all(int(member) == enum._VALUE_OFFSET + member.game_id for member in enum)
         assert all(0 <= member.game_id < 2**32 for member in enum)
 
 
@@ -119,6 +119,12 @@ def test_a_member_written_where_the_game_expects_an_id_raises(write: Callable[[]
 
 def test_a_members_game_id_is_what_the_games_messages_take() -> None:
     assert raw_pb2.ActionRawUnitCommand(ability_id=AbilityId.MOVE.game_id).ability_id == RawAbilityId.Move
+
+
+def test_a_members_game_id_cannot_be_overwritten() -> None:
+    with pytest.raises(AttributeError):
+        UnitTypeId.MARINE.game_id = 1  # pyright: ignore[reportAttributeAccessIssue]
+    assert UnitTypeId.MARINE.game_id == RawUnitTypeId.Marine
 
 
 @pytest.mark.parametrize("member", [AbilityId.NULL, UnitTypeId.NOT_A_UNIT, UnitTypeId.MARINE])
@@ -149,7 +155,7 @@ def test_auto_numbers_custom_ids_after_each_other_whatever_game_ids_lie_between(
         OTHER_GAME = RawAbilityId.Stop
         SECOND = auto()
 
-    assert (Sample.FIRST.game_id, Sample.SECOND.game_id) == (IdEnum.CUSTOM_IDS_FROM, IdEnum.CUSTOM_IDS_FROM + 1)
+    assert (Sample.FIRST.game_id, Sample.SECOND.game_id) == (IdEnum.CUSTOM_ID_OFFSET, IdEnum.CUSTOM_ID_OFFSET + 1)
     assert Sample.FIRST.is_custom and not Sample.GAME.is_custom
 
 
