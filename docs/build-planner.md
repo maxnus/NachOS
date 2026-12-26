@@ -67,7 +67,7 @@ commands, refineries and add-ons.
   each as soon as it can pay for it. The times are the model's, which starts everything at the beginning of an interval
   of its grid.
 - **By kind.** `item.kind` says how an item is made, a `ProductionKind`: trained, built by a worker, built as an
-  add-on, morphed into, or researched. It is the command that starts it.
+  add-on, morphed into, or researched. It says which command starts it.
 - **The near term only.** Far ahead the planner plans in fractions, which is far faster to solve. An item from there
   reads `is_fluid`: it is what the plan expects to follow, not what it settled on. A bot carries out a plan's first
   steps and plans again.

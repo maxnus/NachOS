@@ -20,8 +20,7 @@ from planner_support import (
 )
 from sc2nachos import AbilityId, Api, GameTime, UnitType
 from sc2nachos.events import TurnEvent
-from sc2nachos.extensions.planner import BuildPlan, EconomyModel, Planner, Reward, Solver
-from sc2nachos.extensions.planner._plan_inputs import PlannedExpansion
+from sc2nachos.extensions.planner import BuildPlan, EconomyModel, PlannedExpansion, Planner, Reward, Solver
 from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.extensions.planner._planner_state_reader import PlannerStateReader
 from sc2nachos.ids import UnitTypeId

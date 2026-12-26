@@ -72,10 +72,9 @@ class PlanReward:
         each segment ending at its count times the term's count factor then.
 
         A term of one group and one segment that ends at no count, with no requirements, is its count times the weight.
-        Any other gets a
-        variable for each interval its time factor is above 0 in, held under each segment's line for each group's
-        count. The reward raises the variable to the lowest of those lines, which is the curve of the smallest count,
-        since no segment of a term of several groups falls."""
+        Any other gets a variable for each interval its time factor is above 0 in, held under each segment's line for
+        each group's count. The reward raises the variable to the lowest of those lines, which is the curve of the
+        smallest count, since no segment of a term of several groups falls."""
         variables = self._variables
         intervals = variables.interval_count
         interval_end_times = variables.interval_end_times
