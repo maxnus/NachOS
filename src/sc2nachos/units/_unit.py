@@ -47,18 +47,18 @@ _VISIBILITIES = {int(member): member for member in Visibility}
 _ALLIANCES = {int(member): member for member in Alliance}
 _CLOAKS = {int(member): member for member in CloakState}
 # Worn by a unit a phoenix holds in the air. The game reports such a unit as not flying.
-_LIFTED = int(BuffId.PHOENIX_GRAVITON_BEAM)
+_LIFTED = BuffId.PHOENIX_GRAVITON_BEAM.game_id
 # An id is the alliance's digit followed by a count of that alliance's units, below this.
 _IDS_PER_ALLIANCE = 100_000
 # Air weapons hit these, though they stand on the ground: a viking, which has no ground weapon, fired at a colossus
 # (in game).
 _GROUND_TYPES_HIT_FROM_THE_AIR = frozenset({UnitTypeId.COLOSSUS})
 # How many times as often each buff has its wearer attack, by raw id, as a report lists its buffs.
-_ATTACK_SPEED_BY_RAW_BUFF = {int(buff): multiplier for buff, multiplier in ATTACK_SPEED_BUFFS.items()}
+_ATTACK_SPEED_BY_RAW_BUFF = {buff.game_id: multiplier for buff, multiplier in ATTACK_SPEED_BUFFS.items()}
 # How many times as fast each buff has its wearer move, by raw id, as a report lists its buffs.
-_MOVEMENT_SPEED_BY_RAW_BUFF = {int(buff): multiplier for buff, multiplier in MOVEMENT_SPEED_BUFFS.items()}
+_MOVEMENT_SPEED_BY_RAW_BUFF = {buff.game_id: multiplier for buff, multiplier in MOVEMENT_SPEED_BUFFS.items()}
 # The share of its type's speed before upgrades each buff sets its wearer's speed to, by raw id.
-_MOVEMENT_SPEED_SHARE_BY_RAW_BUFF = {int(buff): share for buff, share in MOVEMENT_SPEED_SHARE_BUFFS.items()}
+_MOVEMENT_SPEED_SHARE_BY_RAW_BUFF = {buff.game_id: share for buff, share in MOVEMENT_SPEED_SHARE_BUFFS.items()}
 
 
 def _copy(report: raw_pb2.Unit) -> raw_pb2.Unit:

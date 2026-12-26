@@ -154,7 +154,7 @@ def _make_for_me(rivals: Rivals, unit_type: UnitTypeId, at: Point) -> raw_pb2.Un
     me = rivals.me
     me.debug(me.create(unit_type, me.player, at))
     rivals.step(_SETTLE_STEPS)
-    made = [unit for unit in me.units() if unit.unit_type == unit_type and unit.owner == me.player]
+    made = [unit for unit in me.units() if unit.unit_type == unit_type.game_id and unit.owner == me.player]
     if not made:
         raise RuntimeError(f"the game did not make a {unit_type.name}")
     return min(made, key=lambda unit: _point_of(unit.pos).distance_to(at))
@@ -181,7 +181,7 @@ def _order_at(ability: AbilityId, distance: float) -> Callable[[Rivals, raw_pb2.
     """A set-off ordering `ability` on the actor, aimed `distance` tiles from the site along the x axis."""
 
     def set_off(rivals: Rivals, actor: raw_pb2.Unit, site: Point) -> str:
-        verdict = rivals.me.order(ability, actor.tag, Point((site.x + distance, site.y)))
+        verdict = rivals.me.order(ability.game_id, actor.tag, Point((site.x + distance, site.y)))
         return error_pb2.ActionResult.Name(verdict)
 
     return set_off
@@ -218,7 +218,7 @@ def _trial_site(rivals: Rivals) -> Point:
 
 def _watcher_tag(rivals: Rivals) -> int:
     """The tag of the second player's observer above the site."""
-    return next(unit.tag for unit in rivals.enemy.units() if unit.unit_type == UnitTypeId.OBSERVER)
+    return next(unit.tag for unit in rivals.enemy.units() if unit.unit_type == UnitTypeId.OBSERVER.game_id)
 
 
 def _point_of(position: common_pb2.Point | common_pb2.Point2D) -> Point:

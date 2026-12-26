@@ -97,17 +97,17 @@ _STRUCTURE = [data_pb2.Attribute.Structure]
 _WEAPONS = AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_WEAPONS_1
 _ARMOR = AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_ARMOR_1
 _TABLES = make_tables(
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.BARRACKS, attributes=_STRUCTURE),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.SUPPLY_DEPOT, attributes=_STRUCTURE),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.ENGINEERING_BAY, attributes=_STRUCTURE),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.BARRACKS.game_id, attributes=_STRUCTURE),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.SUPPLY_DEPOT.game_id, attributes=_STRUCTURE),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.ENGINEERING_BAY.game_id, attributes=_STRUCTURE),
     abilities=[
-        data_pb2.AbilityData(ability_id=_WEAPONS),
-        data_pb2.AbilityData(ability_id=_ARMOR),
-        data_pb2.AbilityData(ability_id=AbilityId.RALLY_UNITS, target=data_pb2.AbilityData.Target.PointOrUnit),
+        data_pb2.AbilityData(ability_id=_WEAPONS.game_id),
+        data_pb2.AbilityData(ability_id=_ARMOR.game_id),
+        data_pb2.AbilityData(ability_id=AbilityId.RALLY_UNITS.game_id, target=data_pb2.AbilityData.Target.PointOrUnit),
     ],
     upgrades=[
         *(
-            data_pb2.UpgradeData(upgrade_id=upgrade, mineral_cost=100, vespene_cost=100, research_time=2560.0)
+            data_pb2.UpgradeData(upgrade_id=upgrade.game_id, mineral_cost=100, vespene_cost=100, research_time=2560.0)
             for upgrade in (UpgradeId.TERRAN_INFANTRY_WEAPONS_1, UpgradeId.TERRAN_INFANTRY_ARMOR_1)
         ),
     ],
@@ -139,7 +139,7 @@ def _depot(tag: int, **fields: Any) -> raw_pb2.Unit:
 
 def _bay(tag: int, *researching: AbilityId) -> raw_pb2.Unit:
     """One of this player's engineering bays, researching what `researching` names."""
-    orders = [raw_pb2.UnitOrder(ability_id=ability) for ability in researching]
+    orders = [raw_pb2.UnitOrder(ability_id=ability.game_id) for ability in researching]
     return make_unit(tag, UnitTypeId.ENGINEERING_BAY, at=(50.5, 50.5), build_progress=1.0, orders=orders)
 
 
@@ -150,7 +150,7 @@ def _everything(game: _Game) -> None:
     game.observe(
         8,
         make_unit(16, UnitTypeId.SIEGE_TANK, build_progress=1.0),
-        make_unit(1, health=45.0, energy=50.0, build_progress=1.0, buff_ids=[BuffId.MARINE_STIMMED]),
+        make_unit(1, health=45.0, energy=50.0, build_progress=1.0, buff_ids=[BuffId.MARINE_STIMMED.game_id]),
         make_unit(2, UnitTypeId.BARRACKS, build_progress=0.5),
         make_unit(3, UnitTypeId.ZEALOT, build_progress=0.5),
         make_unit(4, UnitTypeId.SIEGE_TANK, alliance=_ENEMY, health=100.0),
@@ -165,7 +165,7 @@ def _everything(game: _Game) -> None:
             alliance=_ENEMY,
             health=40.0,
             energy=100.0,
-            buff_ids=[BuffId.SENTRY_GUARDIAN_SHIELD],
+            buff_ids=[BuffId.SENTRY_GUARDIAN_SHIELD.game_id],
         ),
         make_unit(14, UnitTypeId.OBSERVER, alliance=_ENEMY, visibility=Visibility.INVISIBLE, cloak=CloakState.CLOAKED),
         make_unit(17, UnitTypeId.SIEGE_TANK, alliance=Alliance.NEUTRAL),
@@ -187,7 +187,11 @@ def _everything(game: _Game) -> None:
         make_unit(10, UnitTypeId.SCV, build_progress=1.0),
         make_unit(11, UnitTypeId.SUPPLY_DEPOT, build_progress=0.1),
         make_unit(
-            12, UnitTypeId.GHOST, build_progress=1.0, cloak=CloakState.CLOAKED_ALLIED, buff_ids=[BuffId.GHOST_CLOAK]
+            12,
+            UnitTypeId.GHOST,
+            build_progress=1.0,
+            cloak=CloakState.CLOAKED_ALLIED,
+            buff_ids=[BuffId.GHOST_CLOAK.game_id],
         ),
         make_unit(
             13,
@@ -195,7 +199,7 @@ def _everything(game: _Game) -> None:
             alliance=_ENEMY,
             health=30.0,
             energy=50.0,
-            buff_ids=[BuffId.INFESTOR_FUNGAL_GROWTH],
+            buff_ids=[BuffId.INFESTOR_FUNGAL_GROWTH.game_id],
         ),
         make_unit(14, UnitTypeId.OBSERVER, alliance=_ENEMY, cloak=CloakState.CLOAKED_DETECTED),
         make_unit(15, UnitTypeId.ZEALOT, build_progress=0.2),
@@ -701,6 +705,21 @@ class TestOnlySomeKeys:
         assert [buff for _, buff in changes.own.lost_buff] == [BuffId.MARINE_STIMMED]
         assert not changes.own.gained_buff and not changes.enemy.gained_buff
 
+    @pytest.mark.parametrize(
+        "worn",
+        [
+            RawBuffId.CarryHarvestableVespeneGeyserGas,
+            RawBuffId.CarryHarvestableVespeneGeyserGasProtoss,
+            RawBuffId.CarryHarvestableVespeneGeyserGasZerg,
+        ],
+    )
+    def test_a_buff_the_game_has_under_several_ids_is_selected_by_its_one_member(self, worn: RawBuffId) -> None:
+        game = _Game()
+        seen = record(game.events, OwnUnitGainedBuffEvent.only(BuffId.CARRYING_GAS))
+        game.observe(0, make_unit(1, build_progress=1.0))
+        game.observe(1, make_unit(1, build_progress=1.0, buff_ids=[worn, BuffId.MARINE_STIMMED.game_id]))
+        assert [event.buff for event in seen] == [BuffId.CARRYING_GAS]
+
 
 def _templar(energy: float, **fields: Any) -> raw_pb2.Unit:
     tag, alliance = fields.pop("tag", 1), fields.pop("alliance", _ENEMY)
@@ -852,7 +871,7 @@ class TestVitals:
         ids=lambda value: value.name if isinstance(value, VitalType) else None,
     )
     def test_every_vital_is_read_as_its_type_says(self, vital: VitalType, value: float, dropping: raw_pb2.Unit) -> None:
-        full = _templar(100) if dropping.unit_type == UnitTypeId.HIGH_TEMPLAR else _zealot(100, 50)
+        full = _templar(100) if dropping.unit_type == UnitTypeId.HIGH_TEMPLAR.game_id else _zealot(100, 50)
         assert self._crossings(vital, value, full, dropping, full) == [
             ("EnemyUnitVitalDroppedEvent", 16),
             ("EnemyUnitVitalReachedEvent", 32),
@@ -985,7 +1004,7 @@ def _both_sides_at(first: tuple[float, float], second: tuple[float, float]) -> l
 
 
 def _moving() -> raw_pb2.UnitOrder:
-    return raw_pb2.UnitOrder(ability_id=AbilityId.MOVE, target_world_space_pos=common_pb2.Point(x=20.0, y=20.0))
+    return raw_pb2.UnitOrder(ability_id=AbilityId.MOVE.game_id, target_world_space_pos=common_pb2.Point(x=20.0, y=20.0))
 
 
 class TestIdle:
@@ -1581,7 +1600,7 @@ class TestAgainstTheRealGame:
                 if isinstance(u, OwnUnit)
             ]
             merge = raw_pb2.ActionRawUnitCommand(
-                ability_id=AbilityId.MORPH_ARCHON, unit_tags=[unit.tag for unit in templar]
+                ability_id=AbilityId.MORPH_ARCHON.game_id, unit_tags=[unit.tag for unit in templar]
             )
             game.client.act([sc2api_pb2.Action(action_raw=raw_pb2.ActionRaw(unit_command=merge))])
             _until(game, lambda: all(unit.orders for unit in templar), steps=1)

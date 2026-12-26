@@ -153,7 +153,7 @@ def _zergling_gets_in(game: Sandbox, main: _Main) -> bool:
     """Whether a zergling made below `main`'s ramp and ordered to its start gets past the wall in the time given."""
     (zergling,) = game.spawn([(UnitTypeId.ZERGLING, game.player, main.below_the_ramp)])
     try:
-        game.order(AbilityId.MOVE, zergling.tag, main.start)
+        game.order(AbilityId.MOVE.game_id, zergling.tag, main.start)
         game.client.step(_WALKING_STEPS)
         zergling_positions = [unit.pos for unit in game.units() if unit.tag == zergling.tag]
         if not zergling_positions:
@@ -168,7 +168,7 @@ def _zergling_gets_in(game: Sandbox, main: _Main) -> bool:
 
 def _lower_the_depots(game: Sandbox, depots: Sequence[raw_pb2.Unit]) -> None:
     for depot in depots:
-        game.order(AbilityId.SUPPLY_DEPOT_LOWER, depot.tag)
+        game.order(AbilityId.SUPPLY_DEPOT_LOWER.game_id, depot.tag)
     game.client.step(_SETTLING_STEPS)
 
 
@@ -177,7 +177,7 @@ def _zergling_raised_and_lowered(
 ) -> dict[str, bool]:
     """Whether the zergling gets into `main` with the depots among `structures_made` raised, and then lowered."""
     got_in_raised = _zergling_gets_in(game, main)
-    _lower_the_depots(game, [unit for unit in structures_made if unit.unit_type == UnitTypeId.SUPPLY_DEPOT])
+    _lower_the_depots(game, [unit for unit in structures_made if unit.unit_type == UnitTypeId.SUPPLY_DEPOT.game_id])
     return {"raised": got_in_raised, "lowered": _zergling_gets_in(game, main)}
 
 
@@ -192,7 +192,7 @@ def _check_terran_wall(game: Sandbox, main: _Main) -> TerranWallCheck:
     }
     terran_check = TerranWallCheck(
         placement={
-            name: _answer_name(game.placement_answers(ability, [site])[0])
+            name: _answer_name(game.placement_answers(ability.game_id, [site])[0])
             for name, (ability, site) in sites_by_name.items()
         }
     )
@@ -210,10 +210,10 @@ def _check_terran_wall(game: Sandbox, main: _Main) -> TerranWallCheck:
             terran_check.zergling_got_in[name] = _zergling_raised_and_lowered(game, main, structures_made)
     with_room_for_the_add_on = (UnitTypeId.BARRACKS, terran_wall.barracks_with_add_on)
     with _structures_standing(game, [*corner_depots, with_room_for_the_add_on]) as structures_made:
-        barracks_made = next(unit for unit in structures_made if unit.unit_type == UnitTypeId.BARRACKS)
-        terran_check.reactor_order = _answer_name(game.order(AbilityId.BUILD_REACTOR, barracks_made.tag))
+        barracks_made = next(unit for unit in structures_made if unit.unit_type == UnitTypeId.BARRACKS.game_id)
+        terran_check.reactor_order = _answer_name(game.order(AbilityId.BUILD_REACTOR.game_id, barracks_made.tag))
         game.client.step(_BUILDING_STEPS)
-        reactors_made = [unit for unit in game.units() if unit.unit_type == UnitTypeId.REACTOR_BARRACKS]
+        reactors_made = [unit for unit in game.units() if unit.unit_type == UnitTypeId.REACTOR_BARRACKS.game_id]
         terran_check.reactor_built = any(reactor.build_progress == 1 for reactor in reactors_made)
         try:
             terran_check.zergling_got_in["barracks and its reactor"] = _zergling_raised_and_lowered(
@@ -233,20 +233,20 @@ def _check_protoss_wall(game: Sandbox, main: _Main) -> ProtossWallCheck:
     }
     protoss_check = ProtossWallCheck(
         placement={
-            name: _answer_name(game.placement_answers(ability, [site])[0])
+            name: _answer_name(game.placement_answers(ability.game_id, [site])[0])
             for name, (ability, site) in sites_by_name.items()
         }
     )
     with _structures_standing(game, [(UnitTypeId.PYLON, protoss_wall.pylon)]):
         building_sites = [protoss_wall.near_building, protoss_wall.far_building]
-        answers_with_the_pylon = game.placement_answers(AbilityId.PROBE_BUILD_GATEWAY, building_sites)
+        answers_with_the_pylon = game.placement_answers(AbilityId.PROBE_BUILD_GATEWAY.game_id, building_sites)
         protoss_check.buildings_with_the_pylon = [_answer_name(answer) for answer in answers_with_the_pylon]
         protoss_buildings = [(UnitTypeId.GATEWAY, building_site) for building_site in building_sites]
         with (
             _structures_standing(game, protoss_buildings),
             _structures_standing(game, [(UnitTypeId.ZEALOT, protoss_wall.gap)]) as (zealot,),
         ):
-            game.order(AbilityId.HOLD_POSITION, zealot.tag)
+            game.order(AbilityId.HOLD_POSITION.game_id, zealot.tag)
             game.client.step(_SETTLING_STEPS)
             protoss_check.zergling_got_in_with_the_gap_held = _zergling_gets_in(game, main)
             game.remove([zealot.tag])

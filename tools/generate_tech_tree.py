@@ -83,7 +83,7 @@ def read(findings: Mapping[str, object], upgrade_findings: Mapping[str, object])
     trials = _trials(findings)
     made = {(int(ability), product) for _, ability, product, result in trials if result in ("morph", "build")}
     if unconfirmed := sorted(
-        f"{u.name} by {a.name}" for a, u in UNNAMED_CREATION_ABILITIES.items() if (int(a), u) not in made
+        f"{u.name} by {a.name}" for a, u in UNNAMED_CREATION_ABILITIES.items() if (a.game_id, u) not in made
     ):
         raise ValueError(f"the sweep did not see these make their unit type: {', '.join(unconfirmed)}")
 
@@ -349,7 +349,7 @@ def _creation_abilities(findings: Mapping[str, object]) -> dict[UnitTypeId, RawA
             unnamed[unit_type].add(ability)
     if ambiguous := sorted(unit_type.name for unit_type, abilities in unnamed.items() if len(abilities) > 1):
         raise ValueError(f"the table names no working ability for these, and more than one is listed: {ambiguous}")
-    return named | {unit_type: RawAbilityId(ability) for unit_type, (ability,) in unnamed.items()}
+    return named | {unit_type: RawAbilityId(ability.game_id) for unit_type, (ability,) in unnamed.items()}
 
 
 def _products(
@@ -373,12 +373,12 @@ def _products(
         if UNNAMED_CREATION_ABILITIES.get(_folded(ability)) is not unit_type:
             made.setdefault(ability, unit_type)
     for ability, unit_type in UNNAMED_CREATION_ABILITIES.items():
-        made.setdefault(RawAbilityId(ability), unit_type)
+        made.setdefault(RawAbilityId(ability.game_id), unit_type)
     for upgrade_name, ability_name in _mapping(findings["research_abilities"]).items():
         if (upgrade := _upgrade(upgrade_name)) and (ability := _game_ability(str(ability_name))) and _fold(ability):
             made[ability] = upgrade
     for upgrade, ability in MISNAMED_RESEARCH_ABILITIES.items():
-        made[RawAbilityId(ability)] = upgrade
+        made[RawAbilityId(ability.game_id)] = upgrade
     makers: defaultdict[RawAbilityId, set[UnitTypeId]] = defaultdict(set)
     curated_makers: defaultdict[AbilityId, set[UnitTypeId]] = defaultdict(set)
     for unit_type, abilities in offered.items():
@@ -447,8 +447,6 @@ def _requirements_by_product(
     the ability it makes it by, together, a warp gate's for its warp-ins with a gateway's for its trains. A type whose
     creation ability names another product takes what that ability's performers need for it, as a rich refinery takes
     a refinery's. One that needs nothing is left out.
-
-    The two are kept apart, as a unit type and an upgrade of one number are equal keys.
     """
     unit_type_needs: defaultdict[UnitTypeId, list[TechRequirements]] = defaultdict(list)
     upgrade_needs: defaultdict[UpgradeId, list[TechRequirements]] = defaultdict(list)

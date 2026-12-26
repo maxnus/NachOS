@@ -4,12 +4,16 @@ Hand-maintained: filtered to what multiplayer needs, named for readability. Each
 catalog member, never a literal id. Unknown ids raise.
 """
 
+from enum import nonmember
+
 from sc2nachos.ids._id_enum import IdEnum
 from sc2nachos.ids.raw import RawUpgradeId
 
 
 class UpgradeId(IdEnum):
     """Upgrade ids used in multiplayer games."""
+
+    _VALUE_OFFSET = nonmember(2 << 32)
 
     ADRENAL_GLANDS = RawUpgradeId.zerglingattackspeed  # "Adrenal Glands" in game
     BANELING_SPEED = RawUpgradeId.CentrificalHooks  # "Centrifugal Hooks" in game

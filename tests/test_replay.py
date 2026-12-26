@@ -116,7 +116,7 @@ def _with_an_enemy_marine_unseen(exchanges: Iterable[Exchange]) -> Iterator[Exch
         elif response.HasField("observation") and enemy_start is not None:
             marine = response.observation.observation.raw_data.units.add(
                 tag=_UNSEEN_MARINE,
-                unit_type=UnitTypeId.MARINE,
+                unit_type=UnitTypeId.MARINE.game_id,
                 alliance=raw_pb2.Alliance.Enemy,
                 display_type=raw_pb2.DisplayType.Hidden,
                 owner=2,

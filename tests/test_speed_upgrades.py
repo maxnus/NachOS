@@ -162,7 +162,7 @@ class TestWhatVotes:
         assert _upgrades_at_block_ends(observed) == [_NO_UPGRADES]
 
     def test_a_unit_wearing_a_buff_that_changes_its_speed_shows_nothing(self) -> None:
-        sped_up = _unit_moving(_block_at(_BOOSTED_ZERGLING_STEP), buff_ids=[BuffId.ACCELERATION_ZONE.value])
+        sped_up = _unit_moving(_block_at(_BOOSTED_ZERGLING_STEP), buff_ids=[BuffId.ACCELERATION_ZONE.game_id])
         assert _upgrades_at_block_ends(sped_up) == [_NO_UPGRADES]
 
     def test_a_block_from_the_games_first_step_shows_it(self) -> None:

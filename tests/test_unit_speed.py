@@ -166,7 +166,7 @@ class TestAUnitsSpeed:
         tracker = make_tracker(_DATA)
         require_enemy(tracker.enemy).assume_upgrades(UpgradeId.VOID_RAY_SPEED)
         aligned = make_unit(
-            1, UnitTypeId.VOID_RAY, alliance=Alliance.ENEMY, buff_ids=[BuffId.VOID_RAY_PRISMATIC_ALIGNMENT]
+            1, UnitTypeId.VOID_RAY, alliance=Alliance.ENEMY, buff_ids=[BuffId.VOID_RAY_PRISMATIC_ALIGNMENT.game_id]
         )
         tracker.update(make_observation(0, units=[aligned]).observation.raw_data, 0)
         (void_ray,) = tracker.unit_tracker.present

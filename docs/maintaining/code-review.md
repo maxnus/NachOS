@@ -24,6 +24,9 @@ Each of these came from a real bug found in review, mostly in code that looked c
 - **Every exported name is a promise.** No public API without a caller or a test that shows why it exists, and no
   second spelling of an operation that already exists, but where the owner chose one: `unit.command` beside
   `units.command` (#240, #265), and `train`, `build` and `research` beside `command` (#245).
+- **A number from the game never equals an id's member.** `unit.unit_type in UnitType.Townhall.type_ids`, a message's
+  field against members, is false for every unit, with no error, and so is a lookup of one among the other. Compare
+  game ids with `member.game_id`, or members with what `read` gives.
 - **Measure before claiming.** Benchmark competing shapes rather than reasoning about them; grep for real call
   sites before calling something hot.
 - **A name must not claim behavior the code lacks.** The most common defect found in review, and one tests never

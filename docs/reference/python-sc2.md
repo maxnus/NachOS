@@ -247,10 +247,13 @@ with it.
   `UpgradeId` has to keep it. python-sc2 keeps Blizzard's catalog spelling: `BARRACKSTRAIN_MARINE`,
   `TERRANBUILD_BARRACKS`, `RESEARCH_TERRANINFANTRYARMORLEVEL1`. An ability several units perform is named
   by what it does alone -- `BURROW`, `LIFT`, `ATTACK`.
-- **Ids are ints.** They are `IntEnum`s, so `UnitTypeId.MARINE == 48` is true. python-sc2's ids are plain
-  `Enum`s, for which it is false.
+- **An id is not the game's number, and no two ids of different kinds are equal.** `UnitTypeId.MARINE.game_id` is
+  48, the `value` of python-sc2's, and `UnitTypeId.MARINE == 48` is false, as it is there. The game numbers each kind
+  from zero, a supply depot and Infernal Pre-Igniter both 19, so python-sc2's `value`s of two kinds cannot be keys of
+  one mapping; here a unit type and an upgrade can. `UnitTypeId(48)` and `UnitTypeId.read(48)` give the member. An id
+  is never false, `AbilityId.NULL` neither.
 - **The match enums are upper case**: `Race.TERRAN`, `Difficulty.VERY_HARD`, `Result.VICTORY`, and
-  `AIBuild.RANDOM` for python-sc2's `AIBuild.RandomBuild`. They are `IntEnum`s too.
+  `AIBuild.RANDOM` for python-sc2's `AIBuild.RandomBuild`. They are `IntEnum`s of the game's numbers.
 
 ## Points, areas and grids
 
@@ -634,7 +637,7 @@ with it.
 - **A table is keyed by the id itself.** python-sc2 keys by the number inside it, so every lookup reads
   `units[UnitTypeId.MARINE.value]`.
 - **No row carries a name**: the curated id is a better one than the game gives. A unit type, upgrade or effect
-  names itself exactly as the catalog does, so `RawUnitTypeId(int(row.id)).name` is the game's spelling. An
+  names itself exactly as the catalog does, so `RawUnitTypeId(row.id.game_id).name` is the game's spelling. An
   ability has three names and none of them is it
   ([game behavior](game-behavior/upgrades-and-tables.md)), and python-sc2 carries all three.
 - **An action several unit types perform has one id.** The game gives each type its own -- `HARVEST_GATHER_SCV`,

@@ -124,7 +124,7 @@ _DEAD_LURKER_MORPH = _DEAD_MAKERS[UnitTypeId.LURKER]
 # The game's row for a marine, cut down to the fields the tests read.
 _BONUS_AGAINST_ARMORED = data_pb2.DamageBonus(attribute=data_pb2.Attribute.Armored, bonus=10.0)
 _MARINE = data_pb2.UnitTypeData(
-    unit_id=UnitTypeId.MARINE,
+    unit_id=UnitTypeId.MARINE.game_id,
     race=common_pb2.Race.Terran,
     mineral_cost=50,
     food_required=1.0,
@@ -301,7 +301,7 @@ class TestReadingTheTables:
     ) -> None:
         """A templar reports `Archon_Warp_Target`, aimed at the other, for the merge it was given; the row is the
         merge's own, which takes no target."""
-        merge = data_pb2.AbilityData(ability_id=AbilityId.MORPH_ARCHON)
+        merge = data_pb2.AbilityData(ability_id=AbilityId.MORPH_ARCHON.game_id)
         reported = data_pb2.AbilityData(
             ability_id=RawAbilityId.Archon_Warp_Target, target=data_pb2.AbilityData.Target.Unit
         )
@@ -312,7 +312,7 @@ class TestReadingTheTables:
 
     def test_what_makes_a_unit_type_is_what_the_tech_tree_found_and_not_what_the_message_names(self) -> None:
         """The game names an ability for a lurker that no longer works; the tech tree names the one that does."""
-        lurker = data_pb2.UnitTypeData(unit_id=UnitTypeId.LURKER, ability_id=_DEAD_LURKER_MORPH)
+        lurker = data_pb2.UnitTypeData(unit_id=UnitTypeId.LURKER.game_id, ability_id=_DEAD_LURKER_MORPH)
         data = GameData(sc2api_pb2.ResponseData(units=[lurker]))
         assert data.units[UnitTypeId.LURKER].creation_ability is AbilityId.HYDRALISK_MORPH_LURKER
 
@@ -327,21 +327,21 @@ class TestReadingTheTables:
 
     def test_a_fractional_build_time_is_rounded_up_to_the_whole_step_a_train_takes(self) -> None:
         """A void ray's 963.2 took 964 steps to train (in game)."""
-        void_ray = data_pb2.UnitTypeData(unit_id=UnitTypeId.VOID_RAY, build_time=963.19921875)
+        void_ray = data_pb2.UnitTypeData(unit_id=UnitTypeId.VOID_RAY.game_id, build_time=963.19921875)
         unit_row = GameData(sc2api_pb2.ResponseData(units=[void_ray])).units[UnitTypeId.VOID_RAY]
         assert (unit_row.build_time.steps, unit_row.cost.time.steps) == (964, 964)
 
     def test_a_type_the_table_gives_no_build_time_takes_that_of_what_its_creation_ability_builds(self) -> None:
         """A rich refinery's row reads no build time on the ladder, and the refinery an SCV's build puts up on a rich
         geyser takes a refinery's (tool `sweep_orders`)."""
-        refinery = data_pb2.UnitTypeData(unit_id=UnitTypeId.REFINERY, build_time=480.0)
-        rich = data_pb2.UnitTypeData(unit_id=UnitTypeId.REFINERY_RICH, unit_alias=UnitTypeId.REFINERY)
+        refinery = data_pb2.UnitTypeData(unit_id=UnitTypeId.REFINERY.game_id, build_time=480.0)
+        rich = data_pb2.UnitTypeData(unit_id=UnitTypeId.REFINERY_RICH.game_id, unit_alias=UnitTypeId.REFINERY.game_id)
         data = GameData(sc2api_pb2.ResponseData(units=[refinery, rich]))
         assert data.units[UnitTypeId.REFINERY_RICH].build_time.steps == 480.0
         assert data.units[UnitTypeId.REFINERY_RICH].cost.time.steps == 480.0
 
     def test_a_morph_whose_source_has_no_row_costs_its_own_steps_alone(self) -> None:
-        orbital = data_pb2.UnitTypeData(unit_id=UnitTypeId.ORBITAL_COMMAND, mineral_cost=550, build_time=560.0)
+        orbital = data_pb2.UnitTypeData(unit_id=UnitTypeId.ORBITAL_COMMAND.game_id, mineral_cost=550, build_time=560.0)
         data = GameData(sc2api_pb2.ResponseData(units=[orbital]))
         assert data.units[UnitTypeId.ORBITAL_COMMAND].cost.time.steps == 560.0
 
@@ -371,7 +371,7 @@ class TestReadingTheTables:
 
     def test_a_type_the_tables_give_no_weapon_takes_the_weapons_measured_with_their_upgrades(self) -> None:
         """And whether each turns to fire, which a void ray's does (tool `sweep_turning`)."""
-        void_ray = data_pb2.UnitTypeData(unit_id=UnitTypeId.VOID_RAY)
+        void_ray = data_pb2.UnitTypeData(unit_id=UnitTypeId.VOID_RAY.game_id)
         row = GameData(sc2api_pb2.ResponseData(units=[void_ray])).units[UnitTypeId.VOID_RAY]
         measured = MISSING_WEAPONS[UnitTypeId.VOID_RAY]
         assert row.weapons == tuple(replace(weapon, turns_to_fire=True) for weapon in measured)
@@ -388,7 +388,7 @@ class TestReadingTheTables:
 
     def test_a_weapon_the_tables_give_stands_over_the_one_measured(self) -> None:
         weapon = data_pb2.Weapon(type=data_pb2.Weapon.TargetType.Any, damage=9.0, attacks=1, range=5.0, speed=1.0)
-        sentry = data_pb2.UnitTypeData(unit_id=UnitTypeId.SENTRY, weapons=[weapon])
+        sentry = data_pb2.UnitTypeData(unit_id=UnitTypeId.SENTRY.game_id, weapons=[weapon])
         row = GameData(sc2api_pb2.ResponseData(units=[sentry])).units[UnitTypeId.SENTRY]
         assert [weapon.damage for weapon in row.weapons] == [9.0]
         assert row.upgrades[UpgradeId.PROTOSS_GROUND_WEAPONS_1] == UnitTypeUpgrade()
@@ -396,7 +396,7 @@ class TestReadingTheTables:
     def test_an_oracles_beam_ignores_armor_and_hits_only_the_ground(self) -> None:
         """It took as much off a target with 3 more armor, and off a zealot's shields at shields level 3, and never
         fired at an overlord (tool `sweep_combat`, `no-weapon`)."""
-        oracle = data_pb2.UnitTypeData(unit_id=UnitTypeId.ORACLE)
+        oracle = data_pb2.UnitTypeData(unit_id=UnitTypeId.ORACLE.game_id)
         (beam,) = GameData(sc2api_pb2.ResponseData(units=[oracle])).units[UnitTypeId.ORACLE].weapons
         assert (beam.target_domain, beam.ignores_armor) == (TargetDomain.GROUND, True)
 
@@ -423,14 +423,16 @@ class TestReadingTheTables:
         self, weapon: data_pb2.Weapon, target: dict[str, float], damage: float
     ) -> None:
         """As `tools/sweep_combat.py`'s `damage` measured each, against a roach, a stalker and an ultralisk."""
-        marauder = data_pb2.UnitTypeData(unit_id=UnitTypeId.MARAUDER, weapons=[weapon])
+        marauder = data_pb2.UnitTypeData(unit_id=UnitTypeId.MARAUDER.game_id, weapons=[weapon])
         (read,) = GameData(sc2api_pb2.ResponseData(units=[marauder])).units[UnitTypeId.MARAUDER].weapons
         assert read.damage_against(attributes={Attribute.ARMORED}, **target) == damage
 
     def test_what_a_hit_has_past_the_shields_goes_on_to_health_less_the_armor(self) -> None:
         """A zealot's two blades of 11, on a zealot with 2 shields, shields level 3 and armor 4, took the 2 and 2 of its
         health, and then 7 (tool `sweep_combat`, `damage`)."""
-        zealot = data_pb2.UnitTypeData(unit_id=UnitTypeId.ZEALOT, weapons=[data_pb2.Weapon(damage=11.0, attacks=2)])
+        zealot = data_pb2.UnitTypeData(
+            unit_id=UnitTypeId.ZEALOT.game_id, weapons=[data_pb2.Weapon(damage=11.0, attacks=2)]
+        )
         (blades,) = GameData(sc2api_pb2.ResponseData(units=[zealot])).units[UnitTypeId.ZEALOT].weapons
         light = {Attribute.LIGHT, Attribute.BIOLOGICAL}
         assert blades.damage_against(attributes=light, armor=4.0, shield_armor=3.0, shield=2.0) == (2.0 + 2.0) + 7.0
@@ -438,14 +440,16 @@ class TestReadingTheTables:
     def test_a_weapons_bonus_damage_is_read_by_the_attribute_it_is_earned_by(self) -> None:
         bonus = data_pb2.DamageBonus(attribute=data_pb2.Attribute.Armored, bonus=10.0)
         marauder = data_pb2.UnitTypeData(
-            unit_id=UnitTypeId.MARAUDER, weapons=[data_pb2.Weapon(damage=10.0, damage_bonus=[bonus])]
+            unit_id=UnitTypeId.MARAUDER.game_id, weapons=[data_pb2.Weapon(damage=10.0, damage_bonus=[bonus])]
         )
         data = GameData(sc2api_pb2.ResponseData(units=[marauder]))
         (weapon,) = data.units[UnitTypeId.MARAUDER].weapons
         assert weapon.damage_bonuses == {Attribute.ARMORED: 10.0}
 
     def test_a_weapons_total_damage_is_every_hit_of_an_attack(self) -> None:
-        zealot = data_pb2.UnitTypeData(unit_id=UnitTypeId.ZEALOT, weapons=[data_pb2.Weapon(damage=11.0, attacks=2)])
+        zealot = data_pb2.UnitTypeData(
+            unit_id=UnitTypeId.ZEALOT.game_id, weapons=[data_pb2.Weapon(damage=11.0, attacks=2)]
+        )
         (blades,) = GameData(sc2api_pb2.ResponseData(units=[zealot])).units[UnitTypeId.ZEALOT].weapons
         assert blades.total_damage == 22.0
 
@@ -453,7 +457,7 @@ class TestReadingTheTables:
         """No weapon the tables give has two bonuses (corpus); a made one does."""
         light_bonus = data_pb2.DamageBonus(attribute=data_pb2.Attribute.Light, bonus=4.0)
         weapon_proto = data_pb2.Weapon(damage=10.0, damage_bonus=[_BONUS_AGAINST_ARMORED, light_bonus])
-        marauder = data_pb2.UnitTypeData(unit_id=UnitTypeId.MARAUDER, weapons=[weapon_proto])
+        marauder = data_pb2.UnitTypeData(unit_id=UnitTypeId.MARAUDER.game_id, weapons=[weapon_proto])
         (weapon,) = GameData(sc2api_pb2.ResponseData(units=[marauder])).units[UnitTypeId.MARAUDER].weapons
         assert weapon.bonus_per_hit_against({Attribute.ARMORED, Attribute.LIGHT}) == 14.0
         assert weapon.bonus_per_hit_against({Attribute.ARMORED, Attribute.BIOLOGICAL}) == 10.0
@@ -474,7 +478,7 @@ class TestReadingTheTables:
     def test_an_ability_says_whether_it_researches_and_whether_it_places_at_its_target(
         self, ability: AbilityId, is_research: bool, places_at_target: bool
     ) -> None:
-        row = data_pb2.AbilityData(ability_id=ability, is_building=ability is AbilityId.SCV_BUILD_SUPPLY_DEPOT)
+        row = data_pb2.AbilityData(ability_id=ability.game_id, is_building=ability is AbilityId.SCV_BUILD_SUPPLY_DEPOT)
         data = GameData(sc2api_pb2.ResponseData(abilities=[row]))
 
         assert data.abilities[ability].is_research is is_research
@@ -482,7 +486,7 @@ class TestReadingTheTables:
 
     def test_an_ability_that_places_a_structure_says_how_much_room_it_takes(self) -> None:
         depot = data_pb2.AbilityData(
-            ability_id=AbilityId.SCV_BUILD_SUPPLY_DEPOT,
+            ability_id=AbilityId.SCV_BUILD_SUPPLY_DEPOT.game_id,
             target=data_pb2.AbilityData.Target.Point,
             is_building=True,
             footprint_radius=1.0,
@@ -513,12 +517,14 @@ class TestReadingTheTables:
     def test_a_unit_type_covers_the_tiles_measured_in_game(
         self, unit_type: UnitTypeId, footprint: Footprint | None
     ) -> None:
-        data = GameData(sc2api_pb2.ResponseData(units=[data_pb2.UnitTypeData(unit_id=unit_type)]))
+        data = GameData(sc2api_pb2.ResponseData(units=[data_pb2.UnitTypeData(unit_id=unit_type.game_id)]))
         assert data.units[unit_type].footprint == footprint
 
     def test_types_of_one_shape_share_one_footprint(self) -> None:
         ids = (UnitTypeId.BARRACKS, UnitTypeId.ARMORY, UnitTypeId.SUPPLY_DEPOT)
-        data = GameData(sc2api_pb2.ResponseData(units=[data_pb2.UnitTypeData(unit_id=unit_type) for unit_type in ids]))
+        data = GameData(
+            sc2api_pb2.ResponseData(units=[data_pb2.UnitTypeData(unit_id=unit_type.game_id) for unit_type in ids])
+        )
         assert data.units[UnitTypeId.BARRACKS].footprint is data.units[UnitTypeId.ARMORY].footprint
         assert data.units[UnitTypeId.BARRACKS].footprint is not data.units[UnitTypeId.SUPPLY_DEPOT].footprint
 
@@ -537,11 +543,11 @@ class TestReadingTheTables:
     def test_a_structure_placed_at_a_point_keeps_to_creep_or_off_it_as_measured_in_game(
         self, unit_type: UnitTypeId, requirement: CreepRequirement | None
     ) -> None:
-        data = GameData(sc2api_pb2.ResponseData(units=[data_pb2.UnitTypeData(unit_id=unit_type)]))
+        data = GameData(sc2api_pb2.ResponseData(units=[data_pb2.UnitTypeData(unit_id=unit_type.game_id)]))
         assert data.units[unit_type].creep_requirement is requirement
 
     def test_an_ability_that_is_aimed_at_nothing_has_no_footprint(self) -> None:
-        stim = data_pb2.AbilityData(ability_id=AbilityId.STIM, target=data_pb2.AbilityData.Target.Value("None"))
+        stim = data_pb2.AbilityData(ability_id=AbilityId.STIM.game_id, target=data_pb2.AbilityData.Target.Value("None"))
         data = GameData(sc2api_pb2.ResponseData(abilities=[stim]))
         row = data.abilities[AbilityId.STIM]
         assert row.target_type is TargetType.NOTHING
@@ -549,11 +555,11 @@ class TestReadingTheTables:
 
     def test_an_upgrade_is_read_with_the_ability_that_researches_it(self) -> None:
         stimpack = data_pb2.UpgradeData(
-            upgrade_id=UpgradeId.STIMPACK,
+            upgrade_id=UpgradeId.STIMPACK.game_id,
             mineral_cost=100,
             vespene_cost=100,
             research_time=2240.0,
-            ability_id=AbilityId.BARRACKS_TECH_LAB_RESEARCH_STIMPACK,
+            ability_id=AbilityId.BARRACKS_TECH_LAB_RESEARCH_STIMPACK.game_id,
         )
         data = GameData(sc2api_pb2.ResponseData(upgrades=[stimpack]))
         row = data.upgrades[UpgradeId.STIMPACK]
@@ -562,7 +568,7 @@ class TestReadingTheTables:
         assert row.research_ability is AbilityId.BARRACKS_TECH_LAB_RESEARCH_STIMPACK
 
     def test_an_effect_is_read_with_the_ground_it_covers(self) -> None:
-        storm = data_pb2.EffectData(effect_id=EffectId.HIGH_TEMPLAR_STORM, radius=1.5)
+        storm = data_pb2.EffectData(effect_id=EffectId.HIGH_TEMPLAR_STORM.game_id, radius=1.5)
         data = GameData(sc2api_pb2.ResponseData(effects=[storm]))
         assert data.effects[EffectId.HIGH_TEMPLAR_STORM].radius == 1.5
 
@@ -630,7 +636,7 @@ class TestEquivalentTypes:
 
     def test_a_types_equivalent_types_are_the_same_in_tables_holding_no_row_of_the_others(self) -> None:
         """They are curated, not read from the tables, so tables made up for a test give them too."""
-        data = GameData(sc2api_pb2.ResponseData(units=[data_pb2.UnitTypeData(unit_id=UnitTypeId.HELLBAT)]))
+        data = GameData(sc2api_pb2.ResponseData(units=[data_pb2.UnitTypeData(unit_id=UnitTypeId.HELLBAT.game_id)]))
         assert data.units[UnitTypeId.HELLBAT].equivalent_types is UnitType.AnyHellion
 
 
@@ -659,7 +665,7 @@ class TestARecordedGamesTables:
     def test_the_tables_give_no_weapon_to_the_types_a_weapon_was_measured_for(self, path: Path) -> None:
         """Once the tables give one of these a weapon, its entry can go."""
         rows = {row.unit_id: row for row in _answer(path).units}
-        assert [unit_type.name for unit_type in MISSING_WEAPONS if rows[unit_type].weapons] == []
+        assert [unit_type.name for unit_type in MISSING_WEAPONS if rows[unit_type.game_id].weapons] == []
 
     def test_only_the_rows_a_bot_can_name_are_read(self, path: Path) -> None:
         """The game describes 2005 unit types and 4134 abilities; a bot has a name for a seventh of them."""
@@ -675,12 +681,12 @@ class TestARecordedGamesTables:
         data = GameData(answer)
         named = {row.unit_id: row.ability_id for row in answer.units}
         for ability, unit in UNNAMED_CREATION_ABILITIES.items():
-            assert named[unit] != ability, f"the table names {ability.name} for {unit.name}"
-            assert data.units[unit].creation_ability is (AbilityId.get(named[unit]) or ability)
+            assert named[unit.game_id] != ability.game_id, f"the table names {ability.name} for {unit.name}"
+            assert data.units[unit].creation_ability is (AbilityId.get(named[unit.game_id]) or ability)
         stood_in = {
             unit for ability, unit in UNNAMED_CREATION_ABILITIES.items() if data.units[unit].creation_ability is ability
         }
-        dead = {unit: named[unit] for unit in stood_in if named[unit]}
+        dead = {unit: named[unit.game_id] for unit in stood_in if named[unit.game_id]}
         assert dead == _DEAD_MAKERS
 
     def test_only_the_known_rows_lose_the_ability_that_makes_them(self, path: Path) -> None:
@@ -688,7 +694,11 @@ class TestARecordedGamesTables:
         answer = _answer(path)
         data = GameData(answer)
         named = {row.unit_id: row.ability_id for row in answer.units if row.ability_id}
-        lost = {unit: named[unit] for unit in UnitTypeId if unit in named and data.units[unit].creation_ability is None}
+        lost = {
+            unit: named[unit.game_id]
+            for unit in UnitTypeId
+            if unit.game_id in named and data.units[unit].creation_ability is None
+        }
         assert lost == _NO_MAKER
 
     def test_only_a_rich_gas_building_takes_its_build_time_from_another_type(self, path: Path) -> None:
@@ -697,7 +707,9 @@ class TestARecordedGamesTables:
         answer = _answer(path)
         data = GameData(answer)
         tabled = {row.unit_id: math.ceil(row.build_time) for row in answer.units}
-        borrowed = {unit_type for unit_type, row in data.units.items() if row.build_time.steps != tabled[unit_type]}
+        borrowed = {
+            unit_type for unit_type, row in data.units.items() if row.build_time.steps != tabled[unit_type.game_id]
+        }
         assert borrowed - UNIT_TYPE_BUILD_TIME_OVERRIDES.keys() <= set(_RICH_GAS_BUILDINGS)
         for rich, plain in _RICH_GAS_BUILDINGS.items():
             assert data.units[rich].build_time.steps == data.units[plain].build_time.steps == 480, rich.name
@@ -722,14 +734,15 @@ class TestARecordedGamesTables:
         data = GameData(answer)
         for row in answer.units:
             if (unit_type := UnitTypeId.get(row.unit_id)) is not None:
-                aliased = frozenset(Tech(granting) for granting in (row.unit_id, *row.tech_alias) if granting in Tech)
+                granting = (UnitTypeId.get(game_id) for game_id in (row.unit_id, *row.tech_alias))
+                aliased = frozenset(Tech(granted) for granted in granting if granted in Tech)
                 assert data.units[unit_type].techs_granted == aliased, unit_type.name
 
     def test_a_build_time_is_written_down_only_where_the_tables_get_it_wrong(self, path: Path) -> None:
         """Once the game's own row gives the time measured, the entry can go."""
         tabled = {row.unit_id: math.ceil(row.build_time) for row in _answer(path).units}
         for unit_type, build_time in UNIT_TYPE_BUILD_TIME_OVERRIDES.items():
-            assert tabled[unit_type] != build_time.steps, f"the tables now give {unit_type.name} {build_time}"
+            assert tabled[unit_type.game_id] != build_time.steps, f"the tables now give {unit_type.name} {build_time}"
 
     def test_a_build_time_written_down_is_the_types_own_its_costs_and_its_whole_costs(self, path: Path) -> None:
         """A lurker takes 403 steps, and so does its cost, and its whole cost a hydralisk's and those."""
@@ -834,7 +847,7 @@ class TestARecordedGamesTables:
     ) -> None:
         data = _tables(path)
         row = data.abilities[AbilityId.UNLOAD]
-        assert row.sent_as[UnitTypeId.MEDIVAC] == SentAs(AbilityId.UNLOAD_AT, aimed_at_itself=True)
+        assert row.sent_as[UnitTypeId.MEDIVAC] == SentAs(AbilityId.UNLOAD_AT.game_id, aimed_at_itself=True)
         assert UnitTypeId.BUNKER not in row.sent_as
         assert row.target_type is TargetType.NOTHING
         assert {UnitTypeId.BUNKER, UnitTypeId.MEDIVAC, UnitTypeId.WARP_PRISM, UnitTypeId.OVERLORD_TRANSPORT} <= (
@@ -1262,7 +1275,9 @@ class TestARecordedGamesTables:
         data = GameData(answer)
         named = {row.upgrade_id: row.ability_id for row in answer.upgrades}
         for upgrade, ability in MISNAMED_RESEARCH_ABILITIES.items():
-            assert AbilityId.get(named[upgrade]) is None, f"the table names a curated ability for {upgrade.name}"
+            assert AbilityId.get(named[upgrade.game_id]) is None, (
+                f"the table names a curated ability for {upgrade.name}"
+            )
             assert data.upgrades[upgrade].research_ability is ability
             assert set(data.abilities[ability].products.values()) == {upgrade}
             # Without the product it would read as an ability that makes nothing, which keeps a unit's orders.

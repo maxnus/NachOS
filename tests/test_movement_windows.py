@@ -260,7 +260,7 @@ class TestWhenAWindowRuns:
 class TestWhatAWindowRecords:
     def test_every_buff_worn_during_it(self) -> None:
         observed = _zergling_running(_ZERGLING_STEP, 12)
-        observed[3] = [_zergling_at(2.0 + _ZERGLING_STEP * 3, buff_ids=[BuffId.INFESTOR_FUNGAL_GROWTH.value])]
+        observed[3] = [_zergling_at(2.0 + _ZERGLING_STEP * 3, buff_ids=[BuffId.INFESTOR_FUNGAL_GROWTH.game_id])]
         (window,) = _windows_of(observed)
         assert window.buffs_worn == {BuffId.INFESTOR_FUNGAL_GROWTH}
 

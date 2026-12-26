@@ -67,7 +67,7 @@ from sc2nachos.gamedata import Attribute, GameData
 from sc2nachos.gamemap import Expansion, GameMap, StartLocation
 from sc2nachos.gametime import GameTime
 from sc2nachos.geometry import Area, Point
-from sc2nachos.ids import UnitTypeId, UpgradeId
+from sc2nachos.ids import BuffId, UnitTypeId, UpgradeId
 from sc2nachos.match import Enemy, Player, Race, Result
 from sc2nachos.pathing import Pathing
 from sc2nachos.placement import PlacementGrids
@@ -396,7 +396,11 @@ class _Game:
             comparer.stop()
             return False
         comparer.compare(
-            damage=damage, energy=energy, cloak=cloak, buffs=buffs, only_buffs=cast("frozenset[int] | None", only_buffs)
+            damage=damage,
+            energy=energy,
+            cloak=cloak,
+            buffs=buffs,
+            only_buffs=cast("frozenset[BuffId] | None", only_buffs),
         )
         return True
 

@@ -202,7 +202,11 @@ def _by_tag(tag: int) -> UnitFinder:
 def _new_of_type(unit_type: UnitTypeId, owner: int, known: set[int]) -> UnitFinder:
     """A finder of a unit of `unit_type` reported as `owner`'s whose tag is not in `known`."""
     return lambda units: next(
-        (unit for unit in units if unit.tag not in known and unit.unit_type == unit_type and unit.owner == owner),
+        (
+            unit
+            for unit in units
+            if unit.tag not in known and unit.unit_type == unit_type.game_id and unit.owner == owner
+        ),
         None,
     )
 
@@ -213,7 +217,7 @@ def _of_type_near(unit_type: UnitTypeId, owner: int, near: Point) -> UnitFinder:
         (
             unit
             for unit in units
-            if unit.unit_type == unit_type
+            if unit.unit_type == unit_type.game_id
             and unit.owner == owner
             and abs(unit.pos.x - near.x) <= _TRACE_REACH
             and abs(unit.pos.y - near.y) <= _TRACE_REACH
@@ -455,7 +459,9 @@ def _trace_structures(
     )
     tracer.killed("the barracks killed", barracks)
 
-    townhalls = [unit for unit in units_at_start if unit.owner == own and unit.unit_type == UnitTypeId.COMMAND_CENTER]
+    townhalls = [
+        unit for unit in units_at_start if unit.owner == own and unit.unit_type == UnitTypeId.COMMAND_CENTER.game_id
+    ]
     townhall = _made_or_kept(
         tracer.ordered(
             "this player's first townhall lifted", _nearest_to(townhalls, start), RawAbilityId.Lift_CommandCenter
@@ -472,7 +478,7 @@ def _trace_structures(
 
     game.cheat(Cheat.MINERALS)
     building_at = ground.claim(start, 2)
-    scvs = [unit for unit in game.units() if unit.owner == own and unit.unit_type == UnitTypeId.SCV]
+    scvs = [unit for unit in game.units() if unit.owner == own and unit.unit_type == UnitTypeId.SCV.game_id]
     scv = _nearest_to(scvs, building_at)
     known = {unit.tag for unit in game.units()}
     tracer.trace(
@@ -488,7 +494,7 @@ def _trace_the_maps_units(game: Sandbox, tracer: _Tracer, start: Point, playable
     """Trace the mineral fields nearest the start and farthest from it killed, and the rock nearest the start that
     stands on ground the grid blocks, as `show_map` shows them: a snapshot's tag is not the unit's."""
     neutral = [unit for unit in game.units() if unit.owner == NEUTRAL_REPORTED]
-    fields = [unit for unit in neutral if unit.unit_type in UnitType.AnyMineralField.type_ids]
+    fields = [unit for unit in neutral if UnitTypeId.get(unit.unit_type) in UnitType.AnyMineralField.type_ids]
     tracer.killed("the mineral field nearest the start killed", _nearest_to(fields, start))
     farthest = max(fields, key=lambda unit: (unit.pos.x - start.x) ** 2 + (unit.pos.y - start.y) ** 2)
     tracer.killed("the mineral field farthest from the start killed", farthest)
@@ -496,8 +502,8 @@ def _trace_the_maps_units(game: Sandbox, tracer: _Tracer, start: Point, playable
     rocks = [
         unit
         for unit in neutral
-        if unit.unit_type in UnitType.Destructible.type_ids
-        and unit.unit_type not in UnitType.CollapsibleTower.type_ids
+        if UnitTypeId.get(unit.unit_type) in UnitType.Destructible.type_ids
+        and UnitTypeId.get(unit.unit_type) not in UnitType.CollapsibleTower.type_ids
         and not walkable[int(unit.pos.x) - int(playable.x), int(unit.pos.y) - int(playable.y)]
     ]
     if rocks:
