@@ -499,7 +499,9 @@ file as it was at `807304c`.
     - **MULEs as a share of the energy** ("more natural to express mule income as a ratio of how much is used for
       mules (vs scans or saved)"): `EconomyModel.mule_energy_fraction`, 0 to 1, in place of
       `mule_minerals_per_orbital_second`, which is now read from it. Its default stays 1.0, all of it, which changes
-      no plan; his "The default should maybe be `0.5`" is open, since it changes every plan with an orbital command.
+      no plan; his "The default should maybe be `0.5`" was open, since it changes every plan with an orbital command,
+      and is settled: the owner, 2026-12-26, asked whether to keep 1.0 or change it to 0.5 once 0.5 was modelled as
+      MULEs called at their times, "Keep 1.0".
     - **The economy's helpers are its methods**: `minerals_mined_a_second` and `builder_walk_time_of`, whose default
       for a townhall is `new_base_walk_time` ("arguably they should agree"). Its measured rates are module constants.
     - **A `ProductionItem` holds a `Cost`** in place of four numbers ("Should we use a `Resources` or `Cost` class
