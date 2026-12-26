@@ -580,6 +580,21 @@ file as it was at `807304c`.
       start with the energy for one. What the model does not have is the state's own: energy banked now, which is
       MULEs at once, and a MULE already mining with time left. Both would be constants of the first minute, read
       into `PlannerState`; offered, not built.
+    - **MULEs are drops after all, where not every 50 energy calls one** (the owner, 2026-12-26: "the thing is for a
+      relative value of 0.5 (which is somewhat realistic) the current approximation of a constant income over the life
+      of the orbital is no longer accurate, I think?", and of a reserve: "in a real game the player would save some
+      orbital energy (either absolute or relative) for scans"; then "Yes, as drops"). The steady income is the game's
+      only at a fraction of 1: at 0.5 a MULE mines for 63.5 seconds and none for the next 63.5, so the steady rate is
+      off by up to half a MULE, 112 minerals an orbital command. An orbital command done within the plan now calls
+      its MULEs at times two numbers of `EconomyModel` set: `mule_energy_reserve`, the energy kept before the first,
+      0 by default, and `mule_energy_fraction`, which spaces the ones after. A MULE's 225 minerals are counted evenly
+      over the 63.5 seconds its energy takes to gain, so that at a fraction of 1 they are one stretch and the program
+      is the one it was, bit for bit. It costs no variable: the share of each interval a MULE mines in is a
+      coefficient of the orbital command's starts. An orbital command standing at the plan's start still mines at the
+      average rate, since the state holds no energy; reading it, which also gives banked MULEs and a scan cast, is
+      the next step, offered and not built. Measured before it was built, on the default grid: half the energy
+      spent on MULEs costs 1.8% of the reward from the game's start over 5 minutes and 3.5% from 3:00, and over 10
+      minutes from the start the plan at 0.5 builds no orbital command, which the model values for its MULEs alone.
 
 ## Risks
 

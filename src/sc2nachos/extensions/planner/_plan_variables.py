@@ -10,7 +10,11 @@ from typing import TYPE_CHECKING, final
 import numpy as np
 
 from sc2nachos.extensions.planner._builder_walks import BuilderWalks
-from sc2nachos.extensions.planner._economy_model import rate_tiers
+from sc2nachos.extensions.planner._economy_model import (
+    MULE_MINERALS_PER_MINING_SECOND,
+    mule_mining_windows,
+    rate_tiers,
+)
 from sc2nachos.extensions.planner._milp import BoolArray, FloatArray, LinearProgram, RowExpression, VariableBlock
 from sc2nachos.extensions.planner._terran_model import SUPPLY_LIMIT
 from sc2nachos.extensions.planner._time_grid import SECONDS_TOLERANCE, on_a_whole_step
@@ -254,12 +258,49 @@ class PlanVariables:
 
     def incomes_a_second(self) -> tuple[RowExpression, RowExpression]:
         """The minerals and the vespene that come in a second in each interval: what the workers bring in, and for
-        minerals the MULEs of the orbital commands alive at the interval's start."""
+        minerals what the orbital commands' MULEs mine."""
         workers = self.workers
         mineral_income = self._income_of(workers.mining, workers.started_mining)
-        if mule_rate := self.inputs.economy.mule_minerals_per_orbital_second:
-            mineral_income.add_expression(self.count_alive(UnitTypeId.ORBITAL_COMMAND, at_end=False), mule_rate)
+        mineral_income.add_expression(self._mule_income_a_second())
         return mineral_income, self._income_of(workers.collecting, workers.started_collecting)
+
+    def _mule_income_a_second(self) -> RowExpression:
+        """The minerals the orbital commands' MULEs mine a second in each interval.
+
+        An orbital command done after the plan's start, from production or by the plan, calls its MULEs at the times
+        the economy gives (`mule_mining_windows`), counted from the edge it is done by. One that stands at the plan's
+        start mines at the economy's average rate in every interval, since the state does not hold its energy.
+        """
+        economy = self.inputs.economy
+        income = RowExpression(self.interval_count)
+        if not economy.mule_energy_fraction:
+            return income
+
+        standing_orbital_commands = self.inputs.state.units.get(UnitTypeId.ORBITAL_COMMAND, 0)
+        income.constant += economy.mule_minerals_per_orbital_second * standing_orbital_commands
+        for completion_type, seconds in self.unit_completions:
+            if completion_type == UnitTypeId.ORBITAL_COMMAND:
+                mining_shares = self._mule_mining_shares(self._edge_index(np.array([seconds])))
+                income.constant += MULE_MINERALS_PER_MINING_SECOND * mining_shares[:, 0]
+        if (index := self.index_of_unit_type.get(UnitTypeId.ORBITAL_COMMAND)) is not None:
+            mining_shares = self._mule_mining_shares(self.item_starts[index].completion_edges)
+            self.add_starts_to(income, index, MULE_MINERALS_PER_MINING_SECOND * mining_shares)
+        return income
+
+    def _mule_mining_shares(self, done_by_edges: FloatArray) -> FloatArray:
+        """The share of each interval, by row, in which a MULE mines of an orbital command done by each of the edges
+        `done_by_edges`, by column: the edges' indices, past the last edge's for one not done within the plan."""
+        last_edge = self.interval_count
+        is_done_within_the_plan = done_by_edges <= last_edge
+        done_seconds = np.where(
+            is_done_within_the_plan, self.edges[np.minimum(done_by_edges, last_edge).astype(int)], math.inf
+        )
+        mining_seconds = np.zeros((self.interval_count, len(done_by_edges)))
+        for window_start, window_end in mule_mining_windows(self.inputs.economy, until_seconds=self.edges[-1]):
+            overlap_start = np.maximum(done_seconds[None, :] + window_start, self.edges[:-1][:, None])
+            overlap_end = np.minimum(done_seconds[None, :] + window_end, self.edges[1:][:, None])
+            mining_seconds += np.maximum(overlap_end - overlap_start, 0.0)
+        return mining_seconds / self.widths[:, None]
 
     def _income_of(self, tiers: Sequence[WorkerTier], started: Sequence[VariableBlock]) -> RowExpression:
         """What the workers in `tiers` bring in a second in each interval, less what those `started` in a tier do not
