@@ -650,7 +650,7 @@ class TestKnownPlans:
                     UnitTypeId.MARINE,
                     WeightCurve.constant(1.0, end_count=2.0),
                     count_factor=lambda _: 4.0,
-                    required_upgrades=[UpgradeId.COMBAT_SHIELD],
+                    requirements=[UpgradeId.COMBAT_SHIELD],
                 ),
                 RewardTerm.from_units(UnitTypeId.MARINE, WeightCurve.constant(1.0, end_count=8.0)),
             )
@@ -699,7 +699,7 @@ class TestKnownPlans:
             mineral_fields=0,
         )
         with_the_shield = Reward(
-            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, required_upgrades=[UpgradeId.COMBAT_SHIELD])],
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, requirements=[UpgradeId.COMBAT_SHIELD])],
             half_life=None,
         )
         plan = best_plan(state, with_the_shield, horizon_seconds=120, fluid_after=whole_over_any_horizon)
@@ -720,7 +720,7 @@ class TestKnownPlans:
             mineral_fields=0,
         )
         with_the_shield = Reward(
-            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, required_upgrades=[UpgradeId.COMBAT_SHIELD])],
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, requirements=[UpgradeId.COMBAT_SHIELD])],
             half_life=None,
         )
         plan = best_plan(state, with_the_shield, horizon_seconds=120, fluid_after=lambda _: GameTime.ZERO)
@@ -741,7 +741,7 @@ class TestKnownPlans:
             upgrades=frozenset({UpgradeId.COMBAT_SHIELD}),
         )
         with_the_shield = Reward(
-            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, required_upgrades=[UpgradeId.COMBAT_SHIELD])],
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, requirements=[UpgradeId.COMBAT_SHIELD])],
             half_life=None,
         )
         required, weighted = (
@@ -766,7 +766,7 @@ class TestKnownPlans:
             free_geysers=0,
         )
         with_an_armory = Reward(
-            terms=[RewardTerm.from_units(UnitTypeId.HELLION, 1.0, required_unit_types=[UnitTypeId.ARMORY])],
+            terms=[RewardTerm.from_units(UnitTypeId.HELLION, 1.0, requirements=[UnitTypeId.ARMORY])],
             half_life=None,
             resource_weight=0.0,
         )
@@ -789,7 +789,7 @@ class TestKnownPlans:
             free_geysers=0,
         )
         with_an_armory = Reward(
-            terms=[RewardTerm.from_units(UnitTypeId.HELLION, 1.0, required_unit_types=[UnitTypeId.ARMORY])],
+            terms=[RewardTerm.from_units(UnitTypeId.HELLION, 1.0, requirements=[UnitTypeId.ARMORY])],
             half_life=None,
             resource_weight=0.0,
         )
@@ -807,7 +807,7 @@ class TestKnownPlans:
             mineral_fields=0,
         )
         requiring = RewardTerm.from_units(
-            UnitTypeId.HELLION, 1.0, required_unit_types=[UnitTypeId.ARMORY, UnitTypeId.HELLION, UnitTypeId.HELLBAT]
+            UnitTypeId.HELLION, 1.0, requirements=[UnitTypeId.ARMORY, UnitTypeId.HELLION, UnitTypeId.HELLBAT]
         )
         required, weighted = (
             best_plan(state, reward, horizon_seconds=60)
@@ -820,7 +820,7 @@ class TestKnownPlans:
         assert required.reward == pytest.approx(weighted.reward)
 
     def test_a_term_that_requires_a_unit_type_terran_does_not_make_raises(self) -> None:
-        requiring = RewardTerm.from_units(UnitTypeId.MARINE, 1.0, required_unit_types=[UnitTypeId.SPAWNING_POOL])
+        requiring = RewardTerm.from_units(UnitTypeId.MARINE, 1.0, requirements=[UnitTypeId.SPAWNING_POOL])
         with pytest.raises(ValueError, match="cannot make SPAWNING_POOL"):
             best_plan(game_start(), Reward(terms=[requiring], half_life=None), horizon_seconds=10)
 
@@ -889,7 +889,7 @@ class TestKnownPlans:
         required, without = (
             best_plan(state, Reward(terms=[healed], half_life=None), horizon_seconds=80)
             for healed in (
-                RewardTerm.from_units(groups, 1.0, required_upgrades=[UpgradeId.COMBAT_SHIELD]),
+                RewardTerm.from_units(groups, 1.0, requirements=[UpgradeId.COMBAT_SHIELD]),
                 RewardTerm.from_units(groups, 1.0),
             )
         )

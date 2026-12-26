@@ -95,11 +95,11 @@ class RewardTerm:
     With several `groups` the curve is given the smallest of their counts, so that the term is worth only what its
     scarcest group allows: units worth something in combination, as medivacs and the infantry they heal.
 
-    A term may have requirements, and is then worth nothing until all of them are met. It is what units are worth
-    more with something than without, beside the term for what they are worth anyway. With `required_upgrades` each of
-    those upgrades must be done: marines worth more with combat shield. A plan starts such an upgrade whole over all
-    its horizon, whatever the planner's `fluid_after` says. With `required_unit_types` a unit of each of those types
-    must be alive: hellions worth more once an armory stands.
+    A term may have `requirements`, upgrades and unit types, and is then worth nothing until all of them are met. It is
+    what units are worth more with something than without, beside the term for what they are worth anyway. An upgrade
+    required must be done: marines worth more with combat shield. A plan starts such an upgrade whole over all its
+    horizon, whatever the planner's `fluid_after` says. Of a unit type required, a unit must be alive: hellions worth
+    more once an armory stands.
 
     Raises `ValueError` for no group, an `end` not later than `start`, or a negative weight in a term of several groups
     or with requirements.
@@ -123,11 +123,10 @@ class RewardTerm:
     each unit's weight staying what it is; `None` for 1 throughout: it makes the term want more or fewer units as the
     game goes on. It changes nothing in a curve of one piece, which ends at no count. A plan asks it as it does
     `time_factor`."""
-    required_upgrades: frozenset[UpgradeId] = frozenset()
-    """The upgrades that must be done for the term to be worth anything."""
-    required_unit_types: frozenset[UnitTypeId] = frozenset()
-    """The unit types of which the bot must have a finished unit alive for the term to be worth anything, each as the
-    type it counts as. Each costs a plan a whole variable an interval, so a solve takes longer with many of them."""
+    requirements: frozenset[UnitTypeId | UpgradeId] = frozenset()
+    """What the term needs to be worth anything: each upgrade among them done, and of each unit type among them a
+    finished unit of the bot's alive, the type taken as the type it counts as. Each unit type costs a plan a whole
+    variable an interval, so a solve takes longer with many of them."""
 
     def __post_init__(self) -> None:
         self._validate()
@@ -142,7 +141,7 @@ class RewardTerm:
         if any(segment.weight < 0 for segment in segments):
             if len(self.groups) > 1:
                 raise ValueError(f"a term of several groups may not hold a negative weight: {segments}")
-            if self.required_upgrades or self.required_unit_types:
+            if self.requirements:
                 raise ValueError(f"a term with requirements may not hold a negative weight: {segments}")
 
     @classmethod
@@ -155,8 +154,7 @@ class RewardTerm:
         end: GameTime = GameTime.INFINITE,
         time_factor: Callable[[GameTime], float] | None = None,
         count_factor: Callable[[GameTime], float] | None = None,
-        required_upgrades: Iterable[UpgradeId] = (),
-        required_unit_types: Iterable[UnitTypeId] = (),
+        requirements: Iterable[UnitTypeId | UpgradeId] = (),
     ) -> Self:
         """A term for `units`, their count worth `weights` a second.
 
@@ -169,7 +167,7 @@ class RewardTerm:
         `weights` is a number, which makes every unit worth that much, or a `WeightCurve`, which makes more of them
         worth less each: `WeightCurve.constant(1.0, end_count=8)` is a count of 8 the bot wants.
 
-        `start`, `end`, `time_factor`, `count_factor`, `required_upgrades` and `required_unit_types` are the term's own.
+        `start`, `end`, `time_factor`, `count_factor` and `requirements` are the term's own.
 
         Raises `TypeError` for `weights` that is neither a number nor a `WeightCurve`, and `ValueError` for what the
         class refuses.
@@ -187,14 +185,23 @@ class RewardTerm:
             end=end,
             time_factor=time_factor,
             count_factor=count_factor,
-            required_upgrades=frozenset(required_upgrades),
-            required_unit_types=frozenset(required_unit_types),
+            requirements=frozenset(requirements),
         )
 
     @property
     def unit_types(self) -> frozenset[UnitTypeId]:
         """Every unit type its groups count."""
         return frozenset(unit_type for group in self.groups for unit_type in group)
+
+    @property
+    def required_upgrades(self) -> frozenset[UpgradeId]:
+        """The upgrades among its `requirements`."""
+        return frozenset(required for required in self.requirements if isinstance(required, UpgradeId))
+
+    @property
+    def required_unit_types(self) -> frozenset[UnitTypeId]:
+        """The unit types among its `requirements`."""
+        return frozenset(required for required in self.requirements if isinstance(required, UnitTypeId))
 
     def time_factor_at(self, time: GameTime) -> float:
         """What its curve is multiplied by at `time`: nothing before its `start` and from its `end`, and between them

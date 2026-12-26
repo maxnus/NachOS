@@ -73,10 +73,9 @@ minutes a plan's first steps get worse.
 
 [`examples/terran_planner_bot.py`](../examples/terran_planner_bot.py) is a whole bot that carries plans out so, for a
 reward on SCVs, marines and marauders, more in a mix, with Stimpack and as the game goes on, and five upgrades: a term
-of two groups, a term with `required_upgrades` and a `time_factor`. It plans every 20 seconds and starts the
-items due in the plan's order, each as soon as a unit can make it, setting aside the cost of one it cannot pay for yet
-so that nothing after it spends that money first. It keeps as many SCVs at its refineries as the plan has collecting
-now.
+of two groups, a term with `requirements` and a `time_factor`. It plans every 20 seconds and starts the items due in
+the plan's order, each as soon as a unit can make it, setting aside the cost of one it cannot pay for yet so that
+nothing after it spends that money first. It keeps as many SCVs at its refineries as the plan has collecting now.
 
 ## What a plan rests on
 
