@@ -180,12 +180,16 @@ class TestResources:
         assert Resources(100, 50).minimum(Resources(75, 80)) == Resources(75, 50)
         assert Resources(100, 50).maximum(Resources(75, 80)) == Resources(100, 80)
 
+    def test_zero_is_none_of_either(self) -> None:
+        assert Resources(0, 0) == Resources.ZERO
+        assert Resources(100, 25) + Resources.ZERO == Resources(100, 25)
+
     def test_the_maximum_with_nothing_drops_what_is_owed(self) -> None:
-        assert Resources(-25, 40).maximum(Resources(0, 0)) == Resources(0, 40)
+        assert Resources(-25, 40).maximum(Resources.ZERO) == Resources(0, 40)
 
     def test_amounts_can_be_summed_from_nothing(self) -> None:
         costs = [Resources(50, 0), Resources(100, 25), Resources(0, 75)]
-        assert sum(costs, start=Resources(0, 0)) == Resources(150, 100)
+        assert sum(costs, start=Resources.ZERO) == Resources(150, 100)
 
 
 class TestCost:

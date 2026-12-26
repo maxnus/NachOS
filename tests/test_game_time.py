@@ -157,6 +157,36 @@ class TestInfinite:
             assert undefined != undefined
 
 
+class TestToWhole:
+    @pytest.mark.parametrize(
+        ("time", "steps"),
+        [
+            (GameTime(seconds=1 / 3) * 300, 2240),
+            (GameTime(seconds=720.0000000000001), 16128),
+            (GameTime(steps=16127.999999999998), 16128),
+            (GameTime(steps=-0.0000001), 0),
+        ],
+    )
+    def test_a_time_a_hair_beside_a_step_is_that_step(self, time, steps):
+        assert not time.is_integer()
+        assert time.to_whole().steps == steps
+        assert time.to_whole().is_integer()
+
+    @pytest.mark.parametrize("steps", [3.5, 22.4, 96, 16128.00001, -3.4])
+    def test_a_time_farther_from_a_step_than_the_tolerance_is_itself(self, steps):
+        assert GameTime(steps=steps).to_whole().steps == steps
+
+    def test_the_tolerance_is_counted_in_steps(self):
+        assert GameTime(steps=22.4).to_whole(tolerance=0.5).steps == 22
+        assert GameTime(steps=22.6).to_whole(tolerance=0.5).steps == 23
+        assert GameTime(steps=22.5).to_whole(tolerance=0.5).steps == 22.5
+        assert GameTime(steps=16128.0000001).to_whole(tolerance=1e-9).steps == 16128.0000001
+
+    def test_a_time_not_finite_is_itself(self):
+        assert GameTime.INFINITE.to_whole() == GameTime.INFINITE
+        assert math.isnan((GameTime.INFINITE - GameTime.INFINITE).to_whole().steps)
+
+
 class TestNearestStep:
     @pytest.mark.parametrize(
         ("steps", "nearest"),

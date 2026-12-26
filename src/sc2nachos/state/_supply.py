@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import final
+from typing import ClassVar, final
 
 
 @final
@@ -11,10 +11,13 @@ from typing import final
 class Supply:
     """The supply this player's units take and its structures and units provide."""
 
+    LIMIT: ClassVar[int] = 200
+    """The game's supply limit: the most `cap` reaches, whatever provides supply beyond it."""
+
     used: float
     """The supply this player's units take, including those in production. A zergling or a baneling takes half."""
     cap: int
-    """The supply this player's structures and units provide, up to the game's limit."""
+    """The supply this player's structures and units provide, up to `LIMIT`."""
     army: float
     """The supply this player's units other than workers take."""
     workers: int

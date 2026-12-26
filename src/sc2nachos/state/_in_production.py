@@ -9,6 +9,7 @@ from sc2nachos.ids import UnitTypeId
 from sc2nachos.units import Progress
 
 if TYPE_CHECKING:
+    from sc2nachos.geometry import Point
     from sc2nachos.units import OwnUnit
 
 
@@ -36,3 +37,8 @@ class InProduction(Progress[UnitTypeId]):
     unit: OwnUnit[Any] | None
     """The unit itself while it goes up, warps in or merges into an archon. `None` before it stands: for a train, an
     egg's or a cocoon's morph, a structure's morph, and a build or an add-on not begun."""
+    position: Point | None
+    """Where it stands, or is to stand: `unit`'s position while it goes up, and before that the point its order is
+    aimed at, or where the unit it is aimed at stands, as the geyser of a refinery not begun. An add-on not begun reads
+    its host's center, where the game aims the order (in game). `None` where the order is aimed at nothing: a train,
+    and a morph, which stands where its `producer` does."""

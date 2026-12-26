@@ -126,6 +126,17 @@ class GameTime:
         """Whether it is a whole number of steps."""
         return float(self.steps).is_integer()
 
+    def to_whole(self, *, tolerance: float = 1e-6) -> GameTime:
+        """The whole step nearest it where it is within `tolerance` steps of one, a millionth by default, and itself
+        anywhere else. A time worked out in seconds lands a hair beside the step it is meant for,
+        `GameTime(seconds=1 / 3) * 300` at 2239.9999999999995 steps for 2240, and is no whole number of steps until it
+        is brought back. `INFINITE`, and any time not finite, is itself."""
+        if not math.isfinite(self.steps):
+            return self
+
+        nearest_step = round(self.steps)
+        return GameTime(steps=nearest_step) if abs(self.steps - nearest_step) < tolerance else self
+
     def to_string(self, decimals: int = 3) -> str:
         """Minutes and seconds, the seconds to `decimals` places from 0 to 3, rounded down: `"3:20.000"` at step
         4480, and `"3:20"` to 0 places. From 2 places up every step reads apart from the next, since a step is 44.6
