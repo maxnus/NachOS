@@ -230,6 +230,12 @@ The issue, discussion or pull request named holds the reasons, and the alternati
   plays one. What one needs that NachOS lacks goes into NachOS first, planned with the owner one gap at a time.
 - **An id the curated enums leave out raises when read** (the owner, 2026-11-23, over a fallback or catching it in
   NachOS's extensions): that is how the ids are found fast.
+- **An id's member is not the game's number** (the owner, 2026-12-26: "would there be a way to add a offset integer
+  to update and unit enum values, so that they can sit in the same dict without conflicts?", then "Yes, own PR"). A
+  member's value is its enum's offset plus its `game_id`, so a unit type and an upgrade are two keys of one mapping.
+  The offsets are multiples of 2**32, none of them zero, so that a member written into a message raises rather than
+  name something else; `read`, `get` and a call of the enum take the game's id. The choices beyond the owner's
+  question, the offsets' size, `game_id` as the name and a member never being false, are the agent's, open to him.
 
 ### The map
 

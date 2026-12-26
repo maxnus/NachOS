@@ -232,7 +232,7 @@ class TechSweep:
         self._creation_abilities = {
             int(ability) for abilities in self._abilities_making.values() for ability in abilities
         }
-        self._creation_abilities |= {int(ability) for ability in UNNAMED_CREATION_ABILITIES}
+        self._creation_abilities |= {ability.game_id for ability in UNNAMED_CREATION_ABILITIES}
 
     # --- Reading the game
 
@@ -265,7 +265,7 @@ class TechSweep:
         """Put up every structure of the race, with add-ons and power, and one of every other unit type."""
         # The starting workers are killed: one carrying minerals is offered what one without is not.
         worker = _WORKERS[self._race]
-        self._game.kill(unit.tag for unit in self._mine() if unit.unit_type == worker)
+        self._game.kill(unit.tag for unit in self._mine() if unit.unit_type == worker.game_id)
         requests: list[tuple[UnitTypeId, int, Point]] = []
         units = [
             unit_type
@@ -309,8 +309,8 @@ class TechSweep:
             unpowered = [
                 unit
                 for unit in self._mine()
-                if unit.unit_type in self._structure_types
-                and unit.unit_type != UnitTypeId.PYLON
+                if UnitTypeId.get(unit.unit_type) in self._structure_types
+                and unit.unit_type != UnitTypeId.PYLON.game_id
                 and not unit.is_powered
             ]
             spots = [self._ground.claim(Point((unit.pos.x, unit.pos.y)), 1) for unit in unpowered]
@@ -320,7 +320,7 @@ class TechSweep:
             {
                 _unit_name(unit.unit_type)
                 for unit in self._mine()
-                if unit.unit_type in self._structure_types and not unit.is_powered
+                if UnitTypeId.get(unit.unit_type) in self._structure_types and not unit.is_powered
             }
         )
         logger.info("Unpowered after putting up pylons: {}", still)
@@ -330,12 +330,12 @@ class TechSweep:
         builds = (None, AbilityId.BUILD_TECH_LAB, AbilityId.BUILD_REACTOR)
         counts: defaultdict[int, int] = defaultdict(int)
         for unit in sorted(made, key=lambda unit: unit.tag):
-            if unit.unit_type not in _ADD_ONS:
+            if UnitTypeId.get(unit.unit_type) not in _ADD_ONS:
                 continue
             build = builds[counts[unit.unit_type] % 3]
             counts[unit.unit_type] += 1
             if build is not None:
-                self._game.order(build, unit.tag, Point((unit.pos.x, unit.pos.y)))
+                self._game.order(build.game_id, unit.tag, Point((unit.pos.x, unit.pos.y)))
 
     def _charge(self) -> None:
         """Fill every energy bar, so nothing is withheld for want of energy."""
@@ -373,7 +373,7 @@ class TechSweep:
                 # already; it is no requirement.
                 if structure is UnitTypeId.PYLON and pair[0] in self.findings.powered:
                     continue
-                self.findings.structures[pair].add(_unit_name(structure))
+                self.findings.structures[pair].add(_unit_name(structure.game_id))
         self._read_attached(pairs)
         self.findings.read |= pairs
 
@@ -382,7 +382,7 @@ class TechSweep:
         back."""
         before = self._read()
         units = self._mine()
-        victims = [unit for unit in units if unit.unit_type in unit_types]
+        victims = [unit for unit in units if UnitTypeId.get(unit.unit_type) in unit_types]
         # An add-on left behind by its structure would stay useless, so it goes and comes back with it.
         hosts = {unit.tag for unit in victims}
         victims += [unit for unit in units if unit.tag in {host.add_on_tag for host in victims} - hosts]
@@ -418,7 +418,7 @@ class TechSweep:
             )
             if host is not None:
                 self._clear_enemies_near(Point((add_on.pos.x, add_on.pos.y)))
-                self._game.order(kind, host, Point((add_on.pos.x - 2.5, add_on.pos.y + 0.5)))
+                self._game.order(kind.game_id, host, Point((add_on.pos.x - 2.5, add_on.pos.y + 0.5)))
             else:
                 logger.warning("No host found to rebuild a {} on", _unit_name(add_on.unit_type))
         if add_ons:
@@ -448,7 +448,7 @@ class TechSweep:
             requests += [
                 (UnitTypeId.LARVA, self._player, Point((unit.pos.x, unit.pos.y - 3)))
                 for unit in pending
-                if unit.unit_type in (UnitTypeId.HATCHERY, UnitTypeId.LAIR, UnitTypeId.HIVE)
+                if UnitTypeId.get(unit.unit_type) in (UnitTypeId.HATCHERY, UnitTypeId.LAIR, UnitTypeId.HIVE)
             ]
             for _, _, spot in requests:
                 self._clear_enemies_near(spot)
@@ -640,7 +640,9 @@ class TechSweep:
         Only a structure builds a tech lab, and one created alone is offered no research, so the one on its host since
         the start is used and left idle again.
         """
-        standing = next((unit for unit in self._mine() if unit.unit_type == unit_type and not unit.orders), None)
+        standing = next(
+            (unit for unit in self._mine() if unit.unit_type == unit_type.game_id and not unit.orders), None
+        )
         ways = [] if standing is None else self._worth_trying(self._ways_to_be_busy(standing.tag))
         research = next(iter(ways), None)
         if standing is None or research is None:
@@ -652,7 +654,7 @@ class TechSweep:
         found, busy = self._read_until_idle(standing.tag)
         if not busy:
             logger.warning("A {} set to {} was never seen busy", unit_type.name, _ability_name(research))
-        answer = self._game.order(int(AbilityId.CANCEL_LAST), standing.tag)
+        answer = self._game.order(AbilityId.CANCEL_LAST.game_id, standing.tag)
         self._client.step(2)
         after = next((unit for unit in self._mine() if unit.tag == standing.tag), None)
         took_back = answer == SUCCESS and after is not None and not after.orders
@@ -670,7 +672,11 @@ class TechSweep:
         from one put up for the purpose."""
         # One that already has an add-on is offered none, which would hide that way of being busy.
         standing = next(
-            (unit for unit in self._mine() if unit.unit_type == unit_type and not unit.orders and not unit.add_on_tag),
+            (
+                unit
+                for unit in self._mine()
+                if unit.unit_type == unit_type.game_id and not unit.orders and not unit.add_on_tag
+            ),
             None,
         )
         if standing is not None:
@@ -789,7 +795,7 @@ class TechSweep:
         """What a worker is offered while it carries minerals home."""
         worker = _WORKERS[self._race]
         made = self._game.spawn([(worker, self._player, self._home + (0, -6))])
-        gatherer = next(unit for unit in made if unit.unit_type == worker)
+        gatherer = next(unit for unit in made if unit.unit_type == worker.game_id)
         fields = [unit for unit in self._game.units() if unit.mineral_contents]
         field = min(fields, key=lambda u: (u.pos.x - gatherer.pos.x) ** 2 + (u.pos.y - gatherer.pos.y) ** 2)
         gather = next(a for a in self._game.offered([gatherer.tag])[gatherer.tag] if "Gather" in _ability_name(a))
@@ -798,7 +804,7 @@ class TechSweep:
             for _ in range(_MAKE_STEPS // 4):
                 # Another worker at the field would make this one wait its turn, and the town hall, set busy a moment
                 # ago, may be training one.
-                self._game.kill(u.tag for u in self._mine() if u.unit_type == worker and u.tag != gatherer.tag)
+                self._game.kill(u.tag for u in self._mine() if u.unit_type == worker.game_id and u.tag != gatherer.tag)
                 self._client.step(4)
                 if any("Return" in _ability_name(a) for a in self._game.offered([gatherer.tag])[gatherer.tag]):
                     return self._pairs(self._read())
@@ -836,7 +842,7 @@ class TechSweep:
     def _builds(self, worker: UnitTypeId, products_by_ability: dict[RawAbilityId, UnitTypeId]) -> list[RawAbilityId]:
         """The abilities a new `worker` is offered that put up a structure on a point, in id order."""
         (builder,) = [
-            u for u in self._game.spawn([(worker, self._player, self._home + (0, -6))]) if u.unit_type == worker
+            u for u in self._game.spawn([(worker, self._player, self._home + (0, -6))]) if u.unit_type == worker.game_id
         ]
         builds = sorted(
             RawAbilityId(ability)
@@ -860,9 +866,9 @@ class TechSweep:
         pad = self._ground.claim(self._sandbox, _STRUCTURE_ROOM + 2)
         pylons: set[int] = set()
         try:
-            if _unit_name(structure) in self.findings.powered:
+            if _unit_name(structure.game_id) in self.findings.powered:
                 made = self._game.spawn([(UnitTypeId.PYLON, self._player, pad + (0, 4))])
-                pylons = {unit.tag for unit in made if unit.unit_type == UnitTypeId.PYLON}
+                pylons = {unit.tag for unit in made if unit.unit_type == UnitTypeId.PYLON.game_id}
                 self._client.step(_SWITCH_STEPS)
             found = self._try_going_up(worker, build, structure, self._site(build, pad, reach=3))
         finally:
@@ -882,7 +888,8 @@ class TechSweep:
             logger.info("No site for a {}", structure.name)
             return None
         spot = site + (0, -4)
-        workers = [unit for unit in self._game.spawn([(worker, self._player, spot)]) if unit.unit_type == worker]
+        made = self._game.spawn([(worker, self._player, spot)])
+        workers = [unit for unit in made if unit.unit_type == worker.game_id]
         if not workers:
             logger.info("No {} was put up beside a {}'s site", worker.name, structure.name)
             return None
@@ -897,7 +904,9 @@ class TechSweep:
             for _ in range(_MAKE_STEPS // 4):
                 self._client.step(4)
                 # A placeholder, with no tag, stands at the site from the moment the order is given.
-                if new := [u for u in self._mine() if u.tag and u.tag not in before and u.unit_type == structure]:
+                if new := [
+                    u for u in self._mine() if u.tag and u.tag not in before and u.unit_type == structure.game_id
+                ]:
                     return self._read_until_cancel(new[0].tag, structure)
             logger.info("Nothing was put up by {} at {}", _ability_name(build), site)
             return None
@@ -930,7 +939,7 @@ class TechSweep:
         arming = [
             (unit.tag, ability)
             for unit in self._mine()
-            if unit.unit_type in self._structure_types
+            if UnitTypeId.get(unit.unit_type) in self._structure_types
             for ability in self._game.offered([unit.tag])[unit.tag]
             if self._targets.get(ability) == _NOTHING
             and _ability_name(ability).startswith("Build_")
@@ -974,7 +983,7 @@ class TechSweep:
             requests = [(performer, self._player, pad)]
             requests += [(target, enemy, pad + (3, -2 + 2 * index)) for index, target in enumerate(_CAST_TARGETS)]
             made = self._game.spawn(requests)
-            caster = next((u for u in made if u.unit_type == performer and u.owner == self._player), None)
+            caster = next((u for u in made if u.unit_type == performer.game_id and u.owner == self._player), None)
             if caster is None:
                 return set()
             self._charge()
@@ -1018,7 +1027,7 @@ class TechSweep:
         products_and_abilities = sorted(
             {
                 *((product, ability) for product, abilities in self._abilities_making.items() for ability in abilities),
-                *((product, RawAbilityId(ability)) for ability, product in UNNAMED_CREATION_ABILITIES.items()),
+                *((product, RawAbilityId(ability.game_id)) for ability, product in UNNAMED_CREATION_ABILITIES.items()),
             },
             key=lambda pair: (pair[0].name, pair[1].name),
         )
@@ -1028,7 +1037,7 @@ class TechSweep:
             name = _ability_name(ability)
             for performer_name in sorted(t for t, offered in self.findings.offered.items() if name in offered):
                 performer = UnitTypeId.get(RawUnitTypeId[performer_name]) if performer_name in _RAW_UNITS else None
-                trial = (performer_name, name, _unit_name(product))
+                trial = (performer_name, name, _unit_name(product.game_id))
                 if performer is None or trial in self.findings.made:
                     continue
                 if (result := self._make(product, performer, ability)) is not None:
@@ -1064,12 +1073,14 @@ class TechSweep:
         if performer is UnitTypeId.LARVA:
             # The trials use larva up faster than the hatcheries make them, so one is waited for.
             for _ in range(30):
-                larva = [u for u in self._mine() if u.unit_type == performer and not u.orders]
+                larva = [u for u in self._mine() if u.unit_type == performer.game_id and not u.orders]
                 offered = self._game.offered(u.tag for u in larva)
                 if (one := next((u for u in larva if ability in offered.get(u.tag, ())), None)) is not None:
                     # An order to one larva can be carried out by another from the same hatchery, leaving the one
                     # ordered a larva beside the egg, so the others are killed first.
-                    self._game.kill(u.tag for u in self._mine() if u.unit_type == performer and u.tag != one.tag)
+                    self._game.kill(
+                        u.tag for u in self._mine() if u.unit_type == performer.game_id and u.tag != one.tag
+                    )
                     self._client.step(2)
                     return one
                 self._client.step(22)
@@ -1097,13 +1108,13 @@ class TechSweep:
         remembered under the unit's tag for `_clear`."""
         self._clear_enemies_near(spot)
         requests = [(unit_type, self._player, spot)]
-        if _unit_name(unit_type) in self.findings.powered:
+        if _unit_name(unit_type.game_id) in self.findings.powered:
             requests.append((UnitTypeId.PYLON, self._player, spot + (0, 4)))
         made = self._game.spawn(requests)
-        unit = next((one for one in made if one.unit_type == unit_type), None)
+        unit = next((one for one in made if one.unit_type == unit_type.game_id), None)
         if unit is None:
             return None
-        powered_by = [one.tag for one in made if one.unit_type == UnitTypeId.PYLON and one.tag != unit.tag]
+        powered_by = [one.tag for one in made if one.unit_type == UnitTypeId.PYLON.game_id and one.tag != unit.tag]
         if powered_by:
             self._powering[unit.tag] = powered_by
         self._charge()
@@ -1116,7 +1127,7 @@ class TechSweep:
             unit
             for unit in units
             if unit.owner != NEUTRAL_REPORTED
-            and unit.unit_type not in self._structure_types
+            and UnitTypeId.get(unit.unit_type) not in self._structure_types
             and not unit.is_flying
             and any(_near(unit, victim, victim.radius + 0.5) for victim in victims)
         ]
@@ -1177,12 +1188,13 @@ class TechSweep:
             self._client.step(4)
             units = self._game.units()
             now = next((u for u in units if u.tag == unit.tag), None)
-            if now is None or now.unit_type == product:
+            if now is None or now.unit_type == product.game_id:
                 return "morph"
             # A structure whose add-on has no room lifts off to build it elsewhere, which is a `build` all the same.
-            if now.unit_type != unit.unit_type and unit.unit_type not in self._structure_types:
+            if now.unit_type != unit.unit_type and UnitTypeId.get(unit.unit_type) not in self._structure_types:
                 now_type = UnitTypeId.get(now.unit_type)
-                if now_type is not None and self._form_of.get(now_type) == unit.unit_type:
+                form_now_is_of = None if now_type is None else self._form_of.get(now_type)
+                if form_now_is_of is not None and form_now_is_of.game_id == unit.unit_type:
                     # It turned into a form of itself, as a zergling ordered to burrow as a drone does.
                     return "other"
                 # On the way, as a larva is an egg first, and offered meanwhile what it is offered at no other time.
@@ -1193,7 +1205,10 @@ class TechSweep:
             # A placeholder with no tag stands at a structure's site from the moment it is ordered. A product beside the
             # unit counts only while the unit is still its original type, since an egg or a cocoon put up at the start
             # can hatch one at any moment.
-            if any(u.tag and u.tag not in before and u.unit_type == product and u.owner == self._player for u in units):
+            if any(
+                u.tag and u.tag not in before and u.unit_type == product.game_id and u.owner == self._player
+                for u in units
+            ):
                 # A drone and the structure it becomes can both be in one observation, and a worker that has put up a
                 # gas structure goes inside to harvest from it for a moment; only one that never comes back is used up.
                 for _ in range(_RETURN_STEPS // 4):
@@ -1201,7 +1216,11 @@ class TechSweep:
                     if any(u.tag == unit.tag for u in self._game.units()):
                         return "build"
                 return "morph"
-        if now is not None and now.unit_type != unit.unit_type and unit.unit_type not in self._structure_types:
+        if (
+            now is not None
+            and now.unit_type != unit.unit_type
+            and UnitTypeId.get(unit.unit_type) not in self._structure_types
+        ):
             return "other"
         logger.warning("Nothing came of {} on a {}", _ability_name(ability), _unit_name(unit.unit_type))
         return None
@@ -1216,7 +1235,7 @@ class TechSweep:
             return None
         if row.needs_placement:
             # An add-on is built from where its structure stands, and a structure wherever the game will have it.
-            if unit.unit_type in self._structure_types:
+            if UnitTypeId.get(unit.unit_type) in self._structure_types:
                 return Point((unit.pos.x, unit.pos.y))
             return self._site(ability)
         return Point((unit.pos.x + 3, unit.pos.y))
@@ -1234,7 +1253,7 @@ class TechSweep:
             if u.vespene_contents
             and u.owner != self._player
             and (round(u.pos.x), round(u.pos.y)) not in taken
-            and (u.unit_type == UnitTypeId.VESPENE_GEYSER_RICH) == rich
+            and (u.unit_type == UnitTypeId.VESPENE_GEYSER_RICH.game_id) == rich
         ]
         if not geysers and rich:
             spot = self._ground.claim(self._home, 3)
@@ -1283,7 +1302,9 @@ def creation_abilities_offered(tables: sc2api_pb2.ResponseData) -> dict[UnitType
     id standing for it; a liberator is offered `Morph_LiberatorAGMode`, the curated id, never
     `LiberatorMorphtoAG_LiberatorAGMode`, which its sieged form's row names (tool `sweep_tech_tree`).
     """
-    unnamed_by_type = {unit_type: RawAbilityId(ability) for ability, unit_type in UNNAMED_CREATION_ABILITIES.items()}
+    unnamed_by_type = {
+        unit_type: RawAbilityId(ability.game_id) for ability, unit_type in UNNAMED_CREATION_ABILITIES.items()
+    }
     abilities_by_type: dict[UnitTypeId, frozenset[RawAbilityId]] = {}
     for unit_row in tables.units:
         try:
@@ -1294,7 +1315,7 @@ def creation_abilities_offered(tables: sc2api_pb2.ResponseData) -> dict[UnitType
         if (curated_ability := AbilityId.get(unit_row.ability_id)) is not None:
             row_ability = RawAbilityId(unit_row.ability_id)
             game_abilities = (
-                {row_ability} if curated_ability.is_custom else {row_ability, RawAbilityId(curated_ability)}
+                {row_ability} if curated_ability.is_custom else {row_ability, RawAbilityId(curated_ability.game_id)}
             )
             abilities_by_type[unit_type] = frozenset(game_abilities)
         elif (unnamed_ability := unnamed_by_type.get(unit_type)) is not None:

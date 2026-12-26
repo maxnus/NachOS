@@ -83,8 +83,8 @@ class _Watches[U: Unit[Any]]:
             for vital, value, unit_type in sorted(keys, key=lambda key: (key[0].name, key[1], key[2])):
                 watch = (vital, value, reaching)
                 ids = kept.setdefault(watch, set())
-                types.setdefault(watch, set()).add(int(unit_type))
-                by_type.setdefault(int(unit_type), []).append((_VITAL_READERS[vital], vital, value, reaching, ids))
+                types.setdefault(watch, set()).add(unit_type.game_id)
+                by_type.setdefault(unit_type.game_id, []).append((_VITAL_READERS[vital], vital, value, reaching, ids))
         for watch, ids in kept.items():
             if (seen := self._vital_ids.get(watch)) is not None:
                 still = self._vital_types[watch] & types[watch]

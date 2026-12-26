@@ -18,7 +18,7 @@ from sc2nachos.ids.raw import RawUnitTypeId
 from sc2nachos.match import Race
 from sc2nachos.testing import MadeUpUnits, UnitReport
 from sc2nachos.units import OwnUnit, RallyTarget, Unit, Units, UnitType
-from support import load_tool, make_tables
+from support import load_tool, make_observation, make_tables, make_tracker, make_unit
 
 
 def _unit_types_generator() -> Any:
@@ -337,7 +337,7 @@ class TestUnitType:
         assert {group: {unit_type.name for unit_type in group.type_ids} for group in made} == made
 
 
-_MARINE_TABLES = make_tables(data_pb2.UnitTypeData(unit_id=UnitTypeId.MARINE))
+_MARINE_TABLES = make_tables(data_pb2.UnitTypeData(unit_id=UnitTypeId.MARINE.game_id))
 
 
 def _unit_observed(unit_type: UnitTypeId) -> Unit[Any]:
@@ -354,10 +354,11 @@ class TestIncludes:
         assert not UnitType.Marauder.includes(marine)
         assert not UnitType.TerranStructure.includes(marine)
 
-    def test_a_unit_of_an_uncurated_type_raises(self) -> None:
+    def test_a_unit_of_an_uncurated_type_raises_before_it_is_one(self) -> None:
+        """The game can report a type the curated ids leave out, and no unit is made of it to ask."""
+        observation = make_observation(0, units=[make_unit(1, RawUnitTypeId.Viking)])
         with pytest.raises(UncuratedIdError):
-            # The game can report a type the curated ids leave out.
-            UnitType.Marine.includes(_unit_observed(RawUnitTypeId.Viking))  # pyright: ignore[reportArgumentType]
+            make_tracker(_MARINE_TABLES).update(observation.observation.raw_data, 0)
 
 
 def _collections_are_typed_by_unit_type(units: Units[Unit[Any]], own: Units[OwnUnit[Any]]) -> None:

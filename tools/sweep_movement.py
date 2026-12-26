@@ -777,7 +777,7 @@ class MovementSweep:
         row = self.data.units[unit_type]
         row_speed = row.with_upgrades({upgrade}).speed if upgraded and upgrade is not None else row.speed
         if on_creep:
-            self._game.remove(unit.tag for unit in self._game.units() if unit.unit_type == UnitTypeId.LARVA)
+            self._game.remove(unit.tag for unit in self._game.units() if unit.unit_type == UnitTypeId.LARVA.game_id)
         if course is not None:
             pass
         elif on_creep:
@@ -937,7 +937,7 @@ class MovementSweep:
             researcher = researchers[0]
         else:
             researcher = self._put_up(min(upgrade_row.researchers, key=lambda unit_type: unit_type.name))
-        if (verdict := self._game.order(upgrade_row.research_ability, researcher.tag)) != SUCCESS:
+        if (verdict := self._game.order(upgrade_row.research_ability.game_id, researcher.tag)) != SUCCESS:
             raise RuntimeError(f"the game refused the research at a {UnitTypeId(researcher.unit_type).name}: {verdict}")
         for _ in range(_RESEARCH_WAIT_STEPS // _RESEARCH_CHECK_STEPS):
             self._client.step(_RESEARCH_CHECK_STEPS)
@@ -981,7 +981,7 @@ class MovementSweep:
         creation_ability = self.data.units[morphed_type].creation_ability
         if creation_ability is None or not (from_units := self._own_of_types({from_type})):
             raise RuntimeError(f"this player has no {from_type.name} to morph into a {morphed_type.name}")
-        if (verdict := self._game.order(creation_ability, from_units[0].tag)) != SUCCESS:
+        if (verdict := self._game.order(creation_ability.game_id, from_units[0].tag)) != SUCCESS:
             raise RuntimeError(f"the game refused the {morphed_type.name}: {verdict}")
         return self._awaited_own(morphed_type)
 
@@ -1000,7 +1000,7 @@ class MovementSweep:
             raise RuntimeError(f"nothing builds a {add_on_type.name}")
         at = self._ground.claim(self._home, _POWERED_HALF_SIZE)
         host = self._make(host_type, Point((at.x + _HOST_OFFSET[0], at.y + _HOST_OFFSET[1])))
-        if (verdict := self._game.order(creation_ability, host.tag)) != SUCCESS:
+        if (verdict := self._game.order(creation_ability.game_id, host.tag)) != SUCCESS:
             raise RuntimeError(f"the game refused the {add_on_type.name}: {verdict}")
         return self._awaited_own(add_on_type)
 
@@ -1032,7 +1032,7 @@ class MovementSweep:
             hallucinations = [
                 unit
                 for unit in self._game.units()
-                if unit.tag not in tags_before and unit.unit_type == unit_type and unit.is_hallucination
+                if unit.tag not in tags_before and unit.unit_type == unit_type.game_id and unit.is_hallucination
             ]
             if hallucinations:
                 made_tags.append(hallucinations[0].tag)
@@ -1041,10 +1041,11 @@ class MovementSweep:
 
     def _own_of_types(self, unit_types: frozenset[UnitTypeId] | set[UnitTypeId]) -> list[raw_pb2.Unit]:
         """This player's finished units of `unit_types`, by tag."""
+        type_game_ids = {unit_type.game_id for unit_type in unit_types}
         own = [
             unit
             for unit in self._game.units()
-            if unit.owner == self._game.player and unit.unit_type in unit_types and unit.build_progress == 1
+            if unit.owner == self._game.player and unit.unit_type in type_game_ids and unit.build_progress == 1
         ]
         return sorted(own, key=lambda unit: unit.tag)
 
@@ -1057,7 +1058,9 @@ class MovementSweep:
             made = [
                 unit
                 for unit in self._game.units()
-                if unit.tag not in tags_before and unit.unit_type == unit_type and unit.display_type == raw_pb2.Visible
+                if unit.tag not in tags_before
+                and unit.unit_type == unit_type.game_id
+                and unit.display_type == raw_pb2.Visible
             ]
             if made:
                 return made[0]
@@ -1271,10 +1274,10 @@ def _enemy_buff_trial(
     made = {unit.unit_type: unit for unit in me.units() if unit.tag not in tags_before}
     made_tags.extend(unit.tag for unit in made.values())
     wanted = [runner_type, *(caster_type for caster_type, _ in spells)]
-    if missing := [unit_type.name for unit_type in wanted if unit_type not in made]:
+    if missing := [unit_type.name for unit_type in wanted if unit_type.game_id not in made]:
         raise RuntimeError(f"the game did not make the {', '.join(missing)}")
-    runner_tag = made[runner_type].tag
-    casters = {spell: made[caster_type].tag for caster_type, spell in spells}
+    runner_tag = made[runner_type.game_id].tag
+    casters = {spell: made[caster_type.game_id].tag for caster_type, spell in spells}
     me.set_value(_ENERGY_VALUE, _FULL_ENERGY, casters.values())
     rivals.step(_SETTLING_STEPS)
     runner = _listed_by(enemy, runner_tag)

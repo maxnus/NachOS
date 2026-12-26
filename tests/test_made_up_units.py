@@ -277,5 +277,5 @@ class TestGameData:
 
     def test_game_data_given_is_read_in_its_place(self):
         """A test may make units on game data of its own."""
-        own_game_data = make_tables(data_pb2.UnitTypeData(unit_id=UnitTypeId.MARINE))
+        own_game_data = make_tables(data_pb2.UnitTypeData(unit_id=UnitTypeId.MARINE.game_id))
         assert MadeUpUnits(own_game_data).game_data is own_game_data

@@ -1,11 +1,15 @@
 """Identifier enums: the curated public API and the raw catalog it is defined from."""
 
+import copy
 import importlib.util
+import pickle
 import re
+from collections.abc import Callable
 from enum import auto
 from pathlib import Path
 
 import pytest
+from s2clientprotocol import debug_pb2, raw_pb2
 
 from sc2nachos._shared.readable_int_enum import ReadableIntEnum
 from sc2nachos.ids import AbilityId, BuffId, EffectId, UncuratedIdError, UnitTypeId, UpgradeId
@@ -32,7 +36,19 @@ def test_ids_are_readable_int_enums(enum: type[ReadableIntEnum]) -> None:
     assert isinstance(member, int)
     assert str(member) == f"{enum.__name__}.{member.name}"
     assert f"{member}" == str(member)
+
+
+@pytest.mark.parametrize("enum", RAW)
+def test_a_raw_id_formats_as_its_number_with_a_format_spec(enum: type[ReadableIntEnum]) -> None:
+    member = next(iter(enum))
     assert f"{member:d}" == str(int(member))
+
+
+@pytest.mark.parametrize("enum", CURATED)
+def test_a_curated_id_shows_the_games_id_in_its_repr_and_with_a_format_spec(enum: type[IdEnum]) -> None:
+    member = next(iter(enum))
+    assert repr(member) == f"<{enum.__name__}.{member.name}: {member.game_id}>"
+    assert f"{member:d}" == str(member.game_id)
 
 
 @pytest.mark.parametrize("enum", CURATED)
@@ -53,12 +69,69 @@ def test_curated_members_are_not_bare_integers(enum: type[ReadableIntEnum]) -> N
 
 
 @pytest.mark.parametrize(("curated", "raw"), PAIRS)
-def test_curated_bridges_to_raw_by_value(curated: type[IdEnum], raw: type[ReadableIntEnum]) -> None:
-    """A curated member equals its raw counterpart and interchanges with it as a mapping key."""
+def test_a_curated_members_game_id_is_its_raw_counterparts(curated: type[IdEnum], raw: type[ReadableIntEnum]) -> None:
+    """A curated member holds the game's id, and is read back from it. It is not equal to the id itself, nor to its
+    raw counterpart."""
     for member in _game_ids(curated):
-        counterpart = raw(int(member))
-        assert member == counterpart
-        assert {counterpart: "value"}[member] == "value"
+        counterpart = raw(member.game_id)
+        assert curated.read(counterpart) is member
+        assert curated(member.game_id) is member
+        assert member != counterpart
+        assert member != member.game_id
+
+
+def test_no_two_members_of_different_enums_are_equal() -> None:
+    """The game numbers each kind of id from zero: a supply depot and Infernal Pre-Igniter are both 19. As members they
+    differ, and are two keys of one mapping."""
+    assert UnitTypeId.SUPPLY_DEPOT.game_id == UpgradeId.BLUE_FLAME.game_id == 19
+    assert UnitTypeId.SUPPLY_DEPOT != UpgradeId.BLUE_FLAME
+    assert len({UnitTypeId.SUPPLY_DEPOT: 0, UpgradeId.BLUE_FLAME: 1}) == 2
+    every_member = [member for enum in CURATED for member in enum]
+    assert len(set(every_member)) == len(every_member)
+
+
+def test_each_enums_values_start_at_a_multiple_of_two_to_the_32_of_its_own() -> None:
+    offsets = [enum._VALUES_FROM for enum in CURATED]
+    assert len(set(offsets)) == len(offsets)
+    assert all(offset > 0 and offset % 2**32 == 0 for offset in offsets)
+    for enum in CURATED:
+        assert all(int(member) == enum._VALUES_FROM + member.game_id for member in enum)
+        assert all(0 <= member.game_id < 2**32 for member in enum)
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        lambda: raw_pb2.ActionRawUnitCommand(ability_id=AbilityId.MOVE),
+        lambda: raw_pb2.Unit(unit_type=UnitTypeId.MARINE),
+        lambda: raw_pb2.Unit(buff_ids=[BuffId.MARINE_STIMMED]),
+        lambda: raw_pb2.PlayerRaw(upgrade_ids=[UpgradeId.STIMPACK]),
+        lambda: raw_pb2.Effect(effect_id=EffectId.HIGH_TEMPLAR_STORM),
+        lambda: debug_pb2.DebugCreateUnit(unit_type=UnitTypeId.MARINE),
+    ],
+    ids=["an ability", "a unit type", "a buff", "an upgrade", "an effect", "a unit type to create"],
+)
+def test_a_member_written_where_the_game_expects_an_id_raises(write: Callable[[], object]) -> None:
+    """Its value is out of range of every id the game's messages hold, so it never names something else."""
+    with pytest.raises(ValueError, match="out of range"):
+        write()
+
+
+def test_a_members_game_id_is_what_the_games_messages_take() -> None:
+    assert raw_pb2.ActionRawUnitCommand(ability_id=AbilityId.MOVE.game_id).ability_id == RawAbilityId.Move
+
+
+@pytest.mark.parametrize("member", [AbilityId.NULL, UnitTypeId.NOT_A_UNIT, UnitTypeId.MARINE])
+def test_a_member_is_never_false(member: IdEnum) -> None:
+    """The member for the game's id 0 neither: it is told from the others by `is`."""
+    assert member
+
+
+@pytest.mark.parametrize("enum", CURATED)
+def test_a_member_is_itself_copied_and_pickled(enum: type[IdEnum]) -> None:
+    member = next(iter(enum))
+    assert copy.deepcopy(member) is member
+    assert pickle.loads(pickle.dumps(member)) is member
 
 
 @pytest.mark.parametrize(("curated", "raw"), PAIRS)
@@ -66,7 +139,7 @@ def test_curated_is_a_subset_of_the_catalog(curated: type[IdEnum], raw: type[Rea
     """Every curated id the game has exists in the generated catalog — curation filters, and invents only custom
     ids."""
     catalog = {int(member) for member in raw}
-    assert {int(member) for member in _game_ids(curated)} <= catalog
+    assert {member.game_id for member in _game_ids(curated)} <= catalog
 
 
 def test_auto_numbers_custom_ids_after_each_other_whatever_game_ids_lie_between() -> None:
@@ -76,14 +149,14 @@ def test_auto_numbers_custom_ids_after_each_other_whatever_game_ids_lie_between(
         OTHER_GAME = RawAbilityId.Stop
         SECOND = auto()
 
-    assert (Sample.FIRST, Sample.SECOND) == (IdEnum.CUSTOM_IDS_FROM, IdEnum.CUSTOM_IDS_FROM + 1)
+    assert (Sample.FIRST.game_id, Sample.SECOND.game_id) == (IdEnum.CUSTOM_IDS_FROM, IdEnum.CUSTOM_IDS_FROM + 1)
     assert Sample.FIRST.is_custom and not Sample.GAME.is_custom
 
 
 def test_custom_abilities_lie_above_every_game_id() -> None:
     custom = [member for member in AbilityId if member.is_custom]
     assert custom, "there are custom abilities"
-    assert min(custom) > max(int(member) for member in RawAbilityId)
+    assert min(member.game_id for member in custom) > max(int(member) for member in RawAbilityId)
 
 
 @pytest.mark.parametrize("enum", CURATED + RAW)
@@ -97,14 +170,35 @@ def test_ids_are_unique(enum: type[ReadableIntEnum]) -> None:
 
 
 @pytest.mark.parametrize("enum", CURATED)
-def test_unknown_ids_raise(enum: type[ReadableIntEnum]) -> None:
+def test_game_ids_are_unique(enum: type[IdEnum]) -> None:
+    assert len(enum.__members__) == len({member.game_id for member in enum})
+
+
+@pytest.mark.parametrize("enum", CURATED)
+def test_unknown_ids_raise(enum: type[IdEnum]) -> None:
     """An id outside the curated set raises instead of resolving to a fallback.
 
     A missing id is a gap to fill, so it fails loudly. A permissive mode, if ever wanted, goes in `_missing_`.
     """
-    unknown = max(int(member) for member in enum) + 10_000
+    unknown = max(member.game_id for member in enum) + 10_000
     with pytest.raises(ValueError):
         enum(unknown)
+    with pytest.raises(UncuratedIdError):
+        enum.read(unknown)
+    assert enum.get(unknown) is None
+
+
+@pytest.mark.parametrize("enum", CURATED)
+def test_a_member_reads_as_itself_and_as_no_member_of_another_enum(enum: type[IdEnum]) -> None:
+    for member in enum:
+        assert enum.read(member) is member
+        assert enum.get(member) is member
+        assert enum(member) is member
+    for other in CURATED:
+        if other is not enum:
+            assert all(other.get(member) is None for member in enum)
+            with pytest.raises(UncuratedIdError):
+                other.read(next(iter(enum)))
 
 
 @pytest.mark.parametrize(
@@ -134,7 +228,7 @@ def test_the_skipped_ids_are_in_the_catalog_and_no_members_own(
     """A collection read from the game passes over them, so none may be read as a member too."""
     skipped = {int(game_id) for game_id in curated._SKIPPED_IDS}
     assert skipped <= {int(member) for member in raw}
-    assert not skipped & ({int(member) for member in curated} | set(curated._REMAPPED_IDS))
+    assert not skipped & ({member.game_id for member in curated} | set(curated._REMAPPED_IDS))
 
 
 def test_reading_several_ids_passes_over_the_skipped_ones_and_reads_the_rest_as_read_does() -> None:
@@ -164,23 +258,27 @@ def test_every_races_gas_reads_as_one_buff(game_id: RawBuffId) -> None:
 @pytest.mark.parametrize("enum", CURATED)
 def test_a_remapped_id_is_no_members_own_and_reads_as_a_member(enum: type[IdEnum]) -> None:
     """Calling the enum must not answer a remapped id, since the game's tables hold a row of its own under it."""
+    own_game_ids = {member.game_id for member in enum}
     for remapped, own in enum._REMAPPED_IDS.items():
-        assert remapped not in enum._value2member_map_
-        assert own in enum._value2member_map_
+        assert remapped not in own_game_ids
+        assert own in own_game_ids
+        assert enum.read(remapped).game_id == own
+        with pytest.raises(ValueError):
+            enum(remapped)
 
 
 def test_known_ids_have_expected_values() -> None:
     """A few ids pinned to the game's numbering, as a canary for a bad regeneration."""
-    assert UnitTypeId.SCV == 45
-    assert UnitTypeId.MARINE == 48
-    assert UnitTypeId.COMMAND_CENTER == 18
-    assert AbilityId.SMART == 1
+    assert UnitTypeId.SCV.game_id == 45
+    assert UnitTypeId.MARINE.game_id == 48
+    assert UnitTypeId.COMMAND_CENTER.game_id == 18
+    assert AbilityId.SMART.game_id == 1
 
 
 def test_renaming_preserves_identity() -> None:
     """A curated name may differ from Blizzard's and still be the same id."""
-    assert RawUnitTypeId.LurkerMP == UnitTypeId.LURKER
-    assert RawUnitTypeId.Lurker != UnitTypeId.LURKER
+    assert RawUnitTypeId.LurkerMP == UnitTypeId.LURKER.game_id
+    assert RawUnitTypeId.Lurker != UnitTypeId.LURKER.game_id
 
 
 def test_a_buff_is_the_id_the_game_puts_on_units() -> None:
@@ -189,10 +287,10 @@ def test_a_buff_is_the_id_the_game_puts_on_units() -> None:
     Concussive shells put `Slow` on their target, never `DutchMarauderSlow`, and an immortal's Barrier is
     `TakenDamage`, never `ImmortalOverload`.
     """
-    assert RawBuffId.Slow == BuffId.MARAUDER_CONCUSSIVE_SHELLS_SLOW
-    assert RawBuffId.TakenDamage == BuffId.IMMORTAL_BARRIER
-    assert RawBuffId.DutchMarauderSlow.value not in {int(member) for member in BuffId}
-    assert RawBuffId.ImmortalOverload.value not in {int(member) for member in BuffId}
+    assert RawBuffId.Slow == BuffId.MARAUDER_CONCUSSIVE_SHELLS_SLOW.game_id
+    assert RawBuffId.TakenDamage == BuffId.IMMORTAL_BARRIER.game_id
+    assert RawBuffId.DutchMarauderSlow.value not in {member.game_id for member in BuffId}
+    assert RawBuffId.ImmortalOverload.value not in {member.game_id for member in BuffId}
 
 
 def test_the_raw_catalog_is_as_generated_from_stableid() -> None:

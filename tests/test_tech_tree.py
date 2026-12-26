@@ -76,8 +76,8 @@ def _tech_tree_findings(*, unread: bool = False, unconfirmed: bool = False, **pa
         trials += [
             {
                 "performer": "Probe",
-                "ability": RawAbilityId(ability).name,
-                "product": RawUnitTypeId(unit).name,
+                "ability": RawAbilityId(ability.game_id).name,
+                "product": RawUnitTypeId(unit.game_id).name,
                 "result": "build",
             }
             for ability, unit in UNNAMED_CREATION_ABILITIES.items()
@@ -244,7 +244,7 @@ class TestGeneratingTheTables:
         findings = _tech_tree_findings()
         trial: dict[str, object] = {
             "performer": "Larva",
-            "ability": RawAbilityId(second).name,
+            "ability": RawAbilityId(second.game_id).name,
             "product": "Baneling",
             "result": "morph",
         }
@@ -724,13 +724,13 @@ class TestWhatTheSweepFound:
             (product, ability) for product, abilities in abilities_making.items() for ability in abilities
         }
         products_and_abilities |= {
-            (product, RawAbilityId(ability)) for ability, product in UNNAMED_CREATION_ABILITIES.items()
+            (product, RawAbilityId(ability.game_id)) for ability, product in UNNAMED_CREATION_ABILITIES.items()
         }
         findings = json.loads(_TECH_TREE_FINDINGS.read_text(encoding="utf-8"))
         offered_anywhere = {ability for abilities in findings["offered"].values() for ability in abilities}
         tried = {(trial["product"], trial["ability"]) for trial in findings["made"]}
         untried = {
-            (RawUnitTypeId(product).name, ability.name)
+            (RawUnitTypeId(product.game_id).name, ability.name)
             for product, ability in products_and_abilities
             if ability.name in offered_anywhere
         } - tried
@@ -780,12 +780,11 @@ class TestMorphStagesOf:
         assert looping.morph_stages_of(UnitTypeId.GATEWAY) == (UnitTypeId.GATEWAY, UnitTypeId.WARP_GATE)
 
 
-def _abilities_offered(transport: WebSocketTransport, unit: Unit) -> set[int]:
+def _abilities_offered(transport: WebSocketTransport, unit: Unit) -> set[AbilityId]:
+    """The curated abilities the game offers `unit` now."""
     query = query_pb2.RequestQuery(abilities=[query_pb2.RequestQueryAvailableAbilities(unit_tag=unit.tag)])
-    return {
-        ability.ability_id
-        for ability in transport.request(sc2api_pb2.Request(query=query)).query.abilities[0].abilities
-    }
+    offered = transport.request(sc2api_pb2.Request(query=query)).query.abilities[0].abilities
+    return {ability for row in offered if (ability := AbilityId.get(row.ability_id)) is not None}
 
 
 @pytest.mark.integration

@@ -59,32 +59,32 @@ _AT_A_POINT_OR_UNIT = data_pb2.AbilityData.Target.PointOrUnit
 _AT_A_POINT = data_pb2.AbilityData.Target.Point
 
 _TABLES = make_tables(
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.BARRACKS, attributes=[data_pb2.Attribute.Structure]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.COMMAND_CENTER, attributes=[data_pb2.Attribute.Structure]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.MARINE, attributes=[data_pb2.Attribute.Biological]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.GHOST, attributes=[data_pb2.Attribute.Biological]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.LURKER_BURROWED, attributes=[data_pb2.Attribute.Biological]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.QUEEN, attributes=[data_pb2.Attribute.Biological]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.CREEP_TUMOR_BURROWED, attributes=[data_pb2.Attribute.Structure]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.MEDIVAC, attributes=[data_pb2.Attribute.Mechanical]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.LIBERATOR, attributes=[data_pb2.Attribute.Mechanical]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.LIBERATOR_SIEGED, attributes=[data_pb2.Attribute.Mechanical]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.SIEGE_TANK, attributes=[data_pb2.Attribute.Mechanical]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.SIEGE_TANK_SIEGED, attributes=[data_pb2.Attribute.Mechanical]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.BUNKER, attributes=[data_pb2.Attribute.Structure]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.BARRACKS.game_id, attributes=[data_pb2.Attribute.Structure]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.COMMAND_CENTER.game_id, attributes=[data_pb2.Attribute.Structure]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.MARINE.game_id, attributes=[data_pb2.Attribute.Biological]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.GHOST.game_id, attributes=[data_pb2.Attribute.Biological]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.LURKER_BURROWED.game_id, attributes=[data_pb2.Attribute.Biological]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.QUEEN.game_id, attributes=[data_pb2.Attribute.Biological]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.CREEP_TUMOR_BURROWED.game_id, attributes=[data_pb2.Attribute.Structure]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.MEDIVAC.game_id, attributes=[data_pb2.Attribute.Mechanical]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.LIBERATOR.game_id, attributes=[data_pb2.Attribute.Mechanical]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.LIBERATOR_SIEGED.game_id, attributes=[data_pb2.Attribute.Mechanical]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.SIEGE_TANK.game_id, attributes=[data_pb2.Attribute.Mechanical]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.SIEGE_TANK_SIEGED.game_id, attributes=[data_pb2.Attribute.Mechanical]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.BUNKER.game_id, attributes=[data_pb2.Attribute.Structure]),
     abilities=[
-        data_pb2.AbilityData(ability_id=_MOVE, target=_AT_A_POINT_OR_UNIT),
-        data_pb2.AbilityData(ability_id=_ATTACK, target=_AT_A_POINT_OR_UNIT),
-        data_pb2.AbilityData(ability_id=_STIM),
-        data_pb2.AbilityData(ability_id=_HOLD_FIRE),
-        data_pb2.AbilityData(ability_id=_CREEP_TUMOR, target=_AT_A_POINT),
-        data_pb2.AbilityData(ability_id=_TRAIN_MARINE),
-        data_pb2.AbilityData(ability_id=_TRAIN_REAPER),
-        data_pb2.AbilityData(ability_id=_RALLY, target=_AT_A_POINT_OR_UNIT),
-        data_pb2.AbilityData(ability_id=_SMART, target=_AT_A_POINT_OR_UNIT),
-        data_pb2.AbilityData(ability_id=_UNLOAD),
-        data_pb2.AbilityData(ability_id=_TRAIN_SCV),
-        data_pb2.AbilityData(ability_id=_UNLOAD_AT, target=_AT_A_POINT_OR_UNIT),
+        data_pb2.AbilityData(ability_id=_MOVE.game_id, target=_AT_A_POINT_OR_UNIT),
+        data_pb2.AbilityData(ability_id=_ATTACK.game_id, target=_AT_A_POINT_OR_UNIT),
+        data_pb2.AbilityData(ability_id=_STIM.game_id),
+        data_pb2.AbilityData(ability_id=_HOLD_FIRE.game_id),
+        data_pb2.AbilityData(ability_id=_CREEP_TUMOR.game_id, target=_AT_A_POINT),
+        data_pb2.AbilityData(ability_id=_TRAIN_MARINE.game_id),
+        data_pb2.AbilityData(ability_id=_TRAIN_REAPER.game_id),
+        data_pb2.AbilityData(ability_id=_RALLY.game_id, target=_AT_A_POINT_OR_UNIT),
+        data_pb2.AbilityData(ability_id=_SMART.game_id, target=_AT_A_POINT_OR_UNIT),
+        data_pb2.AbilityData(ability_id=_UNLOAD.game_id),
+        data_pb2.AbilityData(ability_id=_TRAIN_SCV.game_id),
+        data_pb2.AbilityData(ability_id=_UNLOAD_AT.game_id, target=_AT_A_POINT_OR_UNIT),
         data_pb2.AbilityData(ability_id=RawAbilityId.Morph_LiberatorAGMode, target=_AT_A_POINT),
         data_pb2.AbilityData(ability_id=RawAbilityId.SiegeMode_SiegeMode),
         data_pb2.AbilityData(ability_id=RawAbilityId.Morph_SurveillanceMode),
@@ -161,7 +161,7 @@ def _barracks(tag: int, *orders: raw_pb2.UnitOrder) -> raw_pb2.Unit:
 
 def _training(progress: float = 0.5) -> raw_pb2.UnitOrder:
     """The order a barracks shows while it makes a marine."""
-    return raw_pb2.UnitOrder(ability_id=_TRAIN_MARINE, progress=progress)
+    return raw_pb2.UnitOrder(ability_id=_TRAIN_MARINE.game_id, progress=progress)
 
 
 def _moving(to: tuple[float, float] = (20.0, 20.0)) -> raw_pb2.UnitOrder:
@@ -183,7 +183,7 @@ class TestGivingACommand:
 
         (command,) = _commands(game.flush())
 
-        assert command.ability_id == _MOVE
+        assert command.ability_id == _MOVE.game_id
         assert list(command.unit_tags) == [1, 2]
         assert (command.target_world_space_pos.x, command.target_world_space_pos.y) == (20.0, 21.0)
         assert not command.queue_command
@@ -297,7 +297,7 @@ class TestCommandingAUnitThroughItself:
             True,
         )
         (command,) = _commands(game.flush())
-        assert (command.ability_id, list(command.unit_tags), command.queue_command) == (_MOVE, [1], True)
+        assert (command.ability_id, list(command.unit_tags), command.queue_command) == (_MOVE.game_id, [1], True)
 
     def test_a_command_given_only_an_ability_is_aimed_at_nothing_and_not_queued(self) -> None:
         game = _Game()
@@ -344,7 +344,7 @@ class TestCommandingUnitsTogether:
         assert game.book.staged == (given,)
         assert (given.ability, given.units, given.target, given.queued) == (_MOVE, squad, Point((20.0, 21.0)), True)
         (command,) = _commands(game.flush())
-        assert (command.ability_id, list(command.unit_tags), command.queue_command) == (_MOVE, [1, 2], True)
+        assert (command.ability_id, list(command.unit_tags), command.queue_command) == (_MOVE.game_id, [1, 2], True)
 
     def test_a_unit_held_twice_counts_once(self) -> None:
         game = _Game()
@@ -619,7 +619,7 @@ class TestOneCommandAUnitATurn:
 
         sent = [command.ability_id for command in _commands(game.flush())]
 
-        assert sent == [_STIM, _MOVE]
+        assert sent == [_STIM.game_id, _MOVE.game_id]
 
     def test_a_command_keeps_the_units_a_later_command_did_not_take(self) -> None:
         game = _Game([ActionResult.SUCCESS, ActionResult.SUCCESS])
@@ -639,7 +639,7 @@ class TestOneCommandAUnitATurn:
         game.book.command([game.own(2), game.own(1)], _ATTACK, target=(30.0, 31.0))
 
         (command,) = _commands(game.flush())
-        assert command.ability_id == _ATTACK
+        assert command.ability_id == _ATTACK.game_id
 
     def test_staged_commands_say_what_the_turn_has_already_commanded_a_unit_and_are_empty_the_next(self) -> None:
         game = _Game([ActionResult.SUCCESS])
@@ -866,7 +866,7 @@ class TestACommandAUnitIsAlreadyCarryingOut:
 
         (command,) = _commands(game.flush())
 
-        assert command.ability_id == _ATTACK
+        assert command.ability_id == _ATTACK.game_id
 
     def test_withdrawing_it_lets_the_turn_s_earlier_command_go_out(self) -> None:
         game = _Game([ActionResult.SUCCESS])
@@ -876,7 +876,7 @@ class TestACommandAUnitIsAlreadyCarryingOut:
 
         (command,) = _commands(game.flush())
 
-        assert command.ability_id == _ATTACK
+        assert command.ability_id == _ATTACK.game_id
 
     def test_only_the_units_already_carrying_it_out_are_left_out(self) -> None:
         game = _Game([ActionResult.SUCCESS])
@@ -930,7 +930,7 @@ class TestACommandAUnitIsAlreadyCarryingOut:
         game.book.command(game.own(1), _MOVE, target=(20.0, 21.0))
 
         (command,) = _commands(game.flush())
-        assert command.ability_id == _MOVE
+        assert command.ability_id == _MOVE.game_id
 
     def test_a_repeat_of_the_command_sent_last_turn_is_redundant_though_it_does_not_show_yet(self) -> None:
         game = _Game([ActionResult.SUCCESS, ActionResult.SUCCESS])
@@ -974,7 +974,7 @@ class TestACommandAUnitIsAlreadyCarryingOut:
         game.book.command(game.own(1), _MOVE, target=(20.0, 21.0))
         game.flush()
         game.observe(16, _marine(1, _moving((20.0, 21.0))), _marine(2, at=(30.0, 30.0)))
-        attacking = raw_pb2.UnitOrder(ability_id=_ATTACK, target_unit_tag=2)
+        attacking = raw_pb2.UnitOrder(ability_id=_ATTACK.game_id, target_unit_tag=2)
         game.observe(32, _marine(1, attacking), _marine(2, at=(30.0, 30.0)))
 
         game.book.command(game.own(1), _ATTACK, target=game.own(2))
@@ -984,9 +984,9 @@ class TestACommandAUnitIsAlreadyCarryingOut:
     def test_a_unit_aimed_by_a_tag_the_game_never_reports_carries_out_an_order_at_its_last_target(self) -> None:
         """As an SCV walking back to a field out of sight does (in game)."""
         game = _Game([ActionResult.SUCCESS])
-        attacking = raw_pb2.UnitOrder(ability_id=_ATTACK, target_unit_tag=2)
+        attacking = raw_pb2.UnitOrder(ability_id=_ATTACK.game_id, target_unit_tag=2)
         game.observe(0, _marine(1, attacking), _marine(2, at=(30.0, 30.0)))
-        unreported = raw_pb2.UnitOrder(ability_id=_ATTACK, target_unit_tag=99)
+        unreported = raw_pb2.UnitOrder(ability_id=_ATTACK.game_id, target_unit_tag=99)
         game.observe(16, _marine(1, unreported), _marine(2, at=(30.0, 30.0)))
         game.observe(32, _marine(1, unreported), _marine(2, at=(30.0, 30.0)))
 
@@ -1095,7 +1095,7 @@ class TestSieging:
             game.book.command(game.own(1), _SIEGE)
 
     def test_a_game_whose_tables_lack_a_siege_refuses_it_at_the_call(self) -> None:
-        game = _Game(tables=make_tables(data_pb2.UnitTypeData(unit_id=UnitTypeId.SIEGE_TANK)))
+        game = _Game(tables=make_tables(data_pb2.UnitTypeData(unit_id=UnitTypeId.SIEGE_TANK.game_id)))
         game.observe(0, make_unit(1, UnitTypeId.SIEGE_TANK))
 
         with pytest.raises(ValueError, match="SIEGE has nothing in this game's tables to be sent as"):
@@ -1139,7 +1139,7 @@ class TestAGroupOfSeveralTypes:
 
         (sent,) = _commands(game.flush())
 
-        assert sent.ability_id == _HOLD_FIRE
+        assert sent.ability_id == _HOLD_FIRE.game_id
 
     def test_a_later_command_takes_only_the_units_whose_orders_it_replaces(self) -> None:
         game = _Game([ActionResult.SUCCESS, ActionResult.SUCCESS])
@@ -1160,7 +1160,7 @@ class TestAGroupOfSeveralTypes:
 
         (sent,) = _commands(game.flush())
 
-        assert sent.ability_id == _CREEP_TUMOR
+        assert sent.ability_id == _CREEP_TUMOR.game_id
 
 
 def _medivac(tag: int, *orders: raw_pb2.UnitOrder) -> raw_pb2.Unit:
@@ -1180,7 +1180,7 @@ class TestUnloadingWhereTheTransportIs:
         given = game.book.command(game.own(1), _UNLOAD)
 
         (command,) = _commands(game.flush())
-        assert command.ability_id == _UNLOAD_AT
+        assert command.ability_id == _UNLOAD_AT.game_id
         assert command.target_unit_tag == 1
         assert list(command.unit_tags) == [1]
         assert given.ability is _UNLOAD
@@ -1193,7 +1193,7 @@ class TestUnloadingWhereTheTransportIs:
         game.book.command([game.own(1), game.own(2)], _UNLOAD)
 
         sent = [(c.ability_id, list(c.unit_tags), c.target_unit_tag) for c in _commands(game.flush())]
-        assert sent == [(_UNLOAD, [1], 0), (_UNLOAD_AT, [2], 2)]
+        assert sent == [(_UNLOAD.game_id, [1], 0), (_UNLOAD_AT.game_id, [2], 2)]
 
     def test_a_move_in_the_same_turn_goes_out_too(self) -> None:
         game = _Game([ActionResult.SUCCESS, ActionResult.SUCCESS])
@@ -1202,7 +1202,7 @@ class TestUnloadingWhereTheTransportIs:
         game.book.command(game.own(1), _MOVE, target=(30.0, 31.0))
         game.book.command(game.own(1), _UNLOAD)
 
-        assert [command.ability_id for command in _commands(game.flush())] == [_MOVE, _UNLOAD_AT]
+        assert [command.ability_id for command in _commands(game.flush())] == [_MOVE.game_id, _UNLOAD_AT.game_id]
 
     def test_a_group_is_sent_one_action_a_transport_and_each_refusal_is_listed(self) -> None:
         game = _Game([ActionResult.ERROR, ActionResult.SUCCESS, ActionResult.ERROR])
@@ -1212,9 +1212,9 @@ class TestUnloadingWhereTheTransportIs:
 
         commands = _commands(game.flush())
         assert [(command.ability_id, list(command.unit_tags), command.target_unit_tag) for command in commands] == [
-            (_UNLOAD_AT, [1], 1),
-            (_UNLOAD_AT, [2], 2),
-            (_UNLOAD_AT, [3], 3),
+            (_UNLOAD_AT.game_id, [1], 1),
+            (_UNLOAD_AT.game_id, [2], 2),
+            (_UNLOAD_AT.game_id, [3], 3),
         ]
         assert game.refused() == [(1, _UNLOAD, ActionResult.ERROR), (3, _UNLOAD, ActionResult.ERROR)]
 
@@ -1261,7 +1261,7 @@ class TestUnloadingWhereTheTransportIs:
         game.book.command(game.own(1), _UNLOAD_AT, target=(20.0, 21.0))
 
         (command,) = _commands(game.flush())
-        assert command.ability_id == _UNLOAD_AT
+        assert command.ability_id == _UNLOAD_AT.game_id
 
 
 class TestForcingACommand:
@@ -1306,7 +1306,7 @@ class TestForcingACommand:
         game.book.command(game.own(1), _ATTACK, target=(40.0, 41.0))
 
         (command,) = _commands(game.flush())
-        assert command.ability_id == _ATTACK
+        assert command.ability_id == _ATTACK.game_id
 
     def test_it_is_sent_once_for_its_turn_only(self) -> None:
         game = _Game([ActionResult.SUCCESS])
@@ -1397,7 +1397,7 @@ class TestCommandsThatQueue:
         game.book.command(game.own(1), _TRAIN_MARINE)
 
         (command,) = _commands(game.flush())
-        assert command.ability_id == _TRAIN_MARINE
+        assert command.ability_id == _TRAIN_MARINE.game_id
 
 
 class TestATargetOffTheGround:
@@ -1425,7 +1425,7 @@ class TestWhatAStructureDoesBesidesMaking:
 
         sent = [command.ability_id for command in _commands(game.flush())]
 
-        assert sent == [_TRAIN_SCV, _UNLOAD]
+        assert sent == [_TRAIN_SCV.game_id, _UNLOAD.game_id]
 
     def test_a_rally_does_not_take_the_turn_from_a_train(self) -> None:
         game = _Game([ActionResult.SUCCESS, ActionResult.SUCCESS])
@@ -1435,7 +1435,7 @@ class TestWhatAStructureDoesBesidesMaking:
 
         sent = [command.ability_id for command in _commands(game.flush())]
 
-        assert sent == [_TRAIN_MARINE, _RALLY]
+        assert sent == [_TRAIN_MARINE.game_id, _RALLY.game_id]
 
     def test_a_smart_does_not_take_the_turn_from_a_train(self) -> None:
         """A structure goes on training through a smart, which sets its rally (in game)."""
@@ -1446,7 +1446,7 @@ class TestWhatAStructureDoesBesidesMaking:
 
         sent = [command.ability_id for command in _commands(game.flush())]
 
-        assert sent == [_TRAIN_MARINE, _SMART]
+        assert sent == [_TRAIN_MARINE.game_id, _SMART.game_id]
 
 
 class TestAQueuedCommand:
@@ -1458,8 +1458,8 @@ class TestAQueuedCommand:
 
         first, second = _commands(game.flush())
 
-        assert (first.ability_id, first.queue_command) == (_MOVE, False)
-        assert (second.ability_id, second.queue_command) == (_ATTACK, True)
+        assert (first.ability_id, first.queue_command) == (_MOVE.game_id, False)
+        assert (second.ability_id, second.queue_command) == (_ATTACK.game_id, True)
 
     def test_an_unqueued_command_after_a_queued_one_takes_the_unit_from_nothing(self) -> None:
         game = _Game([ActionResult.SUCCESS, ActionResult.SUCCESS])
@@ -1536,8 +1536,8 @@ class TestTellingAStructureToMakeTwo:
 
         one, two = _commands(game.flush())
 
-        assert (one.ability_id, one.queue_command) == (_TRAIN_MARINE, False)
-        assert (two.ability_id, two.queue_command) == (_TRAIN_MARINE, True)
+        assert (one.ability_id, one.queue_command) == (_TRAIN_MARINE.game_id, False)
+        assert (two.ability_id, two.queue_command) == (_TRAIN_MARINE.game_id, True)
 
     def test_a_second_unqueued_train_takes_the_structure_from_the_first(self) -> None:
         """The game would queue it and pay for it from the step it was given."""
@@ -1548,7 +1548,7 @@ class TestTellingAStructureToMakeTwo:
 
         (command,) = _commands(game.flush())
 
-        assert command.ability_id == _TRAIN_REAPER
+        assert command.ability_id == _TRAIN_REAPER.game_id
 
 
 # Commands that cost. These tables give them a cost, as the game's do.
@@ -1567,7 +1567,9 @@ def _row(
 ) -> data_pb2.UnitTypeData:
     """A unit type's row, with what it costs."""
     attribute = data_pb2.Attribute.Structure if structure else data_pb2.Attribute.Mechanical
-    return data_pb2.UnitTypeData(unit_id=unit_type, attributes=[attribute], mineral_cost=minerals, vespene_cost=vespene)
+    return data_pb2.UnitTypeData(
+        unit_id=unit_type.game_id, attributes=[attribute], mineral_cost=minerals, vespene_cost=vespene
+    )
 
 
 _COSTING_TABLES = make_tables(
@@ -1582,20 +1584,22 @@ _COSTING_TABLES = make_tables(
     _row(UnitTypeId.BARRACKS_FLYING, structure=True, minerals=150),
     _row(UnitTypeId.REACTOR_BARRACKS, structure=True, minerals=50, vespene=50),
     abilities=[
-        data_pb2.AbilityData(ability_id=_MOVE, target=_AT_A_POINT_OR_UNIT),
-        data_pb2.AbilityData(ability_id=_BUILD_DEPOT, target=_AT_A_POINT, is_building=True),
+        data_pb2.AbilityData(ability_id=_MOVE.game_id, target=_AT_A_POINT_OR_UNIT),
+        data_pb2.AbilityData(ability_id=_BUILD_DEPOT.game_id, target=_AT_A_POINT, is_building=True),
         data_pb2.AbilityData(
-            ability_id=_BUILD_REACTOR, target=data_pb2.AbilityData.Target.PointOrNone, is_building=True
+            ability_id=_BUILD_REACTOR.game_id, target=data_pb2.AbilityData.Target.PointOrNone, is_building=True
         ),
-        data_pb2.AbilityData(ability_id=_TRAIN_MARINE),
-        data_pb2.AbilityData(ability_id=_TRAIN_REAPER),
-        data_pb2.AbilityData(ability_id=_DRONE),
-        data_pb2.AbilityData(ability_id=_STORM, target=_AT_A_POINT),
-        data_pb2.AbilityData(ability_id=_BUILD_REFINERY, target=data_pb2.AbilityData.Target.Unit, is_building=True),
-        data_pb2.AbilityData(ability_id=_RESEARCH),
-        data_pb2.AbilityData(ability_id=AbilityId.LAND, target=_AT_A_POINT),
-        data_pb2.AbilityData(ability_id=AbilityId.ROOT, target=_AT_A_POINT),
-        data_pb2.AbilityData(ability_id=_WARP_IN_ZEALOT, target=_AT_A_POINT),
+        data_pb2.AbilityData(ability_id=_TRAIN_MARINE.game_id),
+        data_pb2.AbilityData(ability_id=_TRAIN_REAPER.game_id),
+        data_pb2.AbilityData(ability_id=_DRONE.game_id),
+        data_pb2.AbilityData(ability_id=_STORM.game_id, target=_AT_A_POINT),
+        data_pb2.AbilityData(
+            ability_id=_BUILD_REFINERY.game_id, target=data_pb2.AbilityData.Target.Unit, is_building=True
+        ),
+        data_pb2.AbilityData(ability_id=_RESEARCH.game_id),
+        data_pb2.AbilityData(ability_id=AbilityId.LAND.game_id, target=_AT_A_POINT),
+        data_pb2.AbilityData(ability_id=AbilityId.ROOT.game_id, target=_AT_A_POINT),
+        data_pb2.AbilityData(ability_id=_WARP_IN_ZEALOT.game_id, target=_AT_A_POINT),
     ],
 )
 
@@ -1612,7 +1616,9 @@ def _scv(tag: int, *orders: raw_pb2.UnitOrder, at: tuple[float, float] = (10.0, 
 
 def _building(site: tuple[float, float] = _SITE) -> raw_pb2.UnitOrder:
     """The order an SCV shows while it goes to build a depot at `site`, or builds it."""
-    return raw_pb2.UnitOrder(ability_id=_BUILD_DEPOT, target_world_space_pos=common_pb2.Point(x=site[0], y=site[1]))
+    return raw_pb2.UnitOrder(
+        ability_id=_BUILD_DEPOT.game_id, target_world_space_pos=common_pb2.Point(x=site[0], y=site[1])
+    )
 
 
 def _templar(tag: int) -> raw_pb2.Unit:
@@ -1626,8 +1632,8 @@ def _flying_barracks(tag: int, at: tuple[float, float] = (20.0, 20.0)) -> raw_pb
 
 
 def _sent(request: sc2api_pb2.RequestAction | None) -> list[tuple[int, list[int], tuple[float, float] | None, bool]]:
-    """Each unit command of a request that went out: its ability, its units, the point it is aimed at, and whether it
-    is queued."""
+    """Each unit command of a request that went out: the game's id of its ability, its units, the point it is aimed
+    at, and whether it is queued."""
     sent: list[tuple[int, list[int], tuple[float, float] | None, bool]] = []
     for command in _commands(request):
         point = command.target_world_space_pos if command.HasField("target_world_space_pos") else None
@@ -1645,7 +1651,7 @@ class TestACommandThatCosts:
 
         game.book.command(game.own(1), _BUILD_DEPOT, target=_SITE)
 
-        assert _sent(game.flush()) == [(_BUILD_DEPOT, [1], _SITE, False)]
+        assert _sent(game.flush()) == [(_BUILD_DEPOT.game_id, [1], _SITE, False)]
 
     def test_a_flying_barracks_given_an_add_on_at_a_point_is_sent_it_as_given(self) -> None:
         """The game lands it there and builds the add-on (in game)."""
@@ -1654,7 +1660,7 @@ class TestACommandThatCosts:
 
         game.book.command(game.own(1), _BUILD_REACTOR, target=_SITE)
 
-        assert _sent(game.flush()) == [(_BUILD_REACTOR, [1], _SITE, False)]
+        assert _sent(game.flush()) == [(_BUILD_REACTOR.game_id, [1], _SITE, False)]
 
     def test_an_add_on_with_no_point_to_a_flying_barracks_is_a_mistake(self) -> None:
         game = _costing()
@@ -1669,7 +1675,7 @@ class TestACommandThatCosts:
 
         game.book.command(game.own(1), _TRAIN_MARINE)
 
-        assert _sent(game.flush()) == [(_TRAIN_MARINE, [1], None, False)]
+        assert _sent(game.flush()) == [(_TRAIN_MARINE.game_id, [1], None, False)]
 
     def test_a_build_its_worker_is_already_carrying_out_is_not_sent_again(self) -> None:
         """Sending it again would drop what the worker has queued behind it (in game)."""
@@ -1686,7 +1692,7 @@ class TestACommandThatCosts:
 
         game.book.command(game.own(1), _BUILD_DEPOT, target=_SITE, force=True)
 
-        assert _sent(game.flush()) == [(_BUILD_DEPOT, [1], _SITE, False)]
+        assert _sent(game.flush()) == [(_BUILD_DEPOT.game_id, [1], _SITE, False)]
 
 
 class TestACommandToSeveralUnits:
@@ -1707,7 +1713,7 @@ class TestACommandToSeveralUnits:
 
         game.book.command([game.own(1), game.own(2), game.own(3)], ability, target=target)
 
-        assert _sent(game.flush()) == [(ability, [tag], target, False) for tag in (1, 2, 3)]
+        assert _sent(game.flush()) == [(ability.game_id, [tag], target, False) for tag in (1, 2, 3)]
 
     def test_a_command_whose_ability_this_game_s_tables_lack_is_sent_as_its_ability_goes(self) -> None:
         """A move goes out as one action naming them all, and a train as an action to each, row or not."""
@@ -1718,9 +1724,9 @@ class TestACommandToSeveralUnits:
         game.book.command([game.own(3), game.own(4)], _TRAIN_MARINE)
 
         assert _sent(game.flush()) == [
-            (_MOVE, [1, 2], _SITE, False),
-            (_TRAIN_MARINE, [3], None, False),
-            (_TRAIN_MARINE, [4], None, False),
+            (_MOVE.game_id, [1, 2], _SITE, False),
+            (_TRAIN_MARINE.game_id, [3], None, False),
+            (_TRAIN_MARINE.game_id, [4], None, False),
         ]
 
     def test_a_move_to_several_goes_out_as_one_action(self) -> None:
@@ -1729,7 +1735,7 @@ class TestACommandToSeveralUnits:
 
         game.book.command([game.own(1), game.own(2)], _MOVE, target=_SITE)
 
-        assert _sent(game.flush()) == [(_MOVE, [1, 2], _SITE, False)]
+        assert _sent(game.flush()) == [(_MOVE.game_id, [1, 2], _SITE, False)]
 
     def test_a_unit_given_twice_counts_once(self) -> None:
         game = _costing([ActionResult.SUCCESS] * 2)
@@ -1739,7 +1745,7 @@ class TestACommandToSeveralUnits:
         game.book.command([game.own(2), game.own(3), game.own(2)], _MOVE, target=_SITE)
 
         assert train.units == Units([game.own(1)])
-        assert _sent(game.flush()) == [(_TRAIN_MARINE, [1], None, False), (_MOVE, [2, 3], _SITE, False)]
+        assert _sent(game.flush()) == [(_TRAIN_MARINE.game_id, [1], None, False), (_MOVE.game_id, [2, 3], _SITE, False)]
 
     def test_what_the_game_refuses_of_an_action_each_is_listed_for_its_unit(self) -> None:
         game = _costing([ActionResult.SUCCESS, ActionResult.NOT_ENOUGH_MINERALS, ActionResult.SUCCESS])
@@ -1799,7 +1805,7 @@ class TestACommandToSeveralUnits:
 
         game.book.command([game.own(1), game.own(2)], _MOVE, target=_SITE)
 
-        assert _sent(game.flush()) == [(_MOVE, [2], _SITE, False)]
+        assert _sent(game.flush()) == [(_MOVE.game_id, [2], _SITE, False)]
 
     def test_a_larva_morph_given_to_a_hatchery_goes_out_as_given(self) -> None:
         """The game refuses it `NotSupported` (in game); NachOS passes it to no larva."""
@@ -1808,7 +1814,7 @@ class TestACommandToSeveralUnits:
 
         game.book.command(game.own(1), _DRONE)
 
-        assert _sent(game.flush()) == [(_DRONE, [1], None, False)]
+        assert _sent(game.flush()) == [(_DRONE.game_id, [1], None, False)]
         assert [failure.action_result for failure in game.book._refusals] == [ActionResult.NOT_SUPPORTED]
 
 
@@ -1824,7 +1830,7 @@ class TestCommandsGivenApart:
         game.book.command(game.own(1), _MOVE, target=(20.0, 21.0))
         game.book.command(game.own(2), _MOVE, target=(20.0, 21.0))
 
-        assert _sent(game.flush()) == [(_MOVE, [1, 2], (20.0, 21.0), False)]
+        assert _sent(game.flush()) == [(_MOVE.game_id, [1, 2], (20.0, 21.0), False)]
         assert game.refused() == []
 
     def test_points_the_game_keeps_as_one_are_one_target(self) -> None:
@@ -1835,7 +1841,7 @@ class TestCommandsGivenApart:
         game.book.command(game.own(1), _MOVE, target=(20.0, 21.0))
         game.book.command(game.own(2), _MOVE, target=(20.0 + POINT_PRECISION / 2, 21.0))
 
-        assert _sent(game.flush()) == [(_MOVE, [1, 2], (20.0, 21.0), False)]
+        assert _sent(game.flush()) == [(_MOVE.game_id, [1, 2], (20.0, 21.0), False)]
 
     def test_two_units_commanded_apart_at_one_unit_go_out_in_one_action(self) -> None:
         game = _Game([ActionResult.SUCCESS])
@@ -1862,7 +1868,10 @@ class TestCommandsGivenApart:
         game.book.command(game.own(1), _MOVE, target=(20.0, 21.0))
         game.book.command(game.own(2), ability, target=target, queued=queued)
 
-        assert _sent(game.flush()) == [(_MOVE, [1], (20.0, 21.0), False), (ability, [2], target, queued)]
+        assert _sent(game.flush()) == [
+            (_MOVE.game_id, [1], (20.0, 21.0), False),
+            (ability.game_id, [2], target, queued),
+        ]
 
     def test_commands_at_two_units_go_out_apart(self) -> None:
         game = _Game([ActionResult.SUCCESS] * 2)
@@ -1890,7 +1899,7 @@ class TestCommandsGivenApart:
         game.book.command(game.own(1), ability, target=target)
         game.book.command(game.own(2), ability, target=target)
 
-        assert _sent(game.flush()) == [(ability, [1], target, False), (ability, [2], target, False)]
+        assert _sent(game.flush()) == [(ability.game_id, [1], target, False), (ability.game_id, [2], target, False)]
 
     def test_two_tanks_sieged_apart_go_out_in_one_siege_mode(self) -> None:
         game = _Game([ActionResult.SUCCESS])
@@ -1925,7 +1934,7 @@ class TestCommandsGivenApart:
             (command.ability_id, list(command.unit_tags), command.target_unit_tag)
             for command in _commands(game.flush())
         ]
-        assert sent == [(_UNLOAD_AT, [1], 1), (_UNLOAD_AT, [2], 2)]
+        assert sent == [(_UNLOAD_AT.game_id, [1], 1), (_UNLOAD_AT.game_id, [2], 2)]
 
     def test_an_archon_merge_joins_no_other_command(self) -> None:
         """Each merges the two templar it names (in game)."""
@@ -1945,7 +1954,10 @@ class TestCommandsGivenApart:
             game.book.command(game.own(tag), _MOVE, target=(20.0, 21.0))
             game.book.command(game.own(tag), _ATTACK, target=(30.0, 31.0), queued=True)
 
-        assert _sent(game.flush()) == [(_MOVE, [1, 2], (20.0, 21.0), False), (_ATTACK, [1, 2], (30.0, 31.0), True)]
+        assert _sent(game.flush()) == [
+            (_MOVE.game_id, [1, 2], (20.0, 21.0), False),
+            (_ATTACK.game_id, [1, 2], (30.0, 31.0), True),
+        ]
 
     def test_a_unit_s_queued_command_stays_behind_its_unqueued_one(self) -> None:
         """Joining the first action would send the second marine's queued move ahead of its move, which would then
@@ -1958,9 +1970,9 @@ class TestCommandsGivenApart:
         game.book.command(game.own(2), _MOVE, target=(20.0, 21.0), queued=True)
 
         assert _sent(game.flush()) == [
-            (_MOVE, [1], (20.0, 21.0), True),
-            (_MOVE, [2], (30.0, 31.0), False),
-            (_MOVE, [2], (20.0, 21.0), True),
+            (_MOVE.game_id, [1], (20.0, 21.0), True),
+            (_MOVE.game_id, [2], (30.0, 31.0), False),
+            (_MOVE.game_id, [2], (20.0, 21.0), True),
         ]
 
     def test_an_action_names_a_unit_once(self) -> None:
@@ -1992,7 +2004,7 @@ class TestCommandsGivenApart:
                 (command.ability_id, list(command.unit_tags), command.target_unit_tag)
                 for command in _commands(game.flush())
             ]
-            assert sorted(sent) == [(_UNLOAD_AT, [1], 2), (_UNLOAD_AT, [2], 2)]
+            assert sorted(sent) == [(_UNLOAD_AT.game_id, [1], 2), (_UNLOAD_AT.game_id, [2], 2)]
 
     def test_a_command_aimed_at_one_of_its_own_units_joins_nothing(self) -> None:
         game = _Game([ActionResult.SUCCESS] * 3)
@@ -2076,7 +2088,10 @@ class TestCommandsGivenApart:
         game.book.command(game.own(4), _STIM)
         game.book.command([game.own(2), game.own(3)], _MOVE, target=(20.0, 21.0))
 
-        assert _sent(game.flush()) == [(_MOVE, [1, 2, 3], (20.0, 21.0), False), (_STIM, [4], None, False)]
+        assert _sent(game.flush()) == [
+            (_MOVE.game_id, [1, 2, 3], (20.0, 21.0), False),
+            (_STIM.game_id, [4], None, False),
+        ]
         assert game.refused() == [
             (1, _MOVE, ActionResult.ERROR),
             (2, _MOVE, ActionResult.ERROR),
@@ -2107,7 +2122,7 @@ class TestCommandsGivenApart:
         game.book.command(game.own(1), _MOVE, target=(20.0, 21.0))
         game.book.command(game.own(2), _MOVE, target=(20.0, 21.0))
 
-        assert _sent(game.flush()) == [(_MOVE, [1, 2], (20.0, 21.0), False)]
+        assert _sent(game.flush()) == [(_MOVE.game_id, [1, 2], (20.0, 21.0), False)]
 
     def test_a_game_answering_fewer_actions_than_it_was_sent_is_a_protocol_error(self) -> None:
         game = _Game([])
@@ -2471,7 +2486,7 @@ class _UnloadingBotUnloadingFirst(_UnloadingBot):
 def _create(unit_type: UnitTypeId, at: Point, owner: int, *, quantity: int) -> debug_pb2.DebugCommand:
     """A debug command that creates `quantity` units of `unit_type` at `at`."""
     position = common_pb2.Point2D(x=at.x, y=at.y)
-    unit = debug_pb2.DebugCreateUnit(unit_type=unit_type, owner=owner, pos=position, quantity=quantity)
+    unit = debug_pb2.DebugCreateUnit(unit_type=unit_type.game_id, owner=owner, pos=position, quantity=quantity)
     return debug_pb2.DebugCommand(create_unit=unit)
 
 

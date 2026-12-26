@@ -39,11 +39,11 @@ if TYPE_CHECKING:
 _SHOWN_WITHIN = 2
 # How long before the last observation a unit's sent commands are kept.
 _COMMANDS_KEPT_FOR = GameTime(seconds=60)
-# The ability each game ability is, aimed at the unit given it: an unload at a point aimed at the transport itself is
+# The ability each ability is, aimed at the unit given it: an unload at a point aimed at the transport itself is
 # `UNLOAD`.
 _IS_AIMED_AT_ITSELF = MappingProxyType(
     {
-        sending.ability: ability
+        AbilityId.read(sending.ability): ability
         for ability, sent_as in ABILITIES_SENT_AS_ANOTHER.items()
         for sending in sent_as.values()
         if sending.aimed_at_itself

@@ -15,6 +15,8 @@ from sc2nachos.ids.raw import RawBuffId
 class BuffId(IdEnum):
     """Buff ids used in multiplayer games."""
 
+    _VALUES_FROM = nonmember(4 << 32)
+
     ACCELERATION_ZONE = RawBuffId.AccelerationZoneTemporalField
     ACCELERATION_ZONE_FLYING = RawBuffId.AccelerationZoneFlyingTemporalField
     BANSHEE_CLOAK = RawBuffId.BansheeCloak

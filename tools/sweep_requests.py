@@ -132,7 +132,7 @@ def _chat(text: str, channel: sc2api_pb2.ActionChat.Channel.ValueType = _BROADCA
 
 
 def _own(units: Sequence[raw_pb2.Unit], unit_type: UnitTypeId) -> list[raw_pb2.Unit]:
-    return [unit for unit in units if unit.alliance == _OWN and unit.unit_type == unit_type]
+    return [unit for unit in units if unit.alliance == _OWN and unit.unit_type == unit_type.game_id]
 
 
 def _at(unit: raw_pb2.Unit) -> Point:
@@ -574,7 +574,7 @@ def sweep_pathing_queries(installation: Installation) -> dict[str, Any]:
         cliff["from_the_point"] = _pathing_query(sandbox, [(top, bottom)])[0]
         cliff["grid"] = grid.cheapest_paths_from(top).distances[bottom]
         for unit_type in movers:
-            if (unit := by_type.get(unit_type)) is not None:
+            if (unit := by_type.get(unit_type.game_id)) is not None:
                 from_tag, from_position = _pathing_query(sandbox, [(unit.tag, bottom), (_at(unit), bottom)])
                 cliff[unit_type.name] = {"at": _at(unit), "from_tag": from_tag, "from_its_position": from_position}
         findings["cliff"] = cliff
@@ -611,7 +611,7 @@ def sweep_pathing_queries(installation: Installation) -> dict[str, Any]:
         ring["after_the_lower_order_unobserved"] = _every_other_step(sandbox, pairs_in_and_out, 24, observing=False)
         sandbox.units()
         ring["then_observed_again"] = _pathing_query(sandbox, pairs_in_and_out)
-        lowered = [unit for unit in sandbox.units() if unit.unit_type == UnitTypeId.SUPPLY_DEPOT_LOWERED]
+        lowered = [unit for unit in sandbox.units() if unit.unit_type == UnitTypeId.SUPPLY_DEPOT_LOWERED.game_id]
         ring["depots_lowered"] = len(lowered)
         findings["depot_ring"] = ring
 

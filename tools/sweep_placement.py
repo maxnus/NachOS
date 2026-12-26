@@ -79,7 +79,7 @@ _CREEP_SPREADING_STEPS = 240
 _SPOTS_TO_TRY_ON_CREEP = ((0, 0), (1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, -1), (2, 0), (0, 2))
 # How long a hatchery's creep may take to cover a townhall's ground beside it: about 960 steps, seen.
 _CREEP_COVERING_STEPS = 3200
-_OFF_CREEP_PROBE = AbilityId.SCV_BUILD_SENSOR_TOWER
+_OFF_CREEP_PROBE = AbilityId.SCV_BUILD_SENSOR_TOWER.game_id
 _ON_CREEP_PROBE = RawAbilityId.Build_CreepTumor_Queen
 _RESOURCES = UnitType.AnyMineralField.type_ids | UnitType.AnyVespeneGeyser.type_ids
 # The game creates these only on creep, so they are measured last, on a hatchery's creep.
@@ -253,7 +253,9 @@ def _measured_add_on(game: Sandbox, add_on: UnitTypeId, at: Point, reach: int) -
     game.order(build, hosts[0].tag)
     for _ in range(_ADD_ON_BUILD_STEPS // 8):
         game.client.step(8)
-        built = next((unit for unit in game.units() if unit.unit_type == add_on and unit.build_progress == 1), None)
+        built = next(
+            (unit for unit in game.units() if unit.unit_type == add_on.game_id and unit.build_progress == 1), None
+        )
         if built is not None:
             return _measured((built.pos.x, built.pos.y), _covered_tiles(game, centers) - host_tiles, centers)
     return None
@@ -373,7 +375,7 @@ def _measuring_ground(game: Sandbox) -> _MeasuringGround:
     ground asked about, and resources take up the open ground beside them."""
     game.cheat(Cheat.SHOW_MAP, Cheat.FREE, Cheat.FAST_BUILD)
     game.client.step(4)
-    game.remove(unit.tag for unit in game.units() if unit.unit_type in _RESOURCES | {UnitTypeId.SCV})
+    game.remove(unit.tag for unit in game.units() if UnitTypeId.get(unit.unit_type) in _RESOURCES | {UnitTypeId.SCV})
     return _MeasuringGround(game, GameMap._from_game(game.client.game_info(), game.client.observation()))
 
 
@@ -421,7 +423,7 @@ def _builds_placed_at_a_point(game_data: GameData, measured: Iterable[str]) -> d
             continue
         ability = game_data.abilities[row.creation_ability]
         if ability.target_type is TargetType.POINT:
-            builds[name] = _ASKED_AS.get(unit_type, row.creation_ability)
+            builds[name] = _ASKED_AS.get(unit_type, row.creation_ability.game_id)
     return builds
 
 
@@ -469,7 +471,7 @@ def measure_creep(installation: Installation, measured: Iterable[str]) -> dict[s
 
 
 def _record(findings: FootprintFindings, kind: _TypeToMeasure, footprint: MeasuredFootprint | None) -> None:
-    name = RawUnitTypeId(kind.unit_type).name
+    name = RawUnitTypeId(kind.unit_type.game_id).name
     if footprint is None:
         findings.not_made.append(name)
     elif kind.moves:
@@ -545,7 +547,11 @@ def _check_ground_on(
         observation = game.client.observation()
         game_map = GameMap._from_game(game.client.game_info(), observation)
         raw, _ = without_uncurated_units(observation.observation.raw_data)
-        blockers = [unit for unit in raw.units if unit.owner == NEUTRAL_REPORTED and unit.unit_type not in _RESOURCES]
+        blockers = [
+            unit
+            for unit in raw.units
+            if unit.owner == NEUTRAL_REPORTED and UnitTypeId.get(unit.unit_type) not in _RESOURCES
+        ]
         for blocker in blockers:
             name = RawUnitTypeId(blocker.unit_type).name
             if name not in footprints:

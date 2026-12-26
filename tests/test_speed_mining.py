@@ -191,14 +191,14 @@ def _commands_sent(
     return [[_read_command(command) for command in commands] for commands in game.commands_by_turn()[: len(turns)]]
 
 
-def _read_command(command: raw_pb2.ActionRawUnitCommand) -> tuple[int, Point | int | None, bool]:
+def _read_command(command: raw_pb2.ActionRawUnitCommand) -> tuple[AbilityId, Point | int | None, bool]:
     if command.HasField("target_world_space_pos"):
         target: Point | int | None = Point((command.target_world_space_pos.x, command.target_world_space_pos.y))
     elif command.HasField("target_unit_tag"):
         target = command.target_unit_tag
     else:
         target = None
-    return command.ability_id, target, command.queue_command
+    return AbilityId.read(command.ability_id), target, command.queue_command
 
 
 def _move_then(ability: AbilityId, to: Point, target: int | None) -> list[tuple[int, Point | int | None, bool]]:

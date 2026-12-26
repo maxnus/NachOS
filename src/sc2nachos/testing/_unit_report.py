@@ -99,7 +99,7 @@ class UnitReport:
         """The report as the game sends it."""
         return raw_pb2.Unit(
             tag=self.tag,
-            unit_type=self.type_id,
+            unit_type=self.type_id.game_id,
             alliance=self.alliance.value,
             owner=_PLAYER_IDS_BY_ALLIANCE[self.alliance],
             display_type=self.visibility.value,
@@ -114,7 +114,7 @@ class UnitReport:
             radius=self.radius,
             facing=self.facing,
             cloak=self.cloak_state.value,
-            buff_ids=sorted(self.buffs),
+            buff_ids=sorted(buff.game_id for buff in self.buffs),
             orders=[_order_as_reported(order) for order in self.orders],
             is_selected=self.is_selected,
             is_flying=self.is_flying,
@@ -146,7 +146,7 @@ class UnitReport:
 def _order_as_reported(order: ReportedOrder) -> raw_pb2.UnitOrder:
     """The order as a unit's report carries it."""
     target = order[1]
-    unit_order = raw_pb2.UnitOrder(ability_id=order[0], progress=order[2] if len(order) == 3 else 0.0)
+    unit_order = raw_pb2.UnitOrder(ability_id=order[0].game_id, progress=order[2] if len(order) == 3 else 0.0)
     if isinstance(target, tuple):
         unit_order.target_world_space_pos.CopyFrom(common_pb2.Point(x=target[0], y=target[1]))
     elif target is not None:

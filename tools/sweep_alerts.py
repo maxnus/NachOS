@@ -124,7 +124,9 @@ class _Game:
             steps -= chunk
             if not self._guarded:
                 continue
-            if fighters := [u.tag for u in self.units if u.alliance == _ENEMY and u.unit_type in self.fighters]:
+            if fighters := [
+                u.tag for u in self.units if u.alliance == _ENEMY and UnitTypeId.get(u.unit_type) in self.fighters
+            ]:
                 self.sandbox.kill(fighters)
 
     def until(self, done: Callable[[], bool], *, steps: int = 4, limit: int = 3000) -> bool:
@@ -138,7 +140,7 @@ class _Game:
         return True
 
     def own(self, *unit_types: UnitTypeId) -> list[raw_pb2.Unit]:
-        return [unit for unit in self.units if unit.alliance == _OWN and unit.unit_type in unit_types]
+        return [unit for unit in self.units if unit.alliance == _OWN and UnitTypeId.get(unit.unit_type) in unit_types]
 
     def of_tags(self, tags: Iterable[int]) -> list[raw_pb2.Unit]:
         wanted = set(tags)
@@ -155,7 +157,7 @@ class _Game:
         # A new unit can show up a few steps late, once vision catches up with it.
         for _ in range(4):
             self.turn(4)
-            made = [unit for unit in self.units if unit.tag not in before and unit.unit_type == unit_type]
+            made = [unit for unit in self.units if unit.tag not in before and unit.unit_type == unit_type.game_id]
             if len(made) >= count:
                 break
         if len(made) < count:
@@ -168,7 +170,7 @@ class _Game:
 
     def order(
         self,
-        ability: int,
+        ability: AbilityId | RawAbilityId,
         units: Iterable[raw_pb2.Unit],
         target: Point | raw_pb2.Unit | None = None,
         *,
@@ -176,7 +178,9 @@ class _Game:
     ) -> str:
         """Order `ability` on `units` together, and return the game's verdict."""
         command = raw_pb2.ActionRawUnitCommand(
-            ability_id=ability, unit_tags=[unit.tag for unit in units], queue_command=queued
+            ability_id=ability.game_id if isinstance(ability, AbilityId) else ability,
+            unit_tags=[unit.tag for unit in units],
+            queue_command=queued,
         )
         if isinstance(target, Point):
             command.target_world_space_pos.x, command.target_world_space_pos.y = target
@@ -246,7 +250,7 @@ class _Game:
         """The step each unit of `tags` is first seen as `unit_type` at."""
         wanted = list(tags)
         return self._first(
-            lambda: (unit.tag for unit in self.of_tags(wanted) if unit.unit_type == unit_type),
+            lambda: (unit.tag for unit in self.of_tags(wanted) if unit.unit_type == unit_type.game_id),
             len(wanted),
             steps=steps,
             limit=limit,

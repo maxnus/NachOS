@@ -225,7 +225,7 @@ class TurningSweep:
         self._remove(
             unit.tag
             for unit in self._me.units()
-            if unit.owner == self._enemy_player and unit.unit_type not in townhall_types
+            if unit.owner == self._enemy_player and UnitTypeId.get(unit.unit_type) not in townhall_types
         )
         game_map = GameMap._from_game(self._me.client.game_info(), self._me.client.observation())
         ground = OpenGround(game_map, self._me.units())
@@ -407,7 +407,9 @@ class TurningSweep:
             made = [
                 unit
                 for unit in self._me.units()
-                if unit.tag not in tags_before and unit.unit_type == unit_type and unit.display_type == raw_pb2.Visible
+                if unit.tag not in tags_before
+                and unit.unit_type == unit_type.game_id
+                and unit.display_type == raw_pb2.Visible
             ]
             if made:
                 return made[0]

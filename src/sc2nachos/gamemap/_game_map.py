@@ -70,10 +70,11 @@ class GameMap:
     def _from_game(cls, info: sc2api_pb2.ResponseGameInfo, observation: sc2api_pb2.ResponseObservation) -> Self:
         """The map of a game whose first observation is `observation`: this player starts where its townhall stands
         in it, or in the middle of the playable area on a map that gives it none."""
+        townhall_types = {unit_type.game_id for unit_type in UnitType.Townhall.type_ids}
         townhalls = (
             unit
             for unit in observation.observation.raw_data.units
-            if unit.alliance == raw_pb2.Alliance.Self and unit.unit_type in UnitType.Townhall.type_ids
+            if unit.alliance == raw_pb2.Alliance.Self and unit.unit_type in townhall_types
         )
         townhall = next(townhalls, None)
         if townhall is None:

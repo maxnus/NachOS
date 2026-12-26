@@ -28,6 +28,8 @@ from sc2nachos.ids.raw import RawAbilityId
 class AbilityId(IdEnum):
     """Ability ids used in multiplayer games."""
 
+    _VALUES_FROM = nonmember(3 << 32)
+
     ADEPT_SHADE = RawAbilityId.AdeptPhaseShift_AdeptPhaseShift
     ARMORY_RESEARCH_SHIP_WEAPONS_1 = RawAbilityId.ArmoryResearch_TerranShipWeaponsLevel1
     ARMORY_RESEARCH_SHIP_WEAPONS_2 = RawAbilityId.ArmoryResearch_TerranShipWeaponsLevel2

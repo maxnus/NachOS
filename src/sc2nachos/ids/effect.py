@@ -4,12 +4,16 @@ Hand-maintained: filtered to what multiplayer needs, named for readability. Each
 catalog member, never a literal id. Unknown ids raise.
 """
 
+from enum import nonmember
+
 from sc2nachos.ids._id_enum import IdEnum
 from sc2nachos.ids.raw import RawEffectId
 
 
 class EffectId(IdEnum):
     """Effect ids used in multiplayer games."""
+
+    _VALUES_FROM = nonmember(5 << 32)
 
     COLOSSUS_BEAM = RawEffectId.ThermalLancesForward  # "Thermal Lances" in game
     GHOST_NUKE = RawEffectId.NukePersistent

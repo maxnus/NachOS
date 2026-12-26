@@ -151,7 +151,7 @@ def _units_made(rivals: Rivals, requests: Sequence[tuple[UnitTypeId, int, Point]
     before = {unit.tag for unit in me.units()}
     me.debug(*(me.create(unit_type, owner, at) for unit_type, owner, at in requests))
     rivals.step(_SETTLING_STEPS)
-    wanted = {(unit_type, owner) for unit_type, owner, _ in requests}
+    wanted = {(unit_type.game_id, owner) for unit_type, owner, _ in requests}
     return [unit for unit in me.units() if unit.tag not in before and (unit.unit_type, unit.owner) in wanted]
 
 
@@ -173,7 +173,8 @@ def _trial_ground(rivals: Rivals) -> Point:
     enemy = _enemy_of(rivals)
     units = me.units()
     _kill_and_wait(
-        rivals, [unit.tag for unit in units if unit.owner == enemy and unit.unit_type not in _TOWNHALL_TYPES]
+        rivals,
+        [unit.tag for unit in units if unit.owner == enemy and UnitTypeId.get(unit.unit_type) not in _TOWNHALL_TYPES],
     )
     game_map = GameMap._from_game(me.client.game_info(), me.client.observation())
     return OpenGround(game_map, me.units()).claim(game_map.start_location, _OPEN_GROUND_HALF_WIDTH)
@@ -1399,7 +1400,7 @@ def _made_for(rivals: Rivals, side: Sandbox, unit_type: UnitTypeId, at: Point) -
     before = {unit.tag for unit in side.units()}
     side.debug(side.create(unit_type, side.player, at))
     rivals.step(_SETTLING_STEPS)
-    made = [unit for unit in side.units() if unit.tag not in before and unit.unit_type == unit_type]
+    made = [unit for unit in side.units() if unit.tag not in before and unit.unit_type == unit_type.game_id]
     if len(made) != 1:
         raise RuntimeError(f"the game made {len(made)} {unit_type.name} for player {side.player}, not 1")
     return made[0]

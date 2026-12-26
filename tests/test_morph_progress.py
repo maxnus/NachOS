@@ -21,7 +21,7 @@ from support import RealGame, make_observation, make_tables, make_tracker, make_
 # corrects to the 403 it takes (in game).
 _TABLES = make_tables(
     *(
-        data_pb2.UnitTypeData(unit_id=unit_type, build_time=build_time)
+        data_pb2.UnitTypeData(unit_id=unit_type.game_id, build_time=build_time)
         for unit_type, build_time in (
             (UnitTypeId.COMMAND_CENTER, 1600.0),
             (UnitTypeId.ORBITAL_COMMAND, 560.0),
@@ -41,11 +41,11 @@ _TABLES = make_tables(
         )
     )
 )
-_ORBITAL = raw_pb2.UnitOrder(ability_id=AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND)
-_FORTRESS = raw_pb2.UnitOrder(ability_id=AbilityId.COMMAND_CENTER_MORPH_PLANETARY_FORTRESS)
-_TRAIN_SCV = raw_pb2.UnitOrder(ability_id=AbilityId.COMMAND_CENTER_TRAIN_SCV, progress=0.5)
-_HIVE = raw_pb2.UnitOrder(ability_id=AbilityId.LAIR_MORPH_HIVE)
-_BANELING = raw_pb2.UnitOrder(ability_id=AbilityId.ZERGLING_MORPH_BANELING)
+_ORBITAL = raw_pb2.UnitOrder(ability_id=AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND.game_id)
+_FORTRESS = raw_pb2.UnitOrder(ability_id=AbilityId.COMMAND_CENTER_MORPH_PLANETARY_FORTRESS.game_id)
+_TRAIN_SCV = raw_pb2.UnitOrder(ability_id=AbilityId.COMMAND_CENTER_TRAIN_SCV.game_id, progress=0.5)
+_HIVE = raw_pb2.UnitOrder(ability_id=AbilityId.LAIR_MORPH_HIVE.game_id)
+_BANELING = raw_pb2.UnitOrder(ability_id=AbilityId.ZERGLING_MORPH_BANELING.game_id)
 _ENEMY = Alliance.ENEMY
 
 
@@ -150,7 +150,7 @@ class TestAStructuresMorph:
 
     def test_a_lair_still_showing_its_morph_as_its_last_step_begins_none(self) -> None:
         """A hatchery reads a lair, unfinished, a step before it is done, and still shows the lair morph (in game)."""
-        lair = raw_pb2.UnitOrder(ability_id=AbilityId.HATCHERY_MORPH_LAIR)
+        lair = raw_pb2.UnitOrder(ability_id=AbilityId.HATCHERY_MORPH_LAIR.game_id)
         game = _Game()
         game.observe(0, make_unit(1, UnitTypeId.HATCHERY))
         game.observe(1, make_unit(1, UnitTypeId.HATCHERY, orders=[lair]))

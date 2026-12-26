@@ -19,7 +19,7 @@ _STRUCTURES = {UnitTypeId.BARRACKS, UnitTypeId.SUPPLY_DEPOT}
 _TABLES = make_tables(
     *(
         data_pb2.UnitTypeData(
-            unit_id=unit_type, attributes=[data_pb2.Attribute.Structure] if unit_type in _STRUCTURES else []
+            unit_id=unit_type.game_id, attributes=[data_pb2.Attribute.Structure] if unit_type in _STRUCTURES else []
         )
         for unit_type in _TYPES
     )
