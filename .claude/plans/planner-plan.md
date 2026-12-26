@@ -639,6 +639,7 @@ file as it was at `807304c`.
       would have left by then, since their 16 fields leave room for every SCV once the main's small ones are gone;
       by -0.46% from the game's start over 10 minutes where the plan stays on one base; and by -0.01% where it
       expands. I had told him the income was overstated materially, which these plans do not show.
+      Asked whether to push it or drop it for so small a gain, the owner, 2026-12-26: "Push it".
 
 ## Risks
 
