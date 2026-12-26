@@ -197,7 +197,8 @@ class PlanConstraints:
 
     def _constrain_supply(self) -> None:
         """The supply taken at most the cap and the game's limit at each interval's start: taken as a unit starts, and
-        the cap raised as a supply depot or a command center is done."""
+        the cap raised as a supply depot or a command center is done. From a state with more supply taken than its cap,
+        nothing that takes supply starts until the cap is at least what is taken with it."""
         variables = self._variables
         inputs = variables.inputs
         intervals = variables.interval_count

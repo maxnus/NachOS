@@ -77,6 +77,10 @@ class TimeGrid:
         steps, 8 each of 68, 136 and 272, and intervals of 544 after: 1.5 seconds until 0:24, doubling to 24.3 seconds
         from 3:14, 57 intervals to a 10-minute horizon.
 
+        The default interval of 34 steps divides the 272 steps a worker of every race takes to train. So workers trained
+        one after another each start at an interval's start, 272 steps apart as in the game, and still do while the
+        intervals double to 272. Another `initial_interval_duration` keeps that if it divides 272 too.
+
         Raises `ValueError` unless `initial_interval_duration` is longer than 0, `initial_interval_count` is even and
         above 0, and `max_interval_doublings` is not negative.
         """

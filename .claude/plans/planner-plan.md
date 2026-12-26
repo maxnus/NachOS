@@ -112,18 +112,19 @@ rows of the table below and a few sentences of the decisions, can be run again f
     map supplies it.
 11. **Every input is visible and the bot's to change** (the owner, review of #239). What the game shows is a public
     `PlannerState`, which `Planner.read_state()` reads and `plan_now(state=...)` takes back changed, a base about to
-    fall left out, say; it holds only what the game shows, never an assumption. What the bot assumes is an `EconomyModel` handed
-    to each `plan_now`: what each worker at a field or a refinery brings in a second, a list from the first worker on,
-    the MULEs' income and the walks; and `expected_losses`, the `expansions` to take next and `start_limits` beside it,
-    the most a plan may start of a unit type or an upgrade, none for 0 (the owner, 2026-11-19, over
-    `new_command_center_limit`, now one entry of it): a plan makes only what the reward values and what that needs, so
-    the limits are for what the model adds itself, add-ons, the orbital command and expansions, and a bot that opts out
-    by situation hands another mapping to that plan. The constructor keeps only how to solve: the grid, the limits and
-    the windows; the limits have since moved to `plan_now` (Open 18). Workers stay pooled over every field and refinery
-    (Open 10). The plan a new one keeps to and the bonus for it were `plan_now`'s `previous_plan` and `hysteresis_bonus`
-    too (the owner, 2026-11-18, over the reward holding them, and over the planner keeping to its own last plan, an
-    input the bot would not see): they say how plans follow one another, not what the bot wants, so a reward is built
-    once and handed to every plan. Both are taken out (decision 9), and go there again if they come back.
+    fall left out, say; it holds only what the game shows, never an assumption. What the bot assumes is an
+    `EconomyModel` handed to each `plan_now`: what each worker at a field or a refinery brings in a second, a list from
+    the first worker on, the MULEs' income and the walks; and `expected_losses`, the `expansions` to take next and
+    `start_limits` beside it, the most a plan may start of a unit type or an upgrade, none for 0 (the owner, 2026-11-19,
+    over `new_command_center_limit`, now one entry of it): a plan makes only what the reward values and what that needs,
+    so the limits are for what the model adds itself, add-ons, the orbital command and expansions, and a bot that opts
+    out by situation hands another mapping to that plan. The constructor keeps only how to solve: the grid, the limits
+    and the windows; the limits have since moved to `plan_now` (Open 18). Workers stay pooled over every field and
+    refinery (Open 10). The plan a new one keeps to and the bonus for it were `plan_now`'s `previous_plan` and
+    `hysteresis_bonus` too (the owner, 2026-11-18, over the reward holding them, and over the planner keeping to its own
+    last plan, an input the bot would not see): they say how plans follow one another, not what the bot wants, so a
+    reward is built once and handed to every plan. Both are taken out (decision 9), and go there again if they come
+    back.
 
 ## Measurements
 
@@ -698,6 +699,10 @@ file as it was at `807304c`.
     - **Left for the owner**, 19 questions and 6 threads, the first three: nothing plans without an api, so
       `plan_now`'s body is written again in the tests and in the benchmark; the reader's and the economy's bare pairs
       and float seconds on public classes; and `ProductionItem.product`, which is never `None`.
+    - **Read again by the session that built the planner**, which agreed with every change to the code and found five
+      wordings to change, the owner: "Yes, fix them". `TimeGrid.doubling` says again why its interval is 34 steps,
+      `PlanProgram` names where the facts its docstring gave up stand, and `PlanConstraints` holds the one that stood
+      nowhere else, a state over its supply cap.
 
 ## Risks
 

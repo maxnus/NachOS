@@ -144,5 +144,5 @@ def share_lost(loss_rate: TimeDependent[float], start: GameTime, end: GameTime) 
     return 1.0 - math.exp(-rates.sum() * SECONDS_PER_STEP)
 ```
 
-A reward's and a term's `time_factor` in the [build planner](build-planner.md) are of the first kind: a function of
-the game time, which the planner reads once an interval of a plan.
+The [build planner](build-planner.md) takes a reward's and a term's `time_factor` the first way, as a
+`Callable[[GameTime], float]`: a `TimeDependent` or a plain function, which it reads once an interval of a plan.

@@ -79,10 +79,10 @@ commands, refineries and add-ons.
 
 [`examples/terran_planner_bot.py`](../examples/terran_planner_bot.py) is a whole bot that carries plans out so. Its
 reward values SCVs, marines, marauders and five upgrades. Marines and marauders are worth more in a mix, a term of two
-groups, more once Stimpack is done, a term with `requirements`, and more as the game goes on, a `time_factor`. It
-plans every 20 seconds and starts the items due in
-the plan's order, each as soon as a unit can make it, setting aside the cost of one it cannot pay for yet so that
-nothing after it spends that money first. It keeps as many SCVs at its refineries as the plan has collecting now.
+groups, more once Stimpack is done, a term with `requirements`, and more as the game goes on, a `time_factor`. It plans
+every 20 seconds and starts the items due in the plan's order, each as soon as a unit can make it, setting aside the
+cost of one it cannot pay for yet so that nothing after it spends that money first. It keeps as many SCVs at its
+refineries as the plan has collecting now.
 
 ## What a plan rests on
 

@@ -21,8 +21,11 @@ if TYPE_CHECKING:
 class PlanProgram:
     """The mixed-integer linear program of one plan from `inputs`, over the intervals between their `edge_seconds`. It
     is put together of three parts: the variables, which `PlanVariables` adds, the constraints on them, which
-    `PlanConstraints` adds, and the reward, which `PlanReward` builds for `solve` to make the most of. What the program
-    takes of the game is in `Planner`'s docstring.
+    `PlanConstraints` adds, and the reward, which `PlanReward` builds for `solve` to make the most of.
+
+    What the program takes of the game is in `Planner`'s docstring. What that leaves out is beside its code: what
+    workers bring in and when in `EconomyModel`, the MULEs and the scans kept in `MuleIncome`, and what a state that is
+    over its supply cap may start in `PlanConstraints`.
 
     Raises `ValueError` for a negative walk from the economy's `builder_walk_time`, and for a unit in production in the
     state of a type that is no item of the model's.
