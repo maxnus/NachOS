@@ -155,7 +155,7 @@ def test_auto_numbers_custom_ids_after_each_other_whatever_game_ids_lie_between(
         OTHER_GAME = RawAbilityId.Stop
         SECOND = auto()
 
-    assert (Sample.FIRST.game_id, Sample.SECOND.game_id) == (IdEnum.CUSTOM_ID_OFFSET, IdEnum.CUSTOM_ID_OFFSET + 1)
+    assert (Sample.FIRST.game_id, Sample.SECOND.game_id) == (IdEnum._CUSTOM_ID_OFFSET, IdEnum._CUSTOM_ID_OFFSET + 1)
     assert Sample.FIRST.is_custom and not Sample.GAME.is_custom
 
 

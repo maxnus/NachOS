@@ -38,11 +38,11 @@ class IdEnum(ReadableIntEnum):
     `_read_each` reads several game ids, passing over those that say nothing (`_SKIPPED_IDS`).
 
     A member assigned `auto()` is a custom id, one the game does not have: its `game_id` is the next from
-    `CUSTOM_ID_OFFSET` up after the custom ids defined before it. It depends on its place among them, so a custom id
+    `_CUSTOM_ID_OFFSET` up after the custom ids defined before it. It depends on its place among them, so a custom id
     is never written down by number.
     """
 
-    CUSTOM_ID_OFFSET = nonmember(1_000_000)
+    _CUSTOM_ID_OFFSET = nonmember(1_000_000)
     """The `game_id` of the first custom id, above every id the game has. It is a game id, not a value: a custom id's
     value is its enum's `_VALUE_OFFSET` above its `game_id`, as every member's is."""
 
@@ -57,7 +57,7 @@ class IdEnum(ReadableIntEnum):
     """Game ids that are no member's own and that `_read_each` passes over, as saying nothing. An enum sets its own
     where the game reports such ids."""
 
-    _MEMBER_READ_FROM_GAME_ID = nonmember(MappingProxyType[int, Any]({}))
+    _MEMBER_BY_GAME_ID = nonmember(MappingProxyType[int, Any]({}))
     """The member each game id reads as. `read` and `get` look a game id up here, which is one step. Adding the offset
     and asking the enum for the member of that value would be slower, and take one more step for a remapped id.
 
@@ -73,7 +73,7 @@ class IdEnum(ReadableIntEnum):
     def __init_subclass__(cls) -> None:
         super().__init_subclass__()
         member_by_game_id = {member.game_id: member for member in cls}
-        cls._MEMBER_READ_FROM_GAME_ID = MappingProxyType(
+        cls._MEMBER_BY_GAME_ID = MappingProxyType(
             member_by_game_id
             | {int(remapped): member_by_game_id[int(own)] for remapped, own in cls._REMAPPED_IDS.items()}
             | {member.value: member for member in cls}
@@ -82,7 +82,7 @@ class IdEnum(ReadableIntEnum):
     @staticmethod
     def _generate_next_value_(name: str, start: int, count: int, last_values: Sequence[int]) -> int:
         # The values assigned so far, which are game ids: the offset is added as each member is made.
-        first = IdEnum.CUSTOM_ID_OFFSET
+        first = IdEnum._CUSTOM_ID_OFFSET
         return max((value for value in last_values if value >= first), default=first - 1) + 1
 
     @classmethod
@@ -90,7 +90,7 @@ class IdEnum(ReadableIntEnum):
         """The member whose own game id `value` is, so that calling the enum with a game id gives its member, as
         calling it with a value does. Reading the game's tables needs it: a remapped id has a row of its own there,
         which is not its member's row, so `read` would not do."""
-        member = cls._MEMBER_READ_FROM_GAME_ID.get(value)  # pyright: ignore[reportArgumentType, reportCallIssue]
+        member = cls._MEMBER_BY_GAME_ID.get(value)  # pyright: ignore[reportArgumentType, reportCallIssue]
         return member if member is not None and member.game_id == value else None
 
     def __repr__(self) -> str:
@@ -111,13 +111,13 @@ class IdEnum(ReadableIntEnum):
     def is_custom(self) -> bool:
         """Whether this is a custom id: the game has none of it. NachOS sends a custom ability as one of the game's, and
         never sends a buff."""
-        return self.game_id >= self.CUSTOM_ID_OFFSET
+        return self.game_id >= self._CUSTOM_ID_OFFSET
 
     @classmethod
     def read(cls, value: int) -> Self:
         """The member the game id `value` reads as: the member whose id it is, or the one a remapped id reads as. A
         member of this enum reads as itself. Raises `UncuratedIdError` if there is none."""
-        if (member := cls._MEMBER_READ_FROM_GAME_ID.get(value)) is None:
+        if (member := cls._MEMBER_BY_GAME_ID.get(value)) is None:
             raise cls._unknown(value)
         return member
 
@@ -133,7 +133,7 @@ class IdEnum(ReadableIntEnum):
         """The member the game id `value` reads as, as `read` gives it; `None` if `value` is zero or there is none."""
         if not value:
             return None
-        return cls._MEMBER_READ_FROM_GAME_ID.get(value)
+        return cls._MEMBER_BY_GAME_ID.get(value)
 
     @classmethod
     def _unknown(cls, value: int) -> UnknownValueError:
