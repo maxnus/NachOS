@@ -198,8 +198,8 @@ def _unit_tagged(game: Sandbox, tag: int) -> raw_pb2.Unit | None:
 @dataclass(slots=True)
 class FiringSample:
     """One placing of a target: the distance between the centers, whether the attacker fired, and whether the game
-    made the unit placed beside the other more than `_LARGEST_DISPLACEMENT` from where it was asked for, as it does
-    where something stands in the way."""
+    made either unit more than `_LARGEST_DISPLACEMENT` from where it was asked for, as it does where something stands
+    in the way."""
 
     distance: float
     fired: bool
@@ -282,8 +282,10 @@ def _fires_at(
         raise RuntimeError(f"the game did not make a {target_type.name} at {target_at}")
     (target,) = made
     distance = Point((attacker.pos.x, attacker.pos.y)).distance_to((target.pos.x, target.pos.y))
-    placed, asked = (attacker, attacker_at) if attacker_moves else (target, target_at)
-    displaced = asked.distance_to((placed.pos.x, placed.pos.y)) > _LARGEST_DISPLACEMENT
+    displaced = any(
+        asked_at.distance_to((made_unit.pos.x, made_unit.pos.y)) > _LARGEST_DISPLACEMENT
+        for made_unit, asked_at in ((attacker, attacker_at), (target, target_at))
+    )
     fired = False
     for _ in range(_FIRING_STEPS):
         rivals.step(1)

@@ -63,7 +63,6 @@ _ENEMIES = (
     UnitTypeId.MUTALISK,
 )
 _ENEMY_STRUCTURE = UnitTypeId.SUPPLY_DEPOT
-_ENEMY_STRUCTURE_FROM_SANDBOX_CENTER = (6, -6)
 # What a friendly spell is cast on: a unit it heals, restores or loads, and the structures it speeds up.
 _FRIENDS = {
     Race.TERRAN: (UnitTypeId.MARINE, UnitTypeId.SCV, UnitTypeId.SIEGE_TANK, UnitTypeId.MEDIVAC),
@@ -75,11 +74,6 @@ _FRIENDLY_STRUCTURES = {
     Race.PROTOSS: (UnitTypeId.NEXUS, UnitTypeId.GATEWAY, UnitTypeId.PYLON, UnitTypeId.SHIELD_BATTERY),
     Race.ZERG: (UnitTypeId.HATCHERY,),
 }
-# Where each of a race's friendly structures stands from the sandbox's center, in their order: a townhall, a structure
-# 3 across and two of 2, the pylon by the two it powers. All lie within the sandbox, 15 tiles across, clear of the
-# units on the ground, of the caster and of the points above and below it that a spell is cast at: the enemy's units
-# over the structure 3 across fly.
-_FRIENDLY_STRUCTURES_FROM_SANDBOX_CENTER = ((-5, 5), (5, 5), (2, 6), (2, 4))
 # Structures that stand only on a geyser, and research nothing.
 _NOT_FOR_RESEARCH = frozenset(
     {UnitTypeId.REFINERY, UnitTypeId.REFINERY_RICH, UnitTypeId.ASSIMILATOR, UnitTypeId.ASSIMILATOR_RICH}
@@ -169,6 +163,8 @@ class Sweep:
         self._world: set[int] = {unit.tag for unit in units}
         # The sandbox's structures by tag, with the request that made each, since a trial can destroy one.
         self._fixtures: dict[int, tuple[UnitTypeId, int, Point]] = {}
+        # The tags of the caster and the targets the last set-up of a trial made.
+        self._made_for_trial: set[int] = set()
         self.findings = findings
 
     # --- Researching everything
@@ -251,13 +247,17 @@ class Sweep:
 
     def _sandbox_structures(self, sandbox: Point) -> list[tuple[UnitTypeId, int, Point]]:
         """The structures that stay in the sandbox through every trial: friendly ones above, an enemy one below."""
+        # Where each of a race's friendly structures stands from the center, in their order: a townhall, a structure 3
+        # across and two of 2, the pylon by the two it powers. All lie within the sandbox, 15 tiles across, clear of
+        # the units on the ground, of the caster and of the points above and below it that a spell is cast at: the
+        # enemy's units over the structure 3 across fly.
+        friendly_structures = _FRIENDLY_STRUCTURES[self._race]
+        friendly_structures_from_center = ((-5, 5), (5, 5), (2, 6), (2, 4))[: len(friendly_structures)]
         requests = [
             (unit_type, self._player, sandbox + from_center)
-            for unit_type, from_center in zip(
-                _FRIENDLY_STRUCTURES[self._race], _FRIENDLY_STRUCTURES_FROM_SANDBOX_CENTER, strict=False
-            )
+            for unit_type, from_center in zip(friendly_structures, friendly_structures_from_center, strict=True)
         ]
-        requests.append((_ENEMY_STRUCTURE, self._enemy, sandbox + _ENEMY_STRUCTURE_FROM_SANDBOX_CENTER))
+        requests.append((_ENEMY_STRUCTURE, self._enemy, sandbox + (6, -6)))
         return requests
 
     def _restore_fixtures(self, requests: Sequence[tuple[UnitTypeId, int, Point]]) -> None:
@@ -283,20 +283,19 @@ class Sweep:
         caster = self._set_up_trial(unit_type, sandbox)
         if caster is None:
             return
-        self._record_unordered(unit_type, sandbox)
+        self._record_unordered(unit_type)
         abilities = [ability for ability in self._game.offered([caster.tag])[caster.tag] if not _is_skipped(ability)]
         logger.info("{} is offered {}", unit_type, [RawAbilityId(ability).name for ability in abilities])
         for ability in abilities * _REPEATS:
             caster = self._set_up_trial(unit_type, sandbox)
             if caster is not None:
-                self._record_unordered(unit_type, sandbox)
+                self._record_unordered(unit_type)
                 self._trial(unit_type, ability, caster, sandbox)
 
-    def _record_unordered(self, unit_type: UnitTypeId, sandbox: Point) -> None:
+    def _record_unordered(self, unit_type: UnitTypeId) -> None:
         """Record every buff the units made for a trial of `unit_type` wear before any order: the caster's from
         creation, and what it put on those beside it, since it fires at the enemies in its reach at once."""
-        made_for_the_trial = [unit for unit in self._in_trial(sandbox) if unit.tag not in self._fixtures]
-        self._record(unit_type, None, {}, made_for_the_trial)
+        self._record(unit_type, None, {}, [unit for unit in self._game.units() if unit.tag in self._made_for_trial])
 
     def _sweep_zone(self, zone: UnitTypeId, sandbox: Point) -> None:
         """Put one of the map's zones in the sandbox, walk the friends through it, and record what it puts on them."""
@@ -324,6 +323,7 @@ class Sweep:
         friends = [(t, self._player, sandbox + (-4, -3 + 2 * i)) for i, t in enumerate(_FRIENDS[self._race])]
         enemies = [(t, self._enemy, sandbox + (4, -7 + 2 * i)) for i, t in enumerate(_ENEMIES)]
         made = self._game.spawn([(unit_type, owner, sandbox), *friends, *enemies])
+        self._made_for_trial = {unit.tag for unit in made}
         caster = next((u for u in made if u.unit_type == unit_type and u.owner == reported(owner)), None)
         if caster is not None:
             self._charge(made, caster)
