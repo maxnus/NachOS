@@ -34,7 +34,14 @@ Repository = "https://github.com/maxnus/NachOS"
 Documentation = "https://maxnus.github.io/NachOS/"
 
 [project.optional-dependencies]
+# The build planner's `Solver.GUROBI`: Gurobi, with HiGHS's presolve and postsolve around it. Each gurobipy release
+# comes with a size-limited licence that expires with it, 14's on 2028-11-29.
+gurobi = [
+    "gurobipy>=14",
+    "highspy>=1.16",
+]
 dev = [
+    "sc2nachos[gurobi]",
     "pytest>=8.0",
     "pytest-xdist>=3.8",
     "ruff>=0.8",
@@ -86,12 +93,16 @@ include = ["src", "tests", "tools", "examples", ".github/match"]
 # Pyright's default skips every folder named with a dot, .github/match among them; this keeps the rest of the default.
 exclude = ["**/node_modules", "**/__pycache__", ".venv", ".git"]
 pythonVersion = "3.12"
+# A test in a folder under `tests` imports `support` as one beside it does: pytest puts `tests` on the path. With any
+# path given here, `src` is no longer searched unasked.
+extraPaths = ["src", "tests"]
 # protobuf ships type stubs without inline source; nothing to fix on our side.
 reportMissingModuleSource = false
 
 [tool.ruff]
 line-length = 120
-src = ["src", "tests"]
+# `tests/planner` beside `tests`, so that the helpers its tests share sort as the repository's own, as `support` does.
+src = ["src", "tests", "tests/planner"]
 
 [tool.ruff.format]
 # Laid out by `tools/generate_tech_tree.py`, which keeps a mapping's brace beside its parenthesis.
@@ -110,6 +121,8 @@ extend-immutable-calls = [
     "sc2nachos.GameTime",
     "sc2nachos.gametime.GameTime",
     "sc2nachos.gametime._game_time.GameTime",
+    "sc2nachos.extensions.planner.EconomyModel",
+    "sc2nachos.extensions.planner._economy_model.EconomyModel",
 ]
 
 [tool.ruff.lint.per-file-ignores]

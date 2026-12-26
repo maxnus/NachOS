@@ -79,6 +79,14 @@ class Expansion:
                 return townhall
         return None
 
+    @property
+    def free_geysers(self) -> Units[Unit[UnitType.AnyVespeneGeyser]]:
+        """Its geysers with no gas building on them, nearest `center` first: none of this player's or another's, in
+        sight or remembered in the fog, finished or going up. A geyser with no vespene left is among them. Worked out
+        at each call."""
+        built_on = {building.position for building in self._unit_tracker.present.gas_buildings}
+        return Units(geyser for geyser in self.geysers if geyser.position not in built_on)
+
     def plateau(self, *, max_distance: float = math.inf, height_tolerance: float = _HALF_A_LEVEL) -> TileSet:
         """The ground at the expansion's level: every tile less than `height_tolerance` from the height at `center`,
         half a level by default, walkable as the game began, and joined side by side to `center` within `max_distance`

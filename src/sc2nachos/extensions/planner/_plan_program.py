@@ -1,0 +1,172 @@
+"""The mixed-integer linear program of one plan: from the game's state, the economy and the reward, to the plan."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, final
+
+import numpy as np
+
+from sc2nachos.extensions.planner._build_plan import BuildPlan, PlanInterval, PlanItem, PlanMoment, SolveReport
+from sc2nachos.extensions.planner._mule_income import MuleIncome
+from sc2nachos.extensions.planner._plan_constraints import PlanConstraints
+from sc2nachos.extensions.planner._plan_reward import PlanReward
+from sc2nachos.extensions.planner._plan_variables import PlanVariables
+from sc2nachos.gamedata import Resources
+
+if TYPE_CHECKING:
+    from sc2nachos.extensions.planner._milp import FloatArray, LinearProgram, Solver
+    from sc2nachos.extensions.planner._plan_inputs import PlanInputs
+
+
+@final
+class PlanProgram:
+    """The mixed-integer linear program of one plan from `inputs`, over the intervals between their `edge_seconds`. It
+    is put together of four parts: the variables, which `PlanVariables` adds, what the MULEs mine, which `MuleIncome`
+    counts from them, the constraints on them, which `PlanConstraints` adds, and the reward, which `PlanReward` builds
+    for `solve` to make the most of.
+
+    What the program takes of the game is in `Planner`'s docstring. What that leaves out is beside its code: what
+    workers bring in and when in `EconomyModel`, the MULEs and the scans kept in `MuleIncome`, and what a state that is
+    over its supply cap may start in `PlanConstraints`.
+
+    Raises `ValueError` for a negative walk from the economy's `builder_walk_time`, and for a unit in production in the
+    state of a type that is no item of the model's.
+    """
+
+    __slots__ = ("_mule_income", "_objective", "_variables")
+
+    def __init__(self, inputs: PlanInputs) -> None:
+        self._variables = PlanVariables(inputs)
+        self._mule_income = MuleIncome(self._variables)
+        PlanConstraints(self._variables, self._mule_income).add_to_program()
+        self._objective = PlanReward(self._variables).build_expression()
+
+    @property
+    def linear_program(self) -> LinearProgram:
+        """The program, to count its variables and rows."""
+        return self._variables.program
+
+    def solve(
+        self,
+        *,
+        solver: Solver,
+        time_limit: float | None,
+        node_limit: int | None,
+        relative_gap: float,
+        display: bool = False,
+        gurobi_threads: int = 1,
+        gurobi_presolve_with_highs: bool = True,
+    ) -> BuildPlan | None:
+        """The best plan `solver` finds within `time_limit` seconds and `node_limit` nodes, proven within
+        `relative_gap` of the best where it gets that far, or `None` if it finds none. With `display` the solver prints
+        its log; Gurobi solves on `gurobi_threads` threads, and with `gurobi_presolve_with_highs` what HiGHS's presolve
+        leaves of the program."""
+        solver_result = self._variables.program.maximize(
+            self._objective,
+            solver=solver,
+            time_limit=time_limit,
+            node_limit=node_limit,
+            relative_gap=relative_gap,
+            display=display,
+            gurobi_threads=gurobi_threads,
+            gurobi_presolve_with_highs=gurobi_presolve_with_highs,
+        )
+        if solver_result.values is None:
+            return None
+
+        return BuildPlan(
+            time=self._variables.inputs.state.time,
+            items=self._planned_items(solver_result.values),
+            intervals=self._planned_intervals(solver_result.values),
+            reward=solver_result.objective,
+            solve_report=SolveReport(
+                gap=solver_result.gap,
+                is_optimal=solver_result.is_optimal,
+                seconds=solver_result.seconds,
+                solver=solver_result.solver,
+            ),
+        )
+
+    def _planned_items(self, values: FloatArray) -> tuple[PlanItem, ...]:
+        """Each item started, in order of start, those of one interval in the order of the items: of fractional starts,
+        one each time their sum reaches a whole number, rounded, and fluid where its interval's starts are."""
+        variables = self._variables
+        planned: list[tuple[int, int, PlanItem]] = []
+        for index, item in enumerate(variables.inputs.items):
+            starts = variables.item_starts[index]
+            whole = np.floor(values[starts.so_far.to_slice()] + 0.5)
+            for interval, count in enumerate(np.diff(whole, prepend=0.0)):
+                start = variables.time_after(float(variables.edge_seconds[interval]))
+                is_fluid = not starts.is_whole[interval]
+                entry = PlanItem(
+                    product=item.product, kind=item.kind, start=start, duration=item.cost.time, is_fluid=is_fluid
+                )
+                planned += [(interval, index, entry)] * int(count)
+        return tuple(entry for _, _, entry in sorted(planned, key=lambda entry: (entry[0], entry[1])))
+
+    def _planned_intervals(self, values: FloatArray) -> tuple[PlanInterval, ...]:
+        """Each interval of the grid with the workers the plan has in it, from the moment at one edge to the moment at
+        the next, which two intervals share."""
+        variables = self._variables
+        moments = self._planned_moments(values)
+        miners = variables.working_in(variables.workers.mining).values_at(values)
+        collectors = variables.working_in(variables.workers.collecting).values_at(values)
+        return tuple(
+            PlanInterval(
+                start=moments[interval],
+                end=moments[interval + 1],
+                miners=float(miners[interval]),
+                collectors=float(collectors[interval]),
+            )
+            for interval in range(variables.interval_count)
+        )
+
+    def _planned_moments(self, values: FloatArray) -> list[PlanMoment]:
+        """What the plan expects at each edge of the grid: the state's at the first, and at each other what the
+        interval before it comes to at its end."""
+        variables = self._variables
+        state = variables.inputs.state
+        minerals = values[variables.stocks.minerals.to_slice()]
+        vespene = values[variables.stocks.vespene.to_slice()]
+        # What is collected by each edge: nothing more at the first, then each interval's income over its length.
+        incomes = (
+            variables.mineral_income_per_second(self._mule_income.per_second),
+            variables.vespene_income_per_second(),
+        )
+        minerals_collected, vespene_collected = (
+            np.concatenate([[0.0], np.cumsum(income.values_at(values) * variables.interval_seconds)])
+            for income in incomes
+        )
+        types_in_production = {completion_type for completion_type, _ in variables.unit_completion_seconds}
+        unit_types = sorted(variables.item_index_by_unit_type.keys() | state.units.keys() | types_in_production)
+        upgrades = sorted(state.upgrades | state.upgrade_completions.keys() | variables.item_index_by_upgrade.keys())
+        # A row to each edge: the first interval's start, then every interval's end.
+        unit_counts_at_edges = {
+            unit_type: np.concatenate(
+                [
+                    variables.count_alive(unit_type, at_end=False).values_at(values)[:1],
+                    variables.count_alive(unit_type, at_end=True).values_at(values),
+                ]
+            )
+            for unit_type in unit_types
+        }
+        upgrades_done_at_edges = {
+            upgrade: np.concatenate(
+                [
+                    variables.upgrade_done(upgrade, at_end=False).values_at(values)[:1],
+                    variables.upgrade_done(upgrade, at_end=True).values_at(values),
+                ]
+            )
+            for upgrade in upgrades
+        }
+        return [
+            PlanMoment(
+                time=variables.time_after(seconds),
+                resources=Resources(float(minerals[edge]), float(vespene[edge])),
+                collected_resources=state.collected_resources
+                + Resources(float(minerals_collected[edge]), float(vespene_collected[edge])),
+                units={unit_type: float(counts[edge]) for unit_type, counts in unit_counts_at_edges.items()},
+                upgrades={upgrade: float(done[edge]) for upgrade, done in upgrades_done_at_edges.items()},
+            )
+            for edge, seconds in enumerate(variables.edge_seconds.tolist())
+        ]

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, ClassVar, final
 
 from sc2nachos._shared.vector_arithmetic import _VectorArithmetic
 
@@ -18,6 +18,9 @@ class Resources(_VectorArithmetic):
 
     Whole when it comes from the game or from adding such amounts up; fractional once scaled or divided.
     """
+
+    ZERO: ClassVar[Resources]
+    """None of either: what a sum of amounts starts from."""
 
     minerals: float
     """Minerals."""
@@ -42,8 +45,11 @@ class Resources(_VectorArithmetic):
         return Resources(min(self.minerals, other.minerals), min(self.vespene, other.vespene))
 
     def maximum(self, other: Resources) -> Resources:
-        """The larger of the two amounts of each resource; `maximum(Resources(0, 0))` drops what is owed."""
+        """The larger of the two amounts of each resource; `maximum(Resources.ZERO)` drops what is owed."""
         return Resources(max(self.minerals, other.minerals), max(self.vespene, other.vespene))
+
+
+Resources.ZERO = Resources(0, 0)
 
 
 @final

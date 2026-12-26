@@ -336,6 +336,43 @@ class TestTheTownhallStandingOnIt:
         assert expansion.townhall is None
 
 
+class TestItsFreeGeysers:
+    def _expansion_with(self, *units: raw_pb2.Unit) -> Expansion:
+        """The one expansion of a drawn base with a geyser at (31.5, 27.5) and one at (20.5, 17.5), the nearer, seen
+        in an observation that also lists `units`."""
+        neutral_units = _NeutralUnits()
+        neutral_units.base((24.5, 24.5))
+        map_at_start = _MapAtStart(_map_rows(48, 48), neutral_units, start=(24.5, 24.5))
+        (expansion,) = map_at_start.expansions()
+        observation = make_observation(16, units=[*neutral_units.units, *units]).observation.raw_data
+        map_at_start.tracker.update(observation, 16)
+        return expansion
+
+    def test_with_no_gas_building_they_are_its_geysers_nearest_the_center_first(self) -> None:
+        expansion = self._expansion_with()
+        assert [geyser.position for geyser in expansion.free_geysers] == [Point((31.5, 27.5)), Point((20.5, 17.5))]
+        assert list(expansion.free_geysers) == list(expansion.geysers)
+
+    @pytest.mark.parametrize(
+        "gas_building",
+        [
+            make_unit(200, UnitTypeId.REFINERY, at=(31.5, 27.5)),
+            make_unit(200, UnitTypeId.REFINERY, at=(31.5, 27.5), build_progress=0.25),
+            make_unit(
+                200, UnitTypeId.EXTRACTOR, at=(31.5, 27.5), alliance=Alliance.ENEMY, visibility=Visibility.IN_FOG
+            ),
+        ],
+        ids=["this player's", "going up", "an enemy's remembered in the fog"],
+    )
+    def test_a_geyser_with_a_gas_building_on_it_is_not_among_them(self, gas_building: raw_pb2.Unit) -> None:
+        expansion = self._expansion_with(gas_building)
+        assert [geyser.position for geyser in expansion.free_geysers] == [Point((20.5, 17.5))]
+
+    def test_a_gas_building_anywhere_else_takes_none(self) -> None:
+        expansion = self._expansion_with(make_unit(200, UnitTypeId.REFINERY, at=(40.5, 40.5)))
+        assert len(expansion.free_geysers) == 2
+
+
 class TestTheOrder:
     # A wall at x = 25 and 26 up to y = 50, and a wall at x = 48 and 49 the whole way up, beyond which nothing walks.
     _ROWS = _map_rows(80, 60, lambda x, y: (x in (25, 26) and y <= 50) or x in (48, 49))

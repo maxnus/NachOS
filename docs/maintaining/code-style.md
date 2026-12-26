@@ -22,6 +22,13 @@ codebases read alike. A new rule of style goes here, with an example from the co
   what it builds: `Footprint.square`, `Grid.zeros`. One that finds the instance at a position is named `at`:
   `Tile.at(point)`, the tile a point falls in. `of` names what selects part of a whole, `Units.of_type` and
   `AnyAreaEvent.of(area)`, or what reads something of a value, `_key_of`.
+- **A function names the kind of value it takes, where its name can**: `_expansion_is_free_to_take(expansion)` and
+  `Budget.start_plan_item(item)` in the planner demo bot, never `_is_free_to_take(expansion)` or `start(item)` (the
+  owner, review of #264).
+- **A function that turns one kind of value into another names both**: `_semita_path_to_tile_path`, never
+  `_tile_path_of`, and a method `to_` what it makes, `LinearProgram.to_matrix_form` as `BuildPlan.to_string`; a
+  classmethod of the kind it makes is `from_` the other, `PresolveOutcome.from_highs_status` (the owner, review of
+  #262).
 - **A leading underscore marks what a bot must not use**, not what another NachOS module must not call.
 
 ## Signatures
@@ -44,13 +51,22 @@ codebases read alike. A new rule of style goes here, with an example from the co
 - **No circular imports.** Where two modules would import each other, move what both need into a module of its own.
   A `TYPE_CHECKING` guard around an import that would be circular is the last resort.
 - **A value derived from a data object is a property on that object**, not a lookup its callers repeat.
+- **A function that takes an instance of a NachOS class with plain values is a method of that class**, in whatever
+  module it is needed: `form.maximize_with_highs(time_limit=3.0)`, not `maximize_with_highs(form, time_limit=3.0)`.
+  Functions that all take the same two objects are the methods of a class that holds both, as `PlannerStateReader`
+  holds the api and the model (the owner, three times on #239).
 - **Short functions**: extract a named helper rather than growing the caller. A function in `src` holds at most 30
   statements, as ruff's `PLR0915` counts them, which `ruff check` enforces; `tests` and `tools` are exempt. In the hot
   loop, extract the rare path, so that the common one makes no extra call: `Unit._update` calls `_update_alliance`
   only for a report whose alliance changed.
+- **A dataclass checks its fields in a `_validate` method, which `__post_init__` calls**, so that `__post_init__`
+  reads as the steps that set the object up, the check being one of them (the owner, review of #239).
 - **Values that do not belong together are assigned on lines of their own**: `units = ...` and `reader = ...`, never
   `units, reader = ..., ...`. Several are assigned at once only as the parts of one thing: a value taken apart
   (`x, y = point`), a corner's two coordinates (`left, bottom = int(within.x), int(within.y)`), or a swap.
+- **A blank line follows an `if` that returns early**, where more code follows, so that the guard stands apart from
+  what it guards: `BuildPlan.units_at_horizon` returns `{}` for a plan of no intervals, then a blank line, then reads
+  the last interval. Code from before the rule gets it as it is touched (the owner, review of #239).
 - **An enum's member is compared with `is`**, `circle.edge is Edge.SMOOTH`, never `==`, as everywhere in NachOS (the
   owner, review of #253).
 - **`__all__`** only where it earns its place — package `__init__.py` files that curate a public surface.

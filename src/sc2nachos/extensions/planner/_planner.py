@@ -1,0 +1,252 @@
+"""The build planner: what to make and when, for a reward the bot hands it."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from typing import TYPE_CHECKING, final
+
+from sc2nachos.extensions.planner._economy_model import EconomyModel
+from sc2nachos.extensions.planner._milp import Solver
+from sc2nachos.extensions.planner._planner_state_reader import PlannerStateReader
+from sc2nachos.extensions.planner._state_planner import NO_EXPECTED_LOSSES, NO_START_LIMITS, StatePlanner
+from sc2nachos.extensions.planner._terran_model import TerranModel
+from sc2nachos.gametime import GameTime
+from sc2nachos.ids import UnitTypeId
+from sc2nachos.match import Race
+
+if TYPE_CHECKING:
+    from sc2nachos import Api, Expansion
+    from sc2nachos.extensions.planner._build_plan import BuildPlan
+    from sc2nachos.extensions.planner._planner_state import PlannerState
+    from sc2nachos.extensions.planner._reward import Reward
+    from sc2nachos.extensions.planner._time_grid import TimeGrid
+    from sc2nachos.ids import UpgradeId
+
+
+@final
+class Planner:
+    """The build planner, for Terran: it works out what to make and when.
+
+    A bot hands `plan_now` a `Reward`, which says what units and upgrades are worth to it. The planner finds the plan
+    worth the most and returns it as a `BuildPlan`: the things to make, in order, each with the time it is expected to
+    start. A bot carries the plan out in that order, starting each thing as soon as it can pay for it, and asks for a
+    new plan as the game goes on. The planner gives no commands and holds no unit: where a structure goes and which
+    worker builds it stay the bot's. It plans with a `StatePlanner`, which a tool or a test with no game uses as it
+    is.
+
+    Build it once the game has started, in the bot's own object an api is given as `extensions`:
+
+    ```python
+    from sc2nachos import Api
+    from sc2nachos.extensions.planner import Planner
+
+
+    class Extensions:
+        def __init__(self, api: Api) -> None:
+            self.planner = Planner(api)
+
+
+    api = Api(extensions=Extensions)
+    ```
+
+    Its arguments say how the planner lays a plan out in time. Each has a default that suits a normal game.
+
+    `grid` is the grid of time intervals a plan is laid out on, by default `TimeGrid.doubling()`: short intervals at
+    first and longer ones later. Whatever a plan starts, it starts at the beginning of an interval, and a build counts
+    as done from the first boundary between intervals at or after its end.
+
+    `fluid_after` says for how long each thing is planned in whole numbers. The planner plans the near future exactly:
+    one barracks, then another. Further ahead it plans in fractions, 0.4 of a barracks, say, which is far faster to
+    solve and loses little, since the bot carries out only the first steps before it plans again. `fluid_after` is a
+    function that takes a unit type or an upgrade and returns the time from the plan's start after which it may be
+    planned in fractions, or `None` for the default; `GameTime.INFINITE` keeps it whole throughout. The default grows
+    with what the thing costs and shrinks as the income grows. At the income a game starts with, it is 60 seconds for
+    each 100 minerals and vespene: 4:00 for a command center, 2:30 for a factory or a starport, 2:00 for an upgrade of
+    100 and 100, 1:30 for a barracks or an orbital command, and 1:00 for a supply depot. At three times that income it
+    is a third of each, and it is never under 30 seconds. A longer time makes a plan exact further ahead, and the solve
+    slower.
+
+    `max_ignored_overrun_fraction` is how far a build may run into the next interval and still leave that interval
+    free for the next build of the same producer, as a fraction of the interval: by default a quarter. It matters where
+    a build time is not a whole number of intervals. On the default grid, SCVs then follow each other every 272 game
+    steps, as in the game, marauders every 476 for their 480, and marines every 408 for their 400. With 0 no overrun is
+    ignored, and with 1 every one is.
+
+    `unlock_fraction` is how much of a requirement must be done before what needs it may start, by default 1: no
+    starport before a whole factory. It matters only far ahead, where structures are planned in fractions. A lower value
+    lets that share of a factory unlock a starport. With 0 any fraction does: the solve is faster, but a plan may then
+    make units on a structure it never lists.
+
+    `spendable_income_fraction` is how much of an interval's income may pay for what starts in that interval, beside
+    what is in the bank at its start: by default a half. A thing the bot can afford in the first half of an interval
+    then counts as started at the interval's start, and one it can afford only later waits for the next, so a start is
+    at most half an interval early or late. With 0 every start waits until the bank alone pays for it, up to an interval
+    late, and with 1 every start is as early as it could be. It matters most where intervals are long.
+
+    `solver` is the `Solver` that finds a plan, HiGHS by default. With `solver_display` the solver prints its log of
+    each solve, which it does not by default. `gurobi_threads` is how many threads Gurobi solves on, one by default;
+    HiGHS takes no such number. `gurobi_presolve_with_highs` has Gurobi solve what HiGHS's presolve leaves of a plan's
+    program, which is what fits most plans into the size-limited license gurobipy comes with, and is the default;
+    without it Gurobi is handed the whole program, for a license that takes it.
+
+    What the planner assumes of the game:
+
+    - What each thing costs, how long it takes, the supply it takes and gives, what makes it and what it needs first
+      come from the game's data.
+    - A plan considers only what the reward values, what that needs, and the economy: SCVs, supply depots, command
+      centers, orbital commands and refineries.
+    - A unit counts as one type whatever form it is in, in the reward, the expected losses and the state alike: a flying
+      barracks as a barracks, a sieged tank as a siege tank, a rich refinery as a refinery. A hellbat counts as a
+      hellion, which needs no armory, so a plan makes hellions, and an armory only if the reward values one.
+    - Workers are pooled: the planner does not know which base a worker, a mineral field or a refinery is at, and takes
+      every worker to be able to work anywhere. How many mine and how many collect vespene is the plan's choice in each
+      interval, which the interval holds as its `miners` and `collectors`.
+    - What workers bring in, and how long a worker walks to build, is the `EconomyModel` handed to `plan_now`. A worker
+      that builds is away from its work from the walk to the structure, through the build, to the walk back, the last of
+      which it spends as any worker starting work does, at minerals or vespene alike.
+    - A command center that morphs trains no SCV meanwhile. A reactor lets its host make two units at a time. A tech lab
+      makes the units that need one, and researches by itself.
+    - A new command center brings the mineral fields and the geysers of the next of the `expansions` handed to
+      `plan_now`, its fields from the `EconomyModel`'s `new_base_walk_time` after it is done. With none, a plan starts
+      no command center.
+
+    Raises `ValueError` for a player of a race other than Terran, a `max_ignored_overrun_fraction`, an
+    `unlock_fraction` or a `spendable_income_fraction` outside 0 to 1, or a `gurobi_threads` below 1; `NotPlayingError`
+    if built before the game starts; and, for `Solver.GUROBI`, `ImportError` without gurobipy and highspy installed and
+    `RuntimeError` where Gurobi cannot start, as without a license.
+    """
+
+    __slots__ = ("_api", "_plan", "_state_planner", "_state_reader")
+
+    def __init__(
+        self,
+        api: Api[object],
+        *,
+        grid: TimeGrid | None = None,
+        fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
+        max_ignored_overrun_fraction: float = 0.25,
+        unlock_fraction: float = 1.0,
+        spendable_income_fraction: float = 0.5,
+        solver: Solver = Solver.HIGHS,
+        solver_display: bool = False,
+        gurobi_threads: int = 1,
+        gurobi_presolve_with_highs: bool = True,
+    ) -> None:
+        if api.player.race is not Race.TERRAN:
+            raise ValueError(f"the planner plans for Terran alone, and this player is {api.player.race.name}")
+        self._api = api
+        self._state_planner = StatePlanner(
+            api.data,
+            grid=grid,
+            fluid_after=fluid_after,
+            max_ignored_overrun_fraction=max_ignored_overrun_fraction,
+            unlock_fraction=unlock_fraction,
+            spendable_income_fraction=spendable_income_fraction,
+            solver=solver,
+            solver_display=solver_display,
+            gurobi_threads=gurobi_threads,
+            gurobi_presolve_with_highs=gurobi_presolve_with_highs,
+        )
+        # The same model as the state planner's, built again: an extension reads no private attribute off another
+        # object, and the model is no public name for the state planner to hand out.
+        self._state_reader = PlannerStateReader(api, TerranModel(api.data))
+        self._plan: BuildPlan | None = None
+
+    @property
+    def grid(self) -> TimeGrid:
+        """The grid of time intervals plans start on."""
+        return self._state_planner.grid
+
+    @property
+    def plan(self) -> BuildPlan | None:
+        """The plan `plan_now` found last, or `None` before it found one."""
+        return self._plan
+
+    def read_state(self) -> PlannerState:
+        """The state of the game now, as the planner reads it: what `plan_now` plans from unless handed another."""
+        return self._state_reader.read_state()
+
+    def has_production_not_shown(self) -> bool:
+        """Whether a command that costs minerals or vespene went out to one of this player's units lately and the
+        observation may not show it yet. `read_state` reads the observation, so it leaves out what such a command
+        makes, and a plan from it would make that again: a bot plans once this is false."""
+        abilities = self._api.data.abilities
+        return any(
+            (ability := abilities.get(command.ability)) is not None
+            and bool(ability.cost.minerals or ability.cost.vespene)
+            for unit in self._api.units.own
+            for command in unit.pending_commands
+        )
+
+    def plan_now(
+        self,
+        reward: Reward,
+        *,
+        horizon: GameTime = GameTime(minutes=5),
+        state: PlannerState | None = None,
+        economy: EconomyModel = EconomyModel(),
+        expected_losses: Mapping[UnitTypeId, int] = NO_EXPECTED_LOSSES,
+        start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
+        expansions: Sequence[Expansion] = (),
+        time_limit: float | None = 3.0,
+        node_limit: int | None = None,
+        relative_gap: float = 1e-4,
+    ) -> BuildPlan | None:
+        """The plan worth the most by `reward`, or `None` if the solver finds no plan within its limits. `plan` holds
+        the last plan found, so a call that finds none leaves it as it was.
+
+        `horizon` is how far ahead the plan looks, 5 minutes by default. Nothing that pays back only after the horizon
+        is planned unless the reward values it directly, an expansion for one. A longer horizon takes longer to solve.
+
+        `state` is the state of the game the plan starts from: by default what `read_state()` reads now. Its time is the
+        plan's start.
+
+        `economy` says what workers bring in and how long they walk to build.
+
+        `expected_losses` is the units the bot is sure to lose shortly, how many of each type: a barracks about to
+        fall, say. The plan starts without them: they make nothing, are worth nothing, take no supply and give none.
+        Nothing else changes: what such a unit is making stays in the plan, and so do the mineral fields and gas
+        buildings, since the state does not say which unit they belong to. A bot that loses a whole base changes the
+        `state` it hands over instead.
+
+        `start_limits` is the most a plan may start of a unit type or an upgrade, none for 0, not counting what is
+        already in production. It is for what the bot will not make: a reactor it does not build, or an orbital command
+        it does not morph. Two types that count as one unit take the lower of their limits, and a limit on something the
+        plan would not make anyway does nothing.
+
+        `expansions` are the expansions the bot means to take next, from `api.expansions`, in the order it means to take
+        them, without those already being built on. A plan starts at most that many command centers: the first brings
+        the mineral fields left and the free geysers of the first expansion, and so on. An expansion with a townhall on
+        it already, anyone's, is left out. With none, the default, a plan starts no command center. A command center
+        already going up, or one a worker is on its way to build, needs no entry: the state holds what it brings, which
+        is nothing for one built at no expansion.
+
+        `time_limit`, `node_limit` and `relative_gap` say when the solve may stop. `plan_now` solves before it returns,
+        so a turn that plans is that much longer. `time_limit` is the most seconds of wall-clock time the solve may
+        take, 3 by default, and `node_limit` the most nodes of branching; `None` for either is no limit. A node limit
+        gives the same plan on every machine, and a time limit does not. Before either, the solve stops once the plan is
+        proven within `relative_gap` of the best there is, as a share of what the plan is worth: 0.0001 by default. A
+        larger gap ends the solve sooner, with a plan that may be worth that much less.
+
+        Raises `ValueError` for a unit type or an upgrade in the reward that Terran does not make; a horizon not longer
+        than 0; a `time_limit` or `node_limit` not above 0; a negative `relative_gap`, expected loss or start limit;
+        more expected losses of a type than the state has alive; a negative time from `fluid_after` or from `economy`'s
+        `builder_walk_time`; a factor from the reward's `time_factor`, or from a term's `time_factor` or
+        `count_factor`, that is negative or not finite; or a `state` holding a unit in production that Terran does not
+        make.
+        """
+        plan = self._state_planner.plan(
+            reward,
+            self.read_state() if state is None else state,
+            horizon=horizon,
+            economy=economy,
+            expected_losses=expected_losses,
+            start_limits=start_limits,
+            planned_expansions=self._state_reader.planned_expansions_of(expansions),
+            time_limit=time_limit,
+            node_limit=node_limit,
+            relative_gap=relative_gap,
+        )
+        if plan is not None:
+            self._plan = plan
+        return plan

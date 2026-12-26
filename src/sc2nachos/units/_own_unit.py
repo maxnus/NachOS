@@ -286,10 +286,12 @@ class OwnUnit[K: UnitType.AnyType](Unit[K]):
         game's tables give as a maker of a unit, and 0 for anything else, an SCV and a larva among them, which make no
         unit from a queue. A warp gate reads 1, though it warps in without one. Whether the structure is finished is
         left out. A reactor counts once finished, since the game names a structure's add-on only then (in game): a
-        barracks building its reactor reads 1."""
+        barracks building its reactor reads 1. Nor does it count while its host still shows the order that built it,
+        as in the observation where it first reads finished, since the host refuses a train until then (in game, tool
+        `sweep_orders`): fewer `orders` than this leave room for a train."""
         if self.type_id not in self._tracker.game_data._unit_trainers:
             return 0
-        return 2 if self._has_add_on_of(UnitType.AnyReactor) else 1
+        return 2 if self._has_add_on_of(UnitType.AnyReactor) and not self.is_doing(AbilityId.BUILD_REACTOR) else 1
 
     @property
     def add_on(self: OwnUnit[UnitType.AnyBarracks | UnitType.AnyFactory | UnitType.AnyStarport]) -> OwnUnit[Any] | None:

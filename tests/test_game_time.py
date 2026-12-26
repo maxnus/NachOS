@@ -62,16 +62,25 @@ class TestConversions:
             ({"seconds": 1.0, "normal_seconds": 1.0}, "seconds and normal_seconds"),
             ({"steps": 96, "normal_seconds": 1.0}, "steps and normal_seconds"),
             ({"steps": 0, "seconds": 0, "normal_seconds": 0}, "steps and seconds and normal_seconds"),
+            ({"seconds": 30.0, "minutes": 1.0}, "seconds and minutes"),
+            ({"normal_seconds": 1.0, "minutes": 1.0}, "normal_seconds and minutes"),
+            ({"steps": 96, "minutes": 1.0}, "steps and minutes"),
         ],
     )
     def test_takes_exactly_one_unit(self, units, given):
         """A zero counts as given."""
-        with pytest.raises(TypeError, match=f"exactly one of steps, seconds and normal_seconds, not {given}$"):
+        with pytest.raises(TypeError, match=f"exactly one of steps, seconds, normal_seconds and minutes, not {given}$"):
             GameTime(**units)
 
     def test_takes_no_other_unit(self):
         with pytest.raises(TypeError):
-            GameTime(minutes=1)  # type: ignore[call-overload]
+            GameTime(hours=1)  # type: ignore[call-overload]
+
+    def test_a_minute_is_60_seconds_at_the_faster_speed(self):
+        assert GameTime(minutes=1) == GameTime(seconds=60) == GameTime(steps=1344)
+        assert GameTime(minutes=2.5) == GameTime(seconds=150)
+        assert GameTime(steps=2016).minutes == 1.5
+        assert GameTime.INFINITE.minutes == math.inf
 
     def test_each_unit_makes_the_same_time(self):
         assert GameTime(steps=2688) == GameTime(seconds=120) == GameTime(normal_seconds=168)
@@ -146,6 +155,36 @@ class TestInfinite:
         ):
             assert math.isnan(undefined.steps)
             assert undefined != undefined
+
+
+class TestToWhole:
+    @pytest.mark.parametrize(
+        ("time", "steps"),
+        [
+            (GameTime(seconds=1 / 3) * 300, 2240),
+            (GameTime(seconds=720.0000000000001), 16128),
+            (GameTime(steps=16127.999999999998), 16128),
+            (GameTime(steps=-0.0000001), 0),
+        ],
+    )
+    def test_a_time_a_hair_beside_a_step_is_that_step(self, time, steps):
+        assert not time.is_integer()
+        assert time.to_whole().steps == steps
+        assert time.to_whole().is_integer()
+
+    @pytest.mark.parametrize("steps", [3.5, 22.4, 96, 16128.00001, -3.4])
+    def test_a_time_farther_from_a_step_than_the_tolerance_is_itself(self, steps):
+        assert GameTime(steps=steps).to_whole().steps == steps
+
+    def test_the_tolerance_is_counted_in_steps(self):
+        assert GameTime(steps=22.4).to_whole(tolerance=0.5).steps == 22
+        assert GameTime(steps=22.6).to_whole(tolerance=0.5).steps == 23
+        assert GameTime(steps=22.5).to_whole(tolerance=0.5).steps == 22.5
+        assert GameTime(steps=16128.0000001).to_whole(tolerance=1e-9).steps == 16128.0000001
+
+    def test_a_time_not_finite_is_itself(self):
+        assert GameTime.INFINITE.to_whole() == GameTime.INFINITE
+        assert math.isnan((GameTime.INFINITE - GameTime.INFINITE).to_whole().steps)
 
 
 class TestNearestStep:

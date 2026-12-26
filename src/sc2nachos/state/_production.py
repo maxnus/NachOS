@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, final
 
 from sc2nachos.gamedata import Attribute, CommandBehavior
 from sc2nachos.gametime import GameTime
+from sc2nachos.geometry import Point
 from sc2nachos.ids import AbilityId, UnitTypeId, UpgradeId
 from sc2nachos.state._in_production import InProduction
 from sc2nachos.state._research import Research
@@ -14,6 +15,8 @@ from sc2nachos.units import UnitType
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping
+
+    from s2clientprotocol import raw_pb2
 
     from sc2nachos.gamedata import AbilityData, GameData, UnitTypeData
     from sc2nachos.units import OwnUnit
@@ -75,7 +78,8 @@ class _Production:
                     )
             elif product is not None and not (row.needs_placement and _construction_has_started(unit)):
                 progress = _order_progress(row, unit.type_id, order.progress)
-                if (item := _made_by_order(product, unit, progress, game_data)) is not None:
+                position = _position_aimed_at(unit, order)
+                if (item := _made_by_order(product, unit, progress, position, game_data)) is not None:
                     self._items.append(item)
 
 
@@ -86,29 +90,51 @@ def _going_up(unit: OwnUnit[Any], game_data: GameData) -> InProduction:
     is done (in game)."""
     if unit.type_id in UnitType.GatewayUnit.type_ids:
         warp_in = unit._tracker.warp_in_tracker.progress_of(unit)
-        return InProduction(unit.type_id, warp_in.fraction, warp_in.total_time, warp_in.time_left, None, unit)
+        return InProduction(
+            unit.type_id, warp_in.fraction, warp_in.total_time, warp_in.time_left, None, unit, unit.position
+        )
     row = game_data.units[unit.type_id]
     build_progress = unit._latest_report.build_progress
     total_time, time_left = _total_time_and_time_left(row, build_progress)
     builder = unit.builder if Attribute.STRUCTURE in row.attributes else None
-    return InProduction(unit.type_id, build_progress, total_time, time_left, builder, unit)
+    return InProduction(unit.type_id, build_progress, total_time, time_left, builder, unit, unit.position)
+
+
+def _position_aimed_at(unit: OwnUnit[Any], order: raw_pb2.UnitOrder) -> Point | None:
+    """The point `unit`'s `order` is aimed at, or where the unit it is aimed at stands: `None` for an order aimed at
+    nothing, and for one aimed at a unit the game names by no tag it reports."""
+    match order.WhichOneof("target"):
+        case "target_world_space_pos":
+            point = order.target_world_space_pos
+            return Point((point.x, point.y))
+        case "target_unit_tag":
+            target = unit._unit_target_of_order(order)
+            return None if target is None else target.position
+        case _:
+            return None
 
 
 def _made_by_order(
-    product: UnitTypeId, producer: OwnUnit[Any], progress: float | None, game_data: GameData
+    product: UnitTypeId, producer: OwnUnit[Any], progress: float | None, position: Point | None, game_data: GameData
 ) -> InProduction | None:
-    """A `product` of `producer`'s order at `progress`, or, where the order reports none, at the progress of
-    `producer`'s morph, `None` where it shows none under way, as a lair still showing the lair morph does in its last
-    step (in game)."""
+    """A `product` of `producer`'s order at `progress` and aimed at `position`, or, where the order reports no
+    progress, at the progress of `producer`'s morph, `None` where it shows none under way, as a lair still showing the
+    lair morph does in its last step (in game)."""
     if progress is None:
         morph_progress = producer.morph_progress
         if morph_progress is None:
             return None
         return InProduction(
-            product, morph_progress.fraction, morph_progress.total_time, morph_progress.time_left, producer, None
+            product,
+            morph_progress.fraction,
+            morph_progress.total_time,
+            morph_progress.time_left,
+            producer,
+            None,
+            position,
         )
     total_time, time_left = _total_time_and_time_left(game_data.units[product], progress)
-    return InProduction(product, progress, total_time, time_left, producer, None)
+    return InProduction(product, progress, total_time, time_left, producer, None, position)
 
 
 def _total_time_and_time_left(row: UnitTypeData, progress: float) -> tuple[GameTime, GameTime]:

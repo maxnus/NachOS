@@ -39,6 +39,7 @@ from support import (
     make_bytes,
     make_game_info,
     make_observation,
+    make_order,
     make_response,
     make_tables,
     make_tracker,
@@ -87,6 +88,7 @@ _MAKING_TABLES = make_tables(
     ),
     _row(UnitTypeId.SCV, minerals=50, build_time=272.0),
     _row(UnitTypeId.SUPPLY_DEPOT, structure=True, minerals=100, build_time=480.0),
+    _row(UnitTypeId.REFINERY, structure=True, minerals=75, build_time=480.0),
     _row(UnitTypeId.COMMAND_CENTER, structure=True, minerals=400, build_time=1590.0),
     _row(UnitTypeId.ORBITAL_COMMAND, structure=True, minerals=550, build_time=560.0),
     _row(UnitTypeId.HATCHERY, structure=True, minerals=300, build_time=1590.0),
@@ -114,6 +116,11 @@ _MAKING_TABLES = make_tables(
         data_pb2.AbilityData(
             ability_id=AbilityId.SCV_BUILD_SUPPLY_DEPOT.game_id,
             target=data_pb2.AbilityData.Target.Point,
+            is_building=True,
+        ),
+        data_pb2.AbilityData(
+            ability_id=AbilityId.SCV_BUILD_REFINERY.game_id,
+            target=data_pb2.AbilityData.Target.Unit,
             is_building=True,
         ),
         data_pb2.AbilityData(ability_id=AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND.game_id),
@@ -151,14 +158,6 @@ def _done(tag: int, unit_type: UnitTypeId, *orders: raw_pb2.UnitOrder, **fields:
     return make_unit(tag, unit_type, orders=orders, build_progress=1.0, **fields)
 
 
-def _making(ability: int, progress: float = 0.0, at: tuple[float, float] | None = None) -> raw_pb2.UnitOrder:
-    """An order a unit shows, `progress` along, aimed at the point `at` if given."""
-    order = raw_pb2.UnitOrder(ability_id=game_id_of(ability), progress=progress)
-    if at is not None:
-        order.target_world_space_pos.x, order.target_world_space_pos.y = at
-    return order
-
-
 def _made(state: _State, unit_type: UnitTypeId) -> list[tuple[int | None, int | None, float]]:
     """For each `unit_type` in production, the tag of what makes it and of the unit itself, and its progress."""
     return [
@@ -171,6 +170,11 @@ def _made(state: _State, unit_type: UnitTypeId) -> list[tuple[int | None, int | 
     ]
 
 
+def _positions(state: _State, unit_type: UnitTypeId) -> list[Point | None]:
+    """Where each `unit_type` in production stands or is to stand."""
+    return [item.position for item in state.production.of_types({unit_type})]
+
+
 def _timed(state: _State, unit_type: UnitTypeId) -> list[tuple[float, float]]:
     """For each `unit_type` in production, the steps the whole of it takes and the steps it has left."""
     return [(item.total_time.steps, item.time_left.steps) for item in state.production.of_types({unit_type})]
@@ -181,7 +185,13 @@ class TestProduction:
         train = AbilityId.BARRACKS_TRAIN_MARINE
         state = _Game(tables=_MAKING_TABLES).observe(
             units=[
-                _done(1, UnitTypeId.BARRACKS, _making(train, 0.5), _making(train, 0.25), add_on_tag=2),
+                _done(
+                    1,
+                    UnitTypeId.BARRACKS,
+                    make_order(train, progress=0.5),
+                    make_order(train, progress=0.25),
+                    add_on_tag=2,
+                ),
                 _done(2, UnitTypeId.REACTOR_BARRACKS),
             ]
         )
@@ -191,7 +201,7 @@ class TestProduction:
     def test_a_train_queued_behind_another_has_all_its_time_left(self) -> None:
         train = AbilityId.BARRACKS_TRAIN_MARINE
         state = _Game(tables=_MAKING_TABLES).observe(
-            units=[_done(1, UnitTypeId.BARRACKS, _making(train, 0.5), _making(train))]
+            units=[_done(1, UnitTypeId.BARRACKS, make_order(train, progress=0.5), make_order(train))]
         )
         assert _timed(state, UnitTypeId.MARINE) == [(400, 200), (400, 400)]
 
@@ -200,21 +210,21 @@ class TestProduction:
         964 (in game)."""
         train = AbilityId.STARGATE_TRAIN_VOID_RAY
         game = _Game(tables=_MAKING_TABLES)
-        begun = game.observe(units=[_done(1, UnitTypeId.STARGATE, _making(train, 1 / 963.2))])
+        begun = game.observe(units=[_done(1, UnitTypeId.STARGATE, make_order(train, progress=1 / 963.2))])
         assert _timed(begun, UnitTypeId.VOID_RAY) == [(964, 963)]
-        ending = game.observe(962, units=[_done(1, UnitTypeId.STARGATE, _making(train, 963 / 963.2))])
+        ending = game.observe(962, units=[_done(1, UnitTypeId.STARGATE, make_order(train, progress=963 / 963.2))])
         assert _timed(ending, UnitTypeId.VOID_RAY) == [(964, 1)]
 
     def test_an_egg_is_what_it_becomes_made_by_the_egg_with_its_time_left(self) -> None:
         state = _Game(tables=_MAKING_TABLES).observe(
-            units=[_done(1, UnitTypeId.EGG, _making(AbilityId.LARVA_MORPH_DRONE, 0.375))]
+            units=[_done(1, UnitTypeId.EGG, make_order(AbilityId.LARVA_MORPH_DRONE, progress=0.375))]
         )
         assert _made(state, UnitTypeId.DRONE) == [(1, None, 0.375)]
         assert _timed(state, UnitTypeId.DRONE) == [(272, 170)]
         assert _made(state, UnitTypeId.EGG) == []
 
     def test_a_worker_on_its_way_to_build_is_one_until_the_structure_stands_which_its_builder_makes(self) -> None:
-        build = _making(AbilityId.SCV_BUILD_SUPPLY_DEPOT, at=(20.0, 20.0))
+        build = make_order(AbilityId.SCV_BUILD_SUPPLY_DEPOT, at=(20.0, 20.0))
         game = _Game(tables=_MAKING_TABLES)
         walking = game.observe(units=[_done(1, UnitTypeId.SCV, build, at=(10.0, 10.0))])
         assert _made(walking, UnitTypeId.SUPPLY_DEPOT) == [(1, None, 0.0)]
@@ -224,6 +234,47 @@ class TestProduction:
         assert _made(building, UnitTypeId.SUPPLY_DEPOT) == [(1, 2, 0.25)]
         assert _timed(building, UnitTypeId.SUPPLY_DEPOT) == [(480, 360)]
 
+    def test_a_build_stands_where_its_order_is_aimed_until_the_structure_stands_there(self) -> None:
+        build = make_order(AbilityId.SCV_BUILD_SUPPLY_DEPOT, at=(20.0, 20.0))
+        game = _Game(tables=_MAKING_TABLES)
+        walking = game.observe(units=[_done(1, UnitTypeId.SCV, build, at=(10.0, 10.0))])
+        assert _positions(walking, UnitTypeId.SUPPLY_DEPOT) == [Point((20.0, 20.0))]
+        depot = make_unit(2, UnitTypeId.SUPPLY_DEPOT, at=(20.0, 20.0), build_progress=0.25)
+        building = game.observe(16, units=[_done(1, UnitTypeId.SCV, build, at=(19.0, 20.0)), depot])
+        assert _positions(building, UnitTypeId.SUPPLY_DEPOT) == [Point((20.0, 20.0))]
+
+    def test_each_of_a_worker_s_builds_not_begun_stands_where_its_own_order_is_aimed(self) -> None:
+        first = make_order(AbilityId.SCV_BUILD_SUPPLY_DEPOT, at=(20.0, 20.0))
+        second = make_order(AbilityId.SCV_BUILD_SUPPLY_DEPOT, at=(30.0, 24.0))
+        state = _Game(tables=_MAKING_TABLES).observe(units=[_done(1, UnitTypeId.SCV, first, second)])
+        assert _positions(state, UnitTypeId.SUPPLY_DEPOT) == [Point((20.0, 20.0)), Point((30.0, 24.0))]
+
+    def test_a_refinery_not_begun_stands_where_the_geyser_its_order_is_aimed_at_does(self) -> None:
+        geyser = make_unit(7, UnitTypeId.VESPENE_GEYSER, at=(31.5, 27.5), alliance=Alliance.NEUTRAL)
+        build = make_order(AbilityId.SCV_BUILD_REFINERY, at_unit_tag=7)
+        state = _Game(tables=_MAKING_TABLES).observe(units=[_done(1, UnitTypeId.SCV, build), geyser])
+        assert _positions(state, UnitTypeId.REFINERY) == [Point((31.5, 27.5))]
+
+    def test_a_refinery_whose_geyser_the_game_reports_under_no_tag_stands_nowhere_known(self) -> None:
+        build = make_order(AbilityId.SCV_BUILD_REFINERY, at_unit_tag=7)
+        state = _Game(tables=_MAKING_TABLES).observe(units=[_done(1, UnitTypeId.SCV, build)])
+        assert _positions(state, UnitTypeId.REFINERY) == [None]
+
+    def test_a_train_and_a_morph_are_aimed_at_nothing_and_stand_nowhere(self) -> None:
+        state = _Game(tables=_MAKING_TABLES).observe(
+            units=[
+                _done(1, UnitTypeId.BARRACKS, make_order(AbilityId.BARRACKS_TRAIN_MARINE, progress=0.5)),
+                _done(2, UnitTypeId.EGG, make_order(AbilityId.LARVA_MORPH_DRONE, progress=0.375)),
+            ]
+        )
+        assert _positions(state, UnitTypeId.MARINE) == [None]
+        assert _positions(state, UnitTypeId.DRONE) == [None]
+
+    def test_a_structure_going_up_by_itself_stands_where_it_is(self) -> None:
+        pylon = make_unit(1, UnitTypeId.PYLON, at=(14.0, 18.0), build_progress=0.5)
+        state = _Game(tables=_MAKING_TABLES).observe(units=[pylon])
+        assert _positions(state, UnitTypeId.PYLON) == [Point((14.0, 18.0))]
+
     def test_a_structure_nobody_builds_goes_up_by_itself(self) -> None:
         pylon = make_unit(1, UnitTypeId.PYLON, build_progress=0.5)
         state = _Game(tables=_MAKING_TABLES).observe(units=[pylon])
@@ -231,7 +282,7 @@ class TestProduction:
         assert _timed(state, UnitTypeId.PYLON) == [(400, 200)]
 
     def test_a_zerg_structure_going_up_is_made_by_the_drone_that_became_it(self) -> None:
-        build = _making(AbilityId.DRONE_MORPH_SPAWNING_POOL, at=(20.5, 20.5))
+        build = make_order(AbilityId.DRONE_MORPH_SPAWNING_POOL, at=(20.5, 20.5))
         game = _Game(tables=_MAKING_TABLES)
         game.observe(units=[_done(1, UnitTypeId.DRONE, build, at=(19.0, 20.5))])
         pool = make_unit(2, UnitTypeId.SPAWNING_POOL, at=(20.5, 20.5), build_progress=0.25)
@@ -243,7 +294,7 @@ class TestProduction:
         """As the game shows it: the host's order is aimed at the host's own center, and the host names its add-on
         only once the add-on is finished (in game)."""
         game = _Game(tables=_MAKING_TABLES)
-        build = _making(AbilityId.BUILD_REACTOR, at=(20.5, 20.5))
+        build = make_order(AbilityId.BUILD_REACTOR, at=(20.5, 20.5))
         ordered = game.observe(units=[_done(1, UnitTypeId.BARRACKS, build, at=(20.5, 20.5))])
         assert _made(ordered, UnitTypeId.REACTOR_BARRACKS) == [(1, None, 0.0)]
         assert _timed(ordered, UnitTypeId.REACTOR_BARRACKS) == [(800, 800)]
@@ -268,7 +319,7 @@ class TestProduction:
     def test_a_structure_morphing_is_what_it_becomes_at_its_morph_progress(self) -> None:
         game = _Game(tables=_MAKING_TABLES)
         game.observe(0, units=[_done(1, UnitTypeId.COMMAND_CENTER)])
-        morph = _making(AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND)
+        morph = make_order(AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND)
         state = game.observe(140, units=[_done(1, UnitTypeId.COMMAND_CENTER, morph)])
         assert _made(state, UnitTypeId.ORBITAL_COMMAND) == [(1, None, 0.25)]
         assert _timed(state, UnitTypeId.ORBITAL_COMMAND) == [(560, 420)]
@@ -276,21 +327,21 @@ class TestProduction:
     def test_a_cocoon_is_what_it_becomes_at_its_morph_progress(self) -> None:
         game = _Game(tables=_MAKING_TABLES)
         game.observe(0, units=[_done(1, UnitTypeId.ZERGLING)])
-        morph = _making(AbilityId.ZERGLING_MORPH_BANELING)
+        morph = make_order(AbilityId.ZERGLING_MORPH_BANELING)
         state = game.observe(80, units=[_done(1, UnitTypeId.BANELING_COCOON, morph)])
         assert _made(state, UnitTypeId.BANELING) == [(1, None, 0.25)]
         assert _timed(state, UnitTypeId.BANELING) == [(320, 240)]
 
     def test_a_morph_under_way_in_the_first_observation_was_not_seen_to_begin(self) -> None:
         """No game has one, since a game's first observation shows nothing morphing."""
-        morph = _making(AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND)
+        morph = make_order(AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND)
         state = _Game(tables=_MAKING_TABLES).observe(units=[_done(1, UnitTypeId.COMMAND_CENTER, morph)])
         with pytest.raises(NotReportedError, match="not seen to begin"):
             _ = state.production
 
     def test_a_lair_still_showing_its_morph_in_its_last_step_is_one_lair_going_up(self) -> None:
         """A hatchery reads a lair, unfinished, a step before it is done, and still shows the lair morph (in game)."""
-        morph = _making(AbilityId.HATCHERY_MORPH_LAIR)
+        morph = make_order(AbilityId.HATCHERY_MORPH_LAIR)
         game = _Game(tables=_MAKING_TABLES)
         game.observe(0, units=[_done(1, UnitTypeId.HATCHERY)])
         game.observe(1, units=[_done(1, UnitTypeId.HATCHERY, morph)])
@@ -325,7 +376,7 @@ class TestProduction:
         assert _timed(state, UnitTypeId.ARCHON) == [(192, 96)]
 
     def test_a_free_order_that_makes_a_form_is_none(self) -> None:
-        siege = _making(RawAbilityId.SiegeMode_SiegeMode)
+        siege = make_order(RawAbilityId.SiegeMode_SiegeMode)
         state = _Game(tables=_MAKING_TABLES).observe(units=[_done(1, UnitTypeId.SIEGE_TANK_SIEGED, siege)])
         assert _made(state, UnitTypeId.SIEGE_TANK_SIEGED) == []
 
@@ -335,8 +386,8 @@ class TestProduction:
         assert _made(state, UnitTypeId.ZEALOT) == []
 
     def test_each_research_running_or_queued_is_one_by_upgrade_with_its_structure_progress_and_time(self) -> None:
-        weapons = _making(AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_WEAPONS_1, 0.25)
-        armor = _making(AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_ARMOR_1)
+        weapons = make_order(AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_WEAPONS_1, progress=0.25)
+        armor = make_order(AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_ARMOR_1)
         bays = [_done(1, UnitTypeId.ENGINEERING_BAY, weapons, armor), _done(2, UnitTypeId.ENGINEERING_BAY)]
         researches = _Game(tables=_MAKING_TABLES).observe(units=bays).production.researches
         assert [
@@ -350,7 +401,7 @@ class TestProduction:
         assert UpgradeId.TERRAN_INFANTRY_WEAPONS_2 not in researches
 
     def test_the_researches_cannot_be_changed_through_what_is_handed_out(self) -> None:
-        weapons = _making(AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_WEAPONS_1, 0.25)
+        weapons = make_order(AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_WEAPONS_1, progress=0.25)
         state = _Game(tables=_MAKING_TABLES).observe(units=[_done(1, UnitTypeId.ENGINEERING_BAY, weapons)])
         handed_out = cast("dict[UpgradeId, Research]", state.production.researches)
         with pytest.raises(TypeError):

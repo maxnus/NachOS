@@ -128,6 +128,13 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
 - Over 100 random pairs of tiles on PylonAIE_v4, its distance was 0.89 to 1.12 times that of `Grid.cheapest_paths_from`,
   0.95 at the median. The two pairs it answered 0 for, where the grid has a path, ended inside the computer's
   structures, which the start's grid leaves open (tool `sweep_requests`, build 75689).
+- An SCV ordered to build takes about 8 seconds from a main's mineral line to its natural's townhall site, and 2 to 3 to
+  a structure in its main, from the order until the structure is first seen. In the planner example bot's games, whose
+  structures stand within some 10 of its main's townhall, the first command center of a game, at the natural, took a
+  median 7.9 s, from 6.9 on MagannathaAIE_v2 to 9.0 on TorchesAIE_v4 (168 games), and the second, at the third base,
+  9.9. 4,061 depots, barracks, refineries and engineering bays given to an SCV from the mineral line took a median
+  2.3 s and 90% of them at most 3.9, refineries a median 1.3 (in game, the example bot of #264 at Cheater 3, build
+  75689).
 - PylonAIE_v4 has two rich geysers, each the one geyser of a base, and neither in sight from a start (corpus).
 - UltraloveAIE_v2 has neutral critters, `CleaningBot` and `LabBot`, which `show_map` brings into sight (tool
   `sweep_townhall_placement`): two of each, ground units of radius 0.375 and 10 health that wander. The placement query
