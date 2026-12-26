@@ -51,6 +51,10 @@ codebases read alike. A new rule of style goes here, with an example from the co
 - **No circular imports.** Where two modules would import each other, move what both need into a module of its own.
   A `TYPE_CHECKING` guard around an import that would be circular is the last resort.
 - **A value derived from a data object is a property on that object**, not a lookup its callers repeat.
+- **A function that takes an instance of a NachOS class with plain values is a method of that class**, in whatever
+  module it is needed: `model._add_on_of(item)`, not `_add_on_of(model, item)`. Functions that all take the same two
+  objects are the methods of a class that holds both, as `PlannerStateReader` holds the api and the model (the owner,
+  three times on #239).
 - **Short functions**: extract a named helper rather than growing the caller. A function in `src` holds at most 30
   statements, as ruff's `PLR0915` counts them, which `ruff check` enforces; `tests` and `tools` are exempt. In the hot
   loop, extract the rare path, so that the common one makes no extra call: `Unit._update` calls `_update_alliance`

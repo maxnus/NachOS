@@ -80,7 +80,7 @@ rows of the table below and a few sentences of the decisions, can be run again f
    the own army is worth against it from the unit profiles' effectiveness matrix, is a minimum and so concave; it
    flipped the toy from 50 marauders against armored to 168 marines against air, and ramped marines ahead of air
    forecast for 4:00. Scenarios combine by expectation or by worst case, both concave. A bad matchup is a linear
-   penalty or a loss rate, never a capped one.
+   penalty, never a capped one.
 6. **Expected losses are units a plan starts without** (the owner, 2026-12-25, Open 21, which reverses what stood
    here): `plan_now(expected_losses=...)` takes how many units of each type the bot is sure to lose shortly, and the
    plan starts from the state less those. Until then losses were survival factors on completions, per type and
@@ -111,8 +111,8 @@ rows of the table below and a few sentences of the decisions, can be run again f
     refineries a base, one add-on a barracks, one of each upgrade, supply 200, and room to build near a base once the
     map supplies it.
 11. **Every input is visible and the bot's to change** (the owner, review of #239). What the game shows is a public
-    `PlannerState`, which `Planner.state` reads and `plan_now(state=...)` takes back changed, a base about to fall left
-    out, say; it holds only what the game shows, never an assumption. What the bot assumes is an `EconomyModel` handed
+    `PlannerState`, which `Planner.read_state()` reads and `plan_now(state=...)` takes back changed, a base about to
+    fall left out, say; it holds only what the game shows, never an assumption. What the bot assumes is an `EconomyModel` handed
     to each `plan_now`: what each worker at a field or a refinery brings in a second, a list from the first worker on,
     the MULEs' income and the walks; and `expected_losses`, the `expansions` to take next and `start_limits` beside it,
     the most a plan may start of a unit type or an upgrade, none for 0 (the owner, 2026-11-19, over
@@ -161,7 +161,7 @@ the package could move to one of its own unchanged.
 class Extensions:
     def __init__(self, api: Api[object]) -> None:
         self.speed_mining = SpeedMining(api)
-        self.planner = Planner(api, grid=Grid.doubling(GameTime(seconds=2)), replan=Replan(interval=...))
+        self.planner = Planner(api, grid=TimeGrid.doubling())  # phase 3 adds how it plans again
 ```
 
 - `_model.py`: the items the race can make, read from `api.data`: cost, build time, supply used and provided,
@@ -680,6 +680,24 @@ file as it was at `807304c`.
       2026-12-26: "Yes, make the two classes". Each holds the variables, and `PlanProgram` calls
       `PlanConstraints(variables).add_to_program()` and `PlanReward(variables).build_expression()`. It reverses
       "the constraints are functions over a `PlanVariables`" of decision 21. No benchmark program changed.
+23. **The owner-style review of 2026-12-26** (`/owner-review 239`), 59 clear findings applied, the owner: "apply all
+    the clear ones". Renames, docstrings and duplicates only, and no benchmark program changed:
+    - **In the source**: a name says what it holds (`edge_seconds`, `interval_seconds`, `item_index_by_unit_type`,
+      `unit_completion_seconds`, `resource_counts`, `host_type`), "per second" for "a second" and "fraction" for
+      "share" in names, "worker" where `EconomyModel` says worker, "segment" for a curve's piece. `RowExpression`'s
+      `summed` and `weighted_sums` are one `weighted_sum`, `SolverResult` and `WorkerTier` are keyword-only,
+      `TerranModel._add_on_of` is a method, and `OwnUnit` asks `is_doing(AbilityId.BUILD_REACTOR)`.
+    - **In the tests**: the helpers are named as `tests/support.py` names its own, `make_order` there replaces two
+      copies, and `make_main_base_game`, `minerals_collected_by` and `_read_planned_expansions` replace what several
+      tests wrote out. `test_the_last_segments_count_is_ignored` asserted nothing and now does.
+    - **In the benchmark**: the constants one function reads are in it, the nine cases are a table, `windows` is the
+      case `fluid-after`, and the starts by minute follow the horizon, where `--horizon 300` printed five empty
+      columns.
+    - **In the docs**: the guide's sample plans every 20 seconds by `min_interval`, where `api.step % 448` never fired
+      on turns that miss a multiple of 448, and reads the workers from `plan.interval_at(api.time)`.
+    - **Left for the owner**, 19 questions and 6 threads, the first three: nothing plans without an api, so
+      `plan_now`'s body is written again in the tests and in the benchmark; the reader's and the economy's bare pairs
+      and float seconds on public classes; and `ProductionItem.product`, which is never `None`.
 
 ## Risks
 
