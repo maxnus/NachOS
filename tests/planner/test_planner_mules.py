@@ -201,6 +201,38 @@ class TestMulesInAPlan:
 
         assert _minerals_collected(plan, (58, 90, 154, 218)) == pytest.approx(minerals_collected, abs=0.05)
 
+    @pytest.mark.parametrize("mule_energy_fraction", [1.0, 0.0], ids=["all the energy for MULEs", "none of it"])
+    def test_a_mule_alive_mines_for_the_time_it_has_left_whatever_the_economy_says(
+        self, mule_energy_fraction: float
+    ) -> None:
+        """A MULE with 992 of its 1440 steps left, 44.3 seconds, and no orbital command. It is counted as mining for
+        63.5 seconds of the 64.3 it lives, so for 43.5 more: 106.3 minerals by 30 seconds and 154.1 in all."""
+        state = _a_command_center_with(mule_times_left=(GameTime(steps=992),))
+
+        plan = _plan_over_220_seconds(state, economy={"mule_energy_fraction": mule_energy_fraction})
+
+        assert _minerals_collected(plan, (30, 58, 218)) == pytest.approx([106.3, 154.1, 154.1], abs=0.05)
+
+    def test_an_orbital_command_and_the_mule_it_called_bring_in_what_one_mule_after_another_does(self) -> None:
+        """An orbital command that called a MULE 20 seconds ago has gained 15.75 energy since, and the MULE has 44.3
+        seconds left. The next MULE is called as this one is done mining, so the minerals come in without a pause, as
+        from an orbital command that calls one now."""
+        a_mule_out = _a_command_center_with(
+            units={UnitTypeId.ORBITAL_COMMAND: 1},
+            orbital_command_energies=(15.75,),
+            mule_times_left=(GameTime(steps=992),),
+        )
+        calling_one_now = _a_command_center_with(
+            units={UnitTypeId.ORBITAL_COMMAND: 1}, orbital_command_energies=(50.0,)
+        )
+
+        with_a_mule_out = _minerals_collected(_plan_over_220_seconds(a_mule_out, economy={}), (30, 58, 90, 218))
+
+        assert with_a_mule_out == pytest.approx(
+            _minerals_collected(_plan_over_220_seconds(calling_one_now, economy={}), (30, 58, 90, 218))
+        )
+        assert with_a_mule_out == pytest.approx([106.3, 205.5, 318.9, 772.5], abs=0.05)
+
     def test_energy_at_two_orbital_commands_that_is_a_scan_only_together_is_none_kept(self) -> None:
         """Two orbital commands with 25 energy each, and one scan to keep. Both have 50 after 31.7 seconds: one keeps
         the scan and the other calls a MULE, and both call one after 95.2 seconds."""

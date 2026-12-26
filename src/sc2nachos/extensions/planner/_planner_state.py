@@ -119,6 +119,9 @@ class PlannerState:
     """The energy of each of this player's finished orbital commands, the most first, as many as `units` counts.
     `None` for a state that does not say, as one made by hand: each orbital command is then taken to have 50, the
     energy of one MULE."""
+    mule_times_left: tuple[GameTime, ...] = ()
+    """How long each of this player's MULEs has left to live, the longest first: none by default. A plan counts what
+    each still mines in that time."""
 
     def __post_init__(self) -> None:
         self._validate()
@@ -160,6 +163,7 @@ def read_planner_state(api: Api[object], *, model: TerranModel) -> PlannerState:
         vespene_collectors=vespene_collectors,
         free_geysers=max(free_geysers - refineries_not_begun, 0),
         orbital_command_energies=_energies_of_orbital_commands(api, model),
+        mule_times_left=_times_left_of_mules(api),
     )
 
 
@@ -170,7 +174,8 @@ def state_without_expected_losses(
     it counts as by `model`: as many fewer units alive, the supply they take given back, and the supply cap at most
     what the units left provide. At most as many workers collect vespene as SCVs are left. All else is `state`'s: what
     is in production, and the mineral fields and gas buildings, of which the state does not say whose they are. An
-    orbital command lost takes the least of the state's `orbital_command_energies` with it.
+    orbital command lost takes the least of the state's `orbital_command_energies` with it, and a MULE lost the
+    shortest of its `mule_times_left`.
 
     Raises `ValueError` for a negative number, and for more of a type than `state` has alive."""
     lost: dict[UnitTypeId, int] = {}
@@ -200,6 +205,7 @@ def state_without_expected_losses(
     energies = state.orbital_command_energies
     if energies is not None and (orbital_commands_lost := lost.get(UnitTypeId.ORBITAL_COMMAND, 0)):
         energies = tuple(sorted(energies, reverse=True)[: len(energies) - orbital_commands_lost])
+    mules_left = max(len(state.mule_times_left) - lost.get(UnitTypeId.MULE, 0), 0)
     return dataclasses.replace(
         state,
         units=units,
@@ -207,6 +213,7 @@ def state_without_expected_losses(
         supply_cap=supply_cap,
         vespene_collectors=min(state.vespene_collectors, units.get(UnitTypeId.SCV, 0)),
         orbital_command_energies=energies,
+        mule_times_left=tuple(sorted(state.mule_times_left, reverse=True)[:mules_left]),
     )
 
 
@@ -236,6 +243,13 @@ def _energies_of_orbital_commands(api: Api[object], model: TerranModel) -> tuple
         if unit.is_complete and model.unit_type_counted_as(unit.type_id) is UnitTypeId.ORBITAL_COMMAND
     )
     return tuple(sorted(energies, reverse=True))
+
+
+def _times_left_of_mules(api: Api[object]) -> tuple[GameTime, ...]:
+    """How long each of this player's MULEs has left to live, the longest first. The game reports it of this player's
+    own (in game)."""
+    times_left = (unit.buff_duration_remaining for unit in api.known_units.own if unit.type_id is UnitTypeId.MULE)
+    return tuple(sorted((time_left for time_left in times_left if time_left is not None), reverse=True))
 
 
 def _bases_of(api: Api[object]) -> tuple[int, int]:

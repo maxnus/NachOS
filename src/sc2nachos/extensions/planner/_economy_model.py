@@ -34,6 +34,8 @@ MULE_MINING_SECONDS: Final = _ENERGY_COST_OF_A_MULE / _ENERGY_GAINED_PER_SECOND
 that MULEs called as soon as their energy is there mine without a pause."""
 MULE_MINERALS_PER_MINING_SECOND: Final = _MINERALS_MINED_BY_A_MULE / MULE_MINING_SECONDS
 """The minerals a MULE mines a second while it mines: its 225 minerals evenly over `MULE_MINING_SECONDS`."""
+MULE_SECONDS_ALIVE_PAST_ITS_MINING: Final = GameTime(steps=1440).seconds - MULE_MINING_SECONDS
+"""How much longer a MULE lives, 1440 steps (in game), than it is counted as mining."""
 ENERGY_OF_A_NEW_ORBITAL_COMMAND: Final = 50.0
 """The energy an orbital command has when it is done (stated): that of one MULE or scan."""
 

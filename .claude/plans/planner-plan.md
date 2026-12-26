@@ -617,7 +617,14 @@ file as it was at `807304c`.
         kept them all: the scans kept so far, and a whole 0 or 1 for whether all are kept, one of each a time.
       - Mine, open to him: the scans are kept before any MULE is called, the earliest energy first; a kept scan is
         never spent in the plan; an orbital command is not held to 200 energy; an orbital command expected lost takes
-        the least energy with it; a MULE already mining when the plan starts is still not read.
+        the least energy with it.
+    - **A MULE alive when the plan starts mines on** (the owner, 2026-12-26, asked "Yes, build it"). The energy read
+      alone left it out: an orbital command that had just called a MULE read as 16 energy and nothing mining, where
+      the steady income of before had covered it, so a replan with all the energy for MULEs counted about 110
+      minerals too few an orbital command. `PlannerState.mule_times_left`, read by `read_state` from the timed life
+      the game reports of this player's own MULEs (`units.md`), holds each one's; it mines for that time less the
+      0.8 seconds a MULE lives past the 63.5 it is counted as mining, so that the next MULE follows without a pause.
+      It is a constant of the program, whatever the economy's fraction says.
 
 ## Risks
 

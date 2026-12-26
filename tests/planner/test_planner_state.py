@@ -166,6 +166,36 @@ class TestGameState:
         without = state_without_expected_losses(not_said, {UnitTypeId.ORBITAL_COMMAND: 2}, model=TERRAN_MODEL)
         assert without.orbital_command_energies is None
 
+    def test_it_reads_how_long_each_of_its_mules_has_left_the_longest_first(self) -> None:
+        observation = main_base_at(0)
+        observation.observation.raw_data.units.extend(
+            [
+                make_unit(51, UnitTypeId.MULE, build_progress=1.0, buff_duration_remain=300, buff_duration_max=1440),
+                make_unit(52, UnitTypeId.MULE, build_progress=1.0, buff_duration_remain=1441, buff_duration_max=1440),
+            ]
+        )
+        (state,) = _states_of(observation)
+
+        assert state.mule_times_left == (GameTime(steps=1441), GameTime(steps=300))
+        assert state.units[UnitTypeId.MULE] == 2
+
+    def test_a_game_with_no_mule_has_the_time_left_of_none(self) -> None:
+        (state,) = _states_of(main_base_at(0))
+
+        assert state.mule_times_left == ()
+
+    def test_a_mule_expected_lost_takes_the_shortest_time_left_with_it(self) -> None:
+        state = game_start(
+            units={UnitTypeId.SCV: 12, UnitTypeId.MULE: 2},
+            mule_times_left=(GameTime(seconds=10), GameTime(seconds=40)),
+        )
+        without = state_without_expected_losses(state, {UnitTypeId.MULE: 1}, model=TERRAN_MODEL)
+        assert without.mule_times_left == (GameTime(seconds=40),)
+        assert state_without_expected_losses(state, {UnitTypeId.SCV: 1}, model=TERRAN_MODEL).mule_times_left == (
+            GameTime(seconds=40),
+            GameTime(seconds=10),
+        )
+
     def test_it_reads_the_workers_assigned_to_its_refineries_as_those_collecting(self) -> None:
         (state,) = _states_of(main_base_at(0))
 

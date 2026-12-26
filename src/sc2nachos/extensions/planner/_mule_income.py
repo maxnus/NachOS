@@ -13,6 +13,7 @@ from sc2nachos.extensions.planner._economy_model import (
     ENERGY_OF_A_NEW_ORBITAL_COMMAND,
     MULE_MINERALS_PER_MINING_SECOND,
     MULE_MINING_SECONDS,
+    MULE_SECONDS_ALIVE_PAST_ITS_MINING,
     mule_energy_seconds,
     mule_mining_windows,
 )
@@ -49,7 +50,8 @@ class MuleIncome:
     stands, counted from the energy the state says it has, and one in production or started by the plan, counted from
     the 50 energy it has at the edge it is done by. The first of those times over all the orbital commands, as many as
     the economy's `scans_kept`, each keep a scan. At every other a MULE is called, which mines for
-    `MULE_MINING_SECONDS`.
+    `MULE_MINING_SECONDS`. A MULE the state has alive mines for the time it has left, less
+    `MULE_SECONDS_ALIVE_PAST_ITS_MINING`, whatever the economy says.
 
     Where what the plan starts decides which of the times keep a scan, this adds variables to the program,
     `scans_kept`, which `add_plan_constraints` holds to what they mean.
@@ -67,6 +69,7 @@ class MuleIncome:
         self._variables = variables
         self.a_second = RowExpression(variables.interval_count)
         self.scans_kept = None
+        self._add_income_of_the_mules_alive()
         economy = variables.inputs.economy
         if not economy.mule_energy_fraction:
             return
@@ -74,6 +77,15 @@ class MuleIncome:
         self._add_income_with_no_scan_kept()
         if economy.scans_kept:
             self.scans_kept = self._keep_scans()
+
+    def _add_income_of_the_mules_alive(self) -> None:
+        """Add to `a_second` what the MULEs the state has alive mine from the plan's start."""
+        times_left = self._variables.inputs.state.mule_times_left
+        mining_seconds_left = np.array(
+            [max(time_left.seconds - MULE_SECONDS_ALIVE_PAST_ITS_MINING, 0.0) for time_left in times_left]
+        )
+        mining_shares = self._shares_within(np.zeros(len(times_left)), mining_seconds_left)
+        self.a_second.constant += MULE_MINERALS_PER_MINING_SECOND * mining_shares.sum(axis=1)
 
     def _add_income_with_no_scan_kept(self) -> None:
         """Add to `a_second` what the MULEs mine if one is called every time an orbital command has the energy."""
