@@ -21,6 +21,10 @@ from sc2nachos.protocol import Client, GamePorts, PortPair, WebSocketTransport
 from sc2nachos.run import GameProcess, Installation, MapFile, free_port
 
 MAP = "PylonAIE_v4"
+# Half the width of the largest square of open ground a tool can count on at a game's start, 15 tiles across: the
+# largest `OpenGround` finds is 16 across on `MAP` and on Persephone and 15 on the pool's other five maps (in game),
+# though each map's placement grid alone has one of 20 to 22, in a main, where a townhall and its minerals stand.
+LARGEST_OPEN_SQUARE_HALF_WIDTH = 7
 
 # A unit created for player 0 belongs to the map, and the game reports it as player 16's.
 NEUTRAL = 0
@@ -59,40 +63,46 @@ class OpenGround:
         grid = game_map.placement
         self._origin = grid.origin
         self._free = numpy.array(grid.values, dtype=bool)
-        self._taken: dict[tuple[float, float], tuple[int, int, int]] = {}
+        self._taken: dict[tuple[float, float], tuple[int, int, int, int]] = {}
         for unit in units:
             reach = int(unit.radius) + 2
             # The grid starts at the playable area's corner, not at the map's.
             x, y = int(unit.pos.x) - self._origin.x, int(unit.pos.y) - self._origin.y
-            self._take(x, y, reach, free=False)
+            self._take(x, y, reach, reach, free=False)
 
     def claim(self, near: Point, half: int) -> Point:
         """Take the free square `2 * half + 1` tiles across nearest to `near`, and return its center. `release` gives
         it back."""
-        size = 2 * half + 1
-        # Each square of that size, by its lowest corner: True where every tile in it is free.
-        fits = sliding_window_view(self._free, (size, size)).all(axis=(2, 3))
+        return self.claim_rectangle(near, half_width=half, half_height=half)
+
+    def claim_rectangle(self, near: Point, *, half_width: int, half_height: int) -> Point:
+        """Take the free rectangle `2 * half_width + 1` tiles wide and `2 * half_height + 1` tall nearest to `near`,
+        and return its center. `release` gives it back."""
+        width = 2 * half_width + 1
+        height = 2 * half_height + 1
+        # Each rectangle of that size, by its lowest corner: True where every tile in it is free.
+        fits = sliding_window_view(self._free, (width, height)).all(axis=(2, 3))
         xs, ys = numpy.nonzero(fits)
         if not len(xs):
-            raise RuntimeError(f"no free ground {size} tiles across is left")
-        x0, y0 = near.x - self._origin.x - half, near.y - self._origin.y - half
+            raise RuntimeError(f"no free ground {width} tiles wide and {height} tall is left")
+        x0, y0 = near.x - self._origin.x - half_width, near.y - self._origin.y - half_height
         best = int(numpy.argmin((xs - x0) ** 2 + (ys - y0) ** 2))
-        x, y = int(xs[best]) + half, int(ys[best]) + half
-        self._take(x, y, half, free=False)
+        x, y = int(xs[best]) + half_width, int(ys[best]) + half_height
+        self._take(x, y, half_width, half_height, free=False)
         at = Point((self._origin.x + x + 0.5, self._origin.y + y + 0.5))
-        self._taken[at.x, at.y] = (x, y, half)
+        self._taken[at.x, at.y] = (x, y, half_width, half_height)
         return at
 
     def release(self, at: Point) -> None:
-        """Give back the square `claim` returned `at` for. A point never claimed is ignored, and the ground the map's
-        own units stand on is never given back."""
-        if (square := self._taken.pop((at.x, at.y), None)) is not None:
-            self._take(*square, free=True)
+        """Give back the ground `claim` or `claim_rectangle` returned `at` for. A point never claimed is ignored, and
+        the ground the map's own units stand on is never given back."""
+        if (rectangle := self._taken.pop((at.x, at.y), None)) is not None:
+            self._take(*rectangle, free=True)
 
-    def _take(self, x: int, y: int, half: int, *, free: bool) -> None:
-        """Mark the square `2 * half + 1` tiles across centered on tile `(x, y)` of the grid, counted from its
-        origin, as taken or free."""
-        self._free[max(x - half, 0) : x + half + 1, max(y - half, 0) : y + half + 1] = free
+    def _take(self, x: int, y: int, half_width: int, half_height: int, *, free: bool) -> None:
+        """Mark the rectangle `2 * half_width + 1` tiles wide and `2 * half_height + 1` tall centered on tile `(x, y)`
+        of the grid, counted from its origin, as taken or free."""
+        self._free[max(x - half_width, 0) : x + half_width + 1, max(y - half_height, 0) : y + half_height + 1] = free
 
 
 @dataclass(frozen=True, slots=True)

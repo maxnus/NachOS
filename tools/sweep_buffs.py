@@ -11,7 +11,8 @@ unit nearby::
     uv run python tools/sweep_buffs.py zerg --out buffs-zerg.json
 
 The findings are written as JSON: for each buff, in the raw catalog's spelling, every unit type and ability that
-brought it on and the unit that wore it. An ability of `null` means the unit had the buff from creation.
+brought it on and the unit that wore it. An ability of `null` means the buff was there before any order: the unit had
+it from creation, or put it on a unit beside it unordered, as a cyclone locks on.
 """
 
 import argparse
@@ -22,7 +23,16 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from _sandbox import NEUTRAL, SUCCESS, Cheat, OpenGround, Sandbox, playing, reported
+from _sandbox import (
+    LARGEST_OPEN_SQUARE_HALF_WIDTH,
+    NEUTRAL,
+    SUCCESS,
+    Cheat,
+    OpenGround,
+    Sandbox,
+    playing,
+    reported,
+)
 from loguru import logger
 from s2clientprotocol import data_pb2, debug_pb2, error_pb2, raw_pb2
 
@@ -53,6 +63,7 @@ _ENEMIES = (
     UnitTypeId.MUTALISK,
 )
 _ENEMY_STRUCTURE = UnitTypeId.SUPPLY_DEPOT
+_ENEMY_STRUCTURE_FROM_SANDBOX_CENTER = (6, -6)
 # What a friendly spell is cast on: a unit it heals, restores or loads, and the structures it speeds up.
 _FRIENDS = {
     Race.TERRAN: (UnitTypeId.MARINE, UnitTypeId.SCV, UnitTypeId.SIEGE_TANK, UnitTypeId.MEDIVAC),
@@ -64,6 +75,11 @@ _FRIENDLY_STRUCTURES = {
     Race.PROTOSS: (UnitTypeId.NEXUS, UnitTypeId.GATEWAY, UnitTypeId.PYLON, UnitTypeId.SHIELD_BATTERY),
     Race.ZERG: (UnitTypeId.HATCHERY,),
 }
+# Where each of a race's friendly structures stands from the sandbox's center, in their order: a townhall, a structure
+# 3 across and two of 2, the pylon by the two it powers. All lie within the sandbox, 15 tiles across, clear of the
+# units on the ground, of the caster and of the points above and below it that a spell is cast at: the enemy's units
+# over the structure 3 across fly.
+_FRIENDLY_STRUCTURES_FROM_SANDBOX_CENTER = ((-5, 5), (5, 5), (2, 6), (2, 4))
 # Structures that stand only on a geyser, and research nothing.
 _NOT_FOR_RESEARCH = frozenset(
     {UnitTypeId.REFINERY, UnitTypeId.REFINERY_RICH, UnitTypeId.ASSIMILATOR, UnitTypeId.ASSIMILATOR_RICH}
@@ -92,7 +108,7 @@ _SKIPPED_PREFIXES = (
 
 @dataclass(frozen=True, slots=True)
 class Sighting:
-    """A buff seen on `wearer` after `caster` was ordered `ability`, or on creation where that is `None`."""
+    """A buff seen on `wearer` after `caster` was ordered `ability`, or before any order where that is `None`."""
 
     caster: str
     ability: str | None
@@ -146,7 +162,8 @@ class Sweep:
         self._ground = OpenGround(self._map, units)
         # Claimed before the research structures take the ground near home: out of the mineral line, toward the map's
         # center, where the easiest computer does not come this early.
-        self._sandbox = self._ground.claim(home + (self._map.playable_area.center - home) * 0.3, 10)
+        toward_map_center = home + (self._map.playable_area.center - home) * 0.3
+        self._sandbox = self._ground.claim(toward_map_center, LARGEST_OPEN_SQUARE_HALF_WIDTH)
         # Everything on the map before the sweep, plus the research structures it puts up: never counted and never
         # cleared. The sandbox's own structures stay too, but buffs on them count.
         self._world: set[int] = {unit.tag for unit in units}
@@ -235,10 +252,12 @@ class Sweep:
     def _sandbox_structures(self, sandbox: Point) -> list[tuple[UnitTypeId, int, Point]]:
         """The structures that stay in the sandbox through every trial: friendly ones above, an enemy one below."""
         requests = [
-            (unit_type, self._player, sandbox + (-7 + 5 * index, 7))
-            for index, unit_type in enumerate(_FRIENDLY_STRUCTURES[self._race])
+            (unit_type, self._player, sandbox + from_center)
+            for unit_type, from_center in zip(
+                _FRIENDLY_STRUCTURES[self._race], _FRIENDLY_STRUCTURES_FROM_SANDBOX_CENTER, strict=False
+            )
         ]
-        requests.append((_ENEMY_STRUCTURE, self._enemy, sandbox + (6, -7)))
+        requests.append((_ENEMY_STRUCTURE, self._enemy, sandbox + _ENEMY_STRUCTURE_FROM_SANDBOX_CENTER))
         return requests
 
     def _restore_fixtures(self, requests: Sequence[tuple[UnitTypeId, int, Point]]) -> None:
@@ -264,13 +283,20 @@ class Sweep:
         caster = self._set_up_trial(unit_type, sandbox)
         if caster is None:
             return
-        self._record(unit_type, None, {}, [caster])
+        self._record_unordered(unit_type, sandbox)
         abilities = [ability for ability in self._game.offered([caster.tag])[caster.tag] if not _is_skipped(ability)]
         logger.info("{} is offered {}", unit_type, [RawAbilityId(ability).name for ability in abilities])
         for ability in abilities * _REPEATS:
             caster = self._set_up_trial(unit_type, sandbox)
             if caster is not None:
+                self._record_unordered(unit_type, sandbox)
                 self._trial(unit_type, ability, caster, sandbox)
+
+    def _record_unordered(self, unit_type: UnitTypeId, sandbox: Point) -> None:
+        """Record every buff the units made for a trial of `unit_type` wear before any order: the caster's from
+        creation, and what it put on those beside it, since it fires at the enemies in its reach at once."""
+        made_for_the_trial = [unit for unit in self._in_trial(sandbox) if unit.tag not in self._fixtures]
+        self._record(unit_type, None, {}, made_for_the_trial)
 
     def _sweep_zone(self, zone: UnitTypeId, sandbox: Point) -> None:
         """Put one of the map's zones in the sandbox, walk the friends through it, and record what it puts on them."""

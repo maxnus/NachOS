@@ -7,10 +7,11 @@ that no computer moves either side's units, and the trials stand by this player'
 unit.
 
 `range`, under `god` too, so that its attackers take no damage, makes one attacker of this player's at a time,
-holding its position, and then one target of the other player's at a distance from it, across or diagonally, a
-structure of the two standing still and the other placed by it. It finds by halving the distance at which the
-attacker still fires within `_FIRING_STEPS` steps, as its weapon's cooldown or its target's loss shows, and records
-that distance between the centers beside the weapon's range and both radii. A sample the game moved stops the halving.
+holding its position, and then one target of the other player's at a distance from it, across or diagonally, the two
+to either side of the middle of open ground and the one that is no structure placed by the other. It finds by halving
+the distance at which the attacker still fires within `_FIRING_STEPS` steps, as its weapon's cooldown or its target's
+loss shows, and records that distance between the centers beside the weapon's range and both radii. A sample the game
+moved stops the halving.
 
 `damage` sets one attacker upon one target at a time, both holding, and records what the target loses every step:
 with neither side upgraded, with the target's side given the `upgrade` cheat three times, the third level of every
@@ -70,7 +71,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from _sandbox import SUCCESS, Cheat, OpenGround, Rivals, Sandbox, playing_rivals
+from _sandbox import LARGEST_OPEN_SQUARE_HALF_WIDTH, SUCCESS, Cheat, OpenGround, Rivals, Sandbox, playing_rivals
 from loguru import logger
 from s2clientprotocol import debug_pb2, error_pb2, raw_pb2
 
@@ -90,8 +91,12 @@ _FIRING_STEPS = 64
 _SETTLING_STEPS = 4
 _REMOVAL_STEPS = 8
 _TOWNHALL_TYPES = UnitType.Townhall.type_ids
-# Half the width of the open ground trials stand on: room for the longest reach searched, a sieged tank's 13 and more.
-_OPEN_GROUND_HALF_WIDTH = 10
+# Half the width and half the height of the open ground the range trials across stand on, the attacker and its target
+# to either side of its middle: 19 tiles for the longest distance searched, 15.75, a sieged tank's range of 13, both
+# radii and `_SEARCH_SPAN`, and 7 for the largest structure, 5 across. The diagonal trials, of 10.625 at most, fit
+# the largest open square, which no trial across a sieged tank's range does.
+_ACROSS_GROUND_HALF_WIDTH = 9
+_ACROSS_GROUND_HALF_HEIGHT = 3
 # How far from where it was asked for a unit may stand before its sample is set aside as displaced.
 _LARGEST_DISPLACEMENT = 0.05
 # How many times the distance between where an attacker fires and where it does not is halved.
@@ -166,9 +171,15 @@ def _kill_and_wait(rivals: Rivals, tags: Sequence[int]) -> None:
     logger.warning("{} units were not removed", len(tags))
 
 
-def _trial_ground(rivals: Rivals) -> Point:
-    """Clear the other player down to its townhalls, which keep it in the game, and return the center of open ground
-    by this player's start, far from them, for the trials to stand on: no attacker sees an enemy but its target."""
+def _trial_ground(
+    rivals: Rivals,
+    *,
+    half_width: int = LARGEST_OPEN_SQUARE_HALF_WIDTH,
+    half_height: int = LARGEST_OPEN_SQUARE_HALF_WIDTH,
+) -> Point:
+    """Clear the other player down to its townhalls, which keep it in the game, and return the center of the open
+    ground of that size nearest this player's start, far from them, for the trials to stand on: no attacker sees an
+    enemy but its target."""
     me = rivals.me
     enemy = _enemy_of(rivals)
     units = me.units()
@@ -176,7 +187,8 @@ def _trial_ground(rivals: Rivals) -> Point:
         rivals, [unit.tag for unit in units if unit.owner == enemy and unit.unit_type not in _TOWNHALL_TYPES]
     )
     game_map = GameMap._from_game(me.client.game_info(), me.client.observation())
-    return OpenGround(game_map, me.units()).claim(game_map.start_location, _OPEN_GROUND_HALF_WIDTH)
+    open_ground = OpenGround(game_map, me.units())
+    return open_ground.claim_rectangle(game_map.start_location, half_width=half_width, half_height=half_height)
 
 
 def _unit_tagged(game: Sandbox, tag: int) -> raw_pb2.Unit | None:
@@ -241,20 +253,21 @@ def _fires_at(
     at: Point,
     offset: float,
 ) -> tuple[FiringSample, float, float, bool]:
-    """Make an attacker holding its position and a target `offset` from it in the trial's direction, whichever is a
-    structure standing at `at`; whether the attacker fired within `_FIRING_STEPS` steps, at the distance the two stood
-    apart, both radii, and whether the target flew. The attacker is made first, so it holds before it sees its
-    target."""
+    """Make an attacker holding its position and a target `offset` from it in the trial's direction, half of it to
+    either side of `at`, a structure where its footprint snaps to and the other of the two placed by it; whether the
+    attacker fired within `_FIRING_STEPS` steps, at the distance the two stood apart, both radii, and whether the
+    target flew. The attacker is made first, so it holds before it sees its target."""
     attacker_type, target_type, (dx, dy) = trial
     me = rivals.me
     attacker_moves = (
         game_data.units[target_type].footprint is not None and game_data.units[attacker_type].footprint is None
     )
+    half_offset = (offset * dx / 2, offset * dy / 2)
     if attacker_moves:
-        target_at = _fixed_center(game_data, target_type, at)
+        target_at = _fixed_center(game_data, target_type, at + half_offset)
         attacker_at = Point((target_at.x - offset * dx, target_at.y - offset * dy))
     else:
-        attacker_at = _fixed_center(game_data, attacker_type, at)
+        attacker_at = _fixed_center(game_data, attacker_type, at - half_offset)
         target_at = Point((attacker_at.x + offset * dx, attacker_at.y + offset * dy))
     (attacker,) = _units_made(rivals, [(attacker_type, me.player, attacker_at)])
     me.order(RawAbilityId.HoldPosition_Hold, attacker.tag)
@@ -360,8 +373,13 @@ def measure_ranges(installation: Installation) -> list[RangeFinding]:
         me.cheat(Cheat.SHOW_MAP, Cheat.GOD)
         rivals.step(_SETTLING_STEPS)
         game_data = GameData(me.client.game_data())
-        at = _trial_ground(rivals)
+        ground_across = _trial_ground(
+            rivals, half_width=_ACROSS_GROUND_HALF_WIDTH, half_height=_ACROSS_GROUND_HALF_HEIGHT
+        )
+        ground_diagonally = _trial_ground(rivals)
         for trial in _RANGE_TRIALS:
+            _, _, direction = trial
+            at = ground_across if direction == _ACROSS_DIRECTION else ground_diagonally
             findings.append(_measured_range(rivals, game_data, trial, at))
     return findings
 
@@ -1203,9 +1221,6 @@ _HELD_TARGET = UnitTypeId.ULTRALISK
 _WALKING_TARGET = UnitTypeId.THOR
 _TARGET_RADIUS = 1.0
 _LARGEST_ATTACKER_RADIUS = 0.625
-# Half the width of the open ground the trials are laid out on: the largest the sandbox's map leaves free near this
-# player's start with every worker standing. A trial walks a little past it.
-_ENEMY_VIEW_HALF_WIDTH = 7
 # How far an attacker must go in a step to have moved in it, and how near to a target's bearing, in degrees, its facing
 # must come to face it.
 _MOVED_IN_A_STEP = 0.001
@@ -1417,11 +1432,12 @@ def _removed_from_both_views(rivals: Rivals, tags: Sequence[int]) -> None:
 
 
 def _ground_free_in_both_views(rivals: Rivals) -> Point:
-    """The center of open ground nearest this player's start that neither player's units stand on."""
+    """The center of the largest square of open ground nearest this player's start that neither player's units stand
+    on. A trial walks a little past it."""
     me, enemy = rivals.me, rivals.enemy
     game_map = GameMap._from_game(me.client.game_info(), me.client.observation())
     units = [*me.units(), *enemy.units()]
-    return OpenGround(game_map, units).claim(game_map.start_location, _ENEMY_VIEW_HALF_WIDTH)
+    return OpenGround(game_map, units).claim(game_map.start_location, LARGEST_OPEN_SQUARE_HALF_WIDTH)
 
 
 def _at_bearing(origin: Point, distance: float, degrees: float) -> Point:
