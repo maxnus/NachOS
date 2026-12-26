@@ -18,7 +18,6 @@ from planner_support import (
 )
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import BuildPlan, EconomyModel, PlannerState, Reward, UnitCompletion
-from sc2nachos.extensions.planner._economy_model import mule_energy_seconds, mule_mining_windows
 from sc2nachos.extensions.planner._plan_inputs import PlanInputs
 from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.ids import UnitTypeId, UpgradeId
@@ -65,45 +64,45 @@ def _plan_over_220_seconds(
 
 class TestMuleEnergy:
     def test_a_new_orbital_command_has_the_energy_of_a_mule_at_once_and_of_the_next_63_seconds_later(self) -> None:
-        assert mule_energy_seconds(EconomyModel(), energy=50, until_seconds=200) == pytest.approx(
+        assert EconomyModel().mule_energy_seconds(energy=50, until_seconds=200) == pytest.approx(
             [0.0, _A_MULE, 2 * _A_MULE, 3 * _A_MULE]
         )
 
     def test_with_half_the_energy_for_mules_the_next_takes_twice_as_long(self) -> None:
         half = EconomyModel(mule_energy_fraction=0.5)
-        assert mule_energy_seconds(half, energy=50, until_seconds=300) == pytest.approx([0.0, 2 * _A_MULE, 4 * _A_MULE])
+        assert half.mule_energy_seconds(energy=50, until_seconds=300) == pytest.approx([0.0, 2 * _A_MULE, 4 * _A_MULE])
 
     def test_energy_an_orbital_command_has_counts_in_full_whatever_the_share_for_mules(self) -> None:
         """120 energy is two MULEs at once, and the 30 the third lacks takes 38 seconds, or 76 at half the share."""
-        assert mule_energy_seconds(EconomyModel(), energy=120, until_seconds=100) == pytest.approx(
+        assert EconomyModel().mule_energy_seconds(energy=120, until_seconds=100) == pytest.approx(
             [0.0, 0.0, 30 / 0.7875]
         )
         half = EconomyModel(mule_energy_fraction=0.5)
-        assert mule_energy_seconds(half, energy=120, until_seconds=100) == pytest.approx([0.0, 0.0, 60 / 0.7875])
+        assert half.mule_energy_seconds(energy=120, until_seconds=100) == pytest.approx([0.0, 0.0, 60 / 0.7875])
 
     def test_with_no_energy_for_mules_an_orbital_command_never_has_that_of_one(self) -> None:
-        assert mule_energy_seconds(EconomyModel(mule_energy_fraction=0.0), energy=200, until_seconds=300) == ()
+        assert EconomyModel(mule_energy_fraction=0.0).mule_energy_seconds(energy=200, until_seconds=300) == ()
 
     def test_with_all_the_energy_for_mules_those_called_as_it_is_gained_mine_without_a_pause(self) -> None:
         """One stretch without an end, after a stretch each for the MULEs called at once with energy it has."""
-        assert mule_mining_windows(EconomyModel(), energy=50, until_seconds=300) == ((0.0, math.inf),)
-        assert mule_mining_windows(EconomyModel(), energy=25, until_seconds=300) == (
+        assert EconomyModel().mule_mining_windows(energy=50, until_seconds=300) == ((0.0, math.inf),)
+        assert EconomyModel().mule_mining_windows(energy=25, until_seconds=300) == (
             (pytest.approx(25 / 0.7875), math.inf),
         )
-        assert mule_mining_windows(EconomyModel(), energy=120, until_seconds=300) == (
+        assert EconomyModel().mule_mining_windows(energy=120, until_seconds=300) == (
             (0.0, pytest.approx(_A_MULE)),
             (0.0, pytest.approx(_A_MULE)),
             (pytest.approx(30 / 0.7875), math.inf),
         )
 
     def test_with_a_share_of_the_energy_for_mules_each_mines_for_63_seconds_and_the_next_comes_later(self) -> None:
-        windows = mule_mining_windows(EconomyModel(mule_energy_fraction=0.5), energy=50, until_seconds=300)
+        windows = EconomyModel(mule_energy_fraction=0.5).mule_mining_windows(energy=50, until_seconds=300)
         assert [second for window in windows for second in window] == pytest.approx(
             [0.0, _A_MULE, 2 * _A_MULE, 3 * _A_MULE, 4 * _A_MULE, 5 * _A_MULE]
         )
 
     def test_with_no_energy_for_mules_none_mines(self) -> None:
-        assert mule_mining_windows(EconomyModel(mule_energy_fraction=0.0), energy=200, until_seconds=300) == ()
+        assert EconomyModel(mule_energy_fraction=0.0).mule_mining_windows(energy=200, until_seconds=300) == ()
 
 
 class TestMulesInAPlan:

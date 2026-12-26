@@ -13,17 +13,12 @@ from sc2nachos.gametime import GameTime
 from sc2nachos.ids import UnitTypeId
 from sc2nachos.units import UnitType
 
-# What SCVs brought in over 180 seconds of speed mining (in game): twelve at a main's eight mineral fields, four at two
-# refineries, two at each, and six at two refineries, three at each.
-_SECONDS_MEASURED: Final = 180
-_MINERALS_MINED_BY_TWELVE_SCVS: Final = 2315
-_VESPENE_COLLECTED_BY_FOUR_SCVS: Final = 780
-_VESPENE_COLLECTED_BY_SIX_SCVS: Final = 984
-_MINERALS_PER_MINER_SECOND: Final = _MINERALS_MINED_BY_TWELVE_SCVS / _SECONDS_MEASURED / 12
-_VESPENE_PER_COLLECTOR_SECOND: Final = _VESPENE_COLLECTED_BY_FOUR_SCVS / _SECONDS_MEASURED / 4
-_VESPENE_PER_THIRD_COLLECTOR_SECOND: Final = (
-    (_VESPENE_COLLECTED_BY_SIX_SCVS - _VESPENE_COLLECTED_BY_FOUR_SCVS) / _SECONDS_MEASURED / 2
-)
+# What an SCV brought in a second over 180 seconds of speed mining (in game). Twelve SCVs mined 2315 minerals at a
+# main's eight mineral fields: 2315 / 180 / 12 each. Four collected 780 vespene at two refineries, two at each:
+# 780 / 180 / 4 each. Six collected 984, three at each, so the third at a refinery added (984 - 780) / 180 / 2.
+_MINERALS_PER_MINER_SECOND: Final = 1.0717592592592593
+_VESPENE_PER_COLLECTOR_SECOND: Final = 1.0833333333333333
+_VESPENE_PER_THIRD_COLLECTOR_SECOND: Final = 0.5666666666666667
 # An orbital command's MULEs (stated): a MULE costs 50 energy and mines 225 minerals, and an orbital command gains
 # 0.7875 energy a second, the energy of a MULE in 63.5 seconds.
 _MINERALS_MINED_BY_A_MULE: Final = 225
@@ -54,7 +49,7 @@ class EconomyModel:
     outside 0 to 1, or a `scans_kept` that is negative or no integer.
     """
 
-    minerals_per_miner_second: Sequence[float] = (_MINERALS_PER_MINER_SECOND,) * 2
+    minerals_per_miner_second: Sequence[float] = (_MINERALS_PER_MINER_SECOND, _MINERALS_PER_MINER_SECOND)
     """The minerals a worker mines a second, one number for each worker a mineral field takes, the first worker's
     first. By default two workers a field, each at the rate twelve SCVs speed mined a main's eight fields at (in
     game)."""
@@ -155,40 +150,36 @@ class EconomyModel:
 
         return returned
 
+    def mule_energy_seconds(self, *, energy: float, until_seconds: float) -> tuple[float, ...]:
+        """The seconds from now at which an orbital command that has `energy` now has the energy of each further MULE
+        or scan: of its first at 50 energy, of its second at 100, and so on, for those before `until_seconds`. It
+        gains `mule_energy_fraction` of 0.7875 energy a second for them (stated). None with a fraction of 0."""
+        gained_a_second = self.mule_energy_fraction * _ENERGY_GAINED_PER_SECOND
+        if gained_a_second <= 0:
+            return ()
 
-def mule_energy_seconds(economy: EconomyModel, *, energy: float, until_seconds: float) -> tuple[float, ...]:
-    """The seconds from now at which an orbital command that has `energy` now has the energy of each further MULE or
-    scan, by `economy`: of its first at 50 energy, of its second at 100, and so on, for those before `until_seconds`.
-    It gains the economy's `mule_energy_fraction` of 0.7875 energy a second for them (stated). None with a fraction
-    of 0."""
-    gained_a_second = economy.mule_energy_fraction * _ENERGY_GAINED_PER_SECOND
-    if gained_a_second <= 0:
-        return ()
+        seconds = (
+            max(number * _ENERGY_COST_OF_A_MULE - energy, 0.0) / gained_a_second for number in itertools.count(1)
+        )
+        return tuple(itertools.takewhile(lambda second: second < until_seconds, seconds))
 
-    seconds = (max(number * _ENERGY_COST_OF_A_MULE - energy, 0.0) / gained_a_second for number in itertools.count(1))
-    return tuple(itertools.takewhile(lambda second: second < until_seconds, seconds))
+    def mule_mining_windows(self, *, energy: float, until_seconds: float) -> tuple[tuple[float, float], ...]:
+        """When the MULEs of an orbital command that has `energy` now mine, if it keeps no scan: each stretch of
+        mining as its start and its end, in seconds from now, for the stretches that start before `until_seconds`.
 
+        It calls a MULE each time `mule_energy_seconds` gives, and the MULE mines for `MULE_MINING_SECONDS`. With all
+        the energy for MULEs, those called as their energy is gained mine one after another, and are one stretch
+        without an end.
+        """
+        calls = self.mule_energy_seconds(energy=energy, until_seconds=until_seconds)
+        if self.mule_energy_fraction < 1:
+            return tuple((call, call + MULE_MINING_SECONDS) for call in calls)
 
-def mule_mining_windows(
-    economy: EconomyModel, *, energy: float, until_seconds: float
-) -> tuple[tuple[float, float], ...]:
-    """When the MULEs of an orbital command that has `energy` now mine, by `economy`, if it keeps no scan: each
-    stretch of mining as its start and its end, in seconds from now, for the stretches that start before
-    `until_seconds`.
-
-    It calls a MULE each time `mule_energy_seconds` gives, and the MULE mines for `MULE_MINING_SECONDS`. With all the
-    energy for MULEs, those called as their energy is gained mine one after another, and are one stretch without an
-    end.
-    """
-    calls = mule_energy_seconds(economy, energy=energy, until_seconds=until_seconds)
-    if economy.mule_energy_fraction < 1:
-        return tuple((call, call + MULE_MINING_SECONDS) for call in calls)
-
-    called_from_energy_it_has = max(math.ceil(energy / _ENERGY_COST_OF_A_MULE), 1) - 1
-    windows = [(call, call + MULE_MINING_SECONDS) for call in calls[:called_from_energy_it_has]]
-    if len(calls) > called_from_energy_it_has:
-        windows.append((calls[called_from_energy_it_has], math.inf))
-    return tuple(windows)
+        called_from_energy_it_has = max(math.ceil(energy / _ENERGY_COST_OF_A_MULE), 1) - 1
+        windows = [(call, call + MULE_MINING_SECONDS) for call in calls[:called_from_energy_it_has]]
+        if len(calls) > called_from_energy_it_has:
+            windows.append((calls[called_from_energy_it_has], math.inf))
+        return tuple(windows)
 
 
 def rate_tiers(rates: Sequence[float]) -> tuple[tuple[int, float], ...]:

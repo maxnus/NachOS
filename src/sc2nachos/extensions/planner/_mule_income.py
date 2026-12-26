@@ -14,8 +14,6 @@ from sc2nachos.extensions.planner._economy_model import (
     MULE_MINERALS_PER_MINING_SECOND,
     MULE_MINING_SECONDS,
     MULE_SECONDS_ALIVE_PAST_ITS_MINING,
-    mule_energy_seconds,
-    mule_mining_windows,
 )
 from sc2nachos.extensions.planner._milp import BoolArray, FloatArray, RowExpression, VariableBlock
 from sc2nachos.extensions.planner._time_grid import SECONDS_TOLERANCE
@@ -46,10 +44,10 @@ class ScansKept:
 class MuleIncome:
     """The minerals the orbital commands' MULEs mine in one plan, that of the program of `variables`.
 
-    Each orbital command has the energy of a MULE at the times the economy gives (`mule_energy_seconds`): one that
-    stands, counted from the energy the state says it has, and one in production or started by the plan, counted from
-    the 50 energy it has at the edge it is done by. The first of those times over all the orbital commands, as many as
-    the economy's `scans_kept`, each keep a scan. At every other a MULE is called, which mines for
+    Each orbital command has the energy of a MULE at the times the economy gives (`EconomyModel.mule_energy_seconds`):
+    one that stands, counted from the energy the state says it has, and one in production or started by the plan,
+    counted from the 50 energy it has at the edge it is done by. The first of those times over all the orbital commands,
+    as many as the economy's `scans_kept`, each keep a scan. At every other a MULE is called, which mines for
     `MULE_MINING_SECONDS`. A MULE the state has alive mines for the time it has left, less
     `MULE_SECONDS_ALIVE_PAST_ITS_MINING`, whatever the economy says.
 
@@ -124,7 +122,7 @@ class MuleIncome:
         """The share of each interval, by row, in which a MULE mines of an orbital command that has `energy` at each
         of `from_seconds`, by column, and keeps no scan. Two MULEs mining at once count twice."""
         variables = self._variables
-        windows = mule_mining_windows(variables.inputs.economy, energy=energy, until_seconds=variables.edges[-1])
+        windows = variables.inputs.economy.mule_mining_windows(energy=energy, until_seconds=variables.edges[-1])
         mining_shares = np.zeros((variables.interval_count, len(from_seconds)))
         for window_start, window_end in windows:
             mining_shares += self._shares_within(from_seconds + window_start, from_seconds + window_end)
@@ -189,7 +187,7 @@ class MuleIncome:
         seconds = [
             from_seconds + after
             for from_seconds, energy in self._orbital_commands_of_the_state()
-            for after in mule_energy_seconds(economy, energy=energy, until_seconds=variables.edges[-1])[
+            for after in economy.mule_energy_seconds(energy=energy, until_seconds=variables.edges[-1])[
                 : economy.scans_kept
             ]
         ]
@@ -206,7 +204,7 @@ class MuleIncome:
             return np.zeros((0, 0))
 
         done_seconds = self._seconds_of_edges(variables.item_starts[index].completion_edges)
-        after = mule_energy_seconds(economy, energy=ENERGY_OF_A_NEW_ORBITAL_COMMAND, until_seconds=variables.edges[-1])[
+        after = economy.mule_energy_seconds(energy=ENERGY_OF_A_NEW_ORBITAL_COMMAND, until_seconds=variables.edges[-1])[
             : economy.scans_kept
         ]
         return done_seconds[None, :] + np.asarray(after, dtype=float)[:, None]
