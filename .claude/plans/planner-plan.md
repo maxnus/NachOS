@@ -566,6 +566,12 @@ file as it was at `807304c`.
       two. A mapping written with both, `{SUPPLY_DEPOT: 0, BLUE_FLAME: 1}`, is one entry before the planner sees
       it, and `item.product == UnitTypeId.SUPPLY_DEPOT` is true of that research. Open to the owner: two arguments
       in place of `start_limits`, or ids of different enums that do not compare equal, in the core.
+    - **Ids of different enums no longer compare equal** (the owner, 2026-12-26: "would there be a way to add a
+      offset integer to update and unit enum values, so that they can sit in the same dict without conflicts?", built
+      as #273 and merged). `start_limits` is one mapping in the program again, and one written with both of a pair,
+      `{SUPPLY_DEPOT: 0, BLUE_FLAME: 1}`, is two entries, which the test of it now passes in.
+      `RewardTerm.required_unit_types` and `required_upgrades` stay two fields: one set of both is possible now, and
+      the owner's to ask for.
     - **MULEs in drops** ("would modelling discrete mule drops be difficult or cost additional variables? I don't
       think so right?"). It would cost no variable, and nothing is changed, because the game's own income from MULEs
       is steady: a MULE mines for 1440 steps, 64.3 seconds (in game, `units.md`), and the 50 energy for the next

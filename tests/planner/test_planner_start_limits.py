@@ -73,9 +73,9 @@ class TestStartLimits:
         assert limited.reward == without.reward
 
     def test_a_unit_types_limit_does_not_limit_the_upgrade_whose_id_is_the_same_number(self) -> None:
-        """A supply depot's id and Infernal Pre-Igniter's are both 19, and the two compare equal, as ids of one number
-        do."""
-        assert UnitTypeId.SUPPLY_DEPOT == UpgradeId.BLUE_FLAME
+        """The game's id of a supply depot and of Infernal Pre-Igniter are both 19, and the two are still two keys of
+        the limits."""
+        assert UnitTypeId.SUPPLY_DEPOT.game_id == UpgradeId.BLUE_FLAME.game_id
         state = game_start(
             minerals=100.0,
             vespene=100.0,
@@ -83,7 +83,8 @@ class TestStartLimits:
         )
         reward = Reward(upgrade_weights={UpgradeId.BLUE_FLAME: 1.0}, half_life=None)
 
-        plan = best_plan(state, reward, horizon_seconds=120, start_limits={UnitTypeId.SUPPLY_DEPOT: 0})
+        start_limits = {UnitTypeId.SUPPLY_DEPOT: 0, UpgradeId.BLUE_FLAME: 1}
+        plan = best_plan(state, reward, horizon_seconds=120, start_limits=start_limits)
 
         assert [planned.product for planned in plan.items if isinstance(planned.product, UpgradeId)] == [
             UpgradeId.BLUE_FLAME
