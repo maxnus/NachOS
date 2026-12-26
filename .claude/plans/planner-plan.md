@@ -651,6 +651,30 @@ file as it was at `807304c`.
       make it a default; the owner: "it's almost never ideal to put a third worker on a mineral field, so I don't
       think we should model it". So the default stays two a field, as decided in the first review, and a bot that
       leaves more there mines more than its plan says.
+22. **The owner's review of 2026-12-26**, nine comments. Six applied as asked: the economy's measured rates written
+    out as numbers, its default tuple written out, and its MULE helpers its methods ("I feel like a broken record
+    asking the exact same question again and again, but why are these not methods of `EconomyModel`?"); the helpers
+    of `_plan_reward.py` named for what they return ("They are not descriptive at all");
+    `PlannerState.without_expected_losses` ("should this be a method of `PlannerState`?"), public because an
+    extension reads no private attribute off another object; and the helpers that take the model and plain values
+    its methods, `add_ons_of`, `types_morphed_from`, `start_limits_by_counted_type`, with
+    `WeightCurve.worth_a_second_of_count`. Three were choices, each asked of him with my recommendation, which he
+    took each time:
+    - **A discount of any shape** ("Can we allow more general discounting, without making the problem more
+      complicated? E.g. for the offline initial build order optimization, I think it's reasonable to have 0 reward
+      the first x minutes (or are increasing rewards not possible)?"; his choice: "Build Reward.time_factor").
+      `Reward.time_factor`, a function of a game time that every second's worth is multiplied by, on top of the
+      half-life, asked at each interval's end as a term's is. No variable and no constraint, and it may rise. From
+      the game's start over 6 minutes with nothing counted before 4:00, a plan has 28.7 SCVs, 2 orbital commands
+      and 98.8 marines at 6:00, against 17.4, 1 and 80.3 with no discount, each proven best in under 3 seconds.
+    - **One `requirements`** ("technically these could now go into a single frozenset, `requirements`. But not sure
+      if we should"; his choice: "Merge into requirements"). `RewardTerm.requirements` holds upgrades and unit
+      types, as `start_limits` does, and `required_upgrades` and `required_unit_types` are properties of it. It
+      reverses the two fields kept in decision 21.
+    - **A `PlannerStateReader`** ("should such functions be methods of the `TerranModel`?", on the functions that
+      read the api by the model; his choice: "New PlannerStateReader"). The model says what Terran can make and
+      holds no api, so the nine functions are methods of a class that holds both, in `_planner_state_reader.py`.
+      It reverses "`read_planner_state` stays a function" of the earlier reviews.
 
 ## Risks
 
