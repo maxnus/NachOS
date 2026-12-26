@@ -780,11 +780,11 @@ class TestMorphStagesOf:
         assert looping.morph_stages_of(UnitTypeId.GATEWAY) == (UnitTypeId.GATEWAY, UnitTypeId.WARP_GATE)
 
 
-def _abilities_offered(transport: WebSocketTransport, unit: Unit) -> set[AbilityId]:
-    """The curated abilities the game offers `unit` now."""
+def _abilities_offered(transport: WebSocketTransport, unit: Unit) -> set[int]:
+    """The game ids of the abilities the game offers `unit` now."""
     query = query_pb2.RequestQuery(abilities=[query_pb2.RequestQueryAvailableAbilities(unit_tag=unit.tag)])
     offered = transport.request(sc2api_pb2.Request(query=query)).query.abilities[0].abilities
-    return {ability for row in offered if (ability := AbilityId.get(row.ability_id)) is not None}
+    return {row.ability_id for row in offered}
 
 
 @pytest.mark.integration
@@ -814,10 +814,10 @@ def test_in_a_real_game_the_tables_say_what_is_offered_and_made() -> None:
             barracks = game.newest(UnitTypeId.BARRACKS)
             game.order(AbilityId.BUILD_TECH_LAB, barracks, target=barracks.position)
             game.turn(22 * 8)
-            assert AbilityId.BARRACKS_TRAIN_GHOST not in _abilities_offered(transport, barracks)
+            assert AbilityId.BARRACKS_TRAIN_GHOST.game_id not in _abilities_offered(transport, barracks)
             game.debug(game.create(UnitTypeId.GHOST_ACADEMY, game.open_ground(toward.towards(home, -8))))
             game.turn(4)
-            assert AbilityId.BARRACKS_TRAIN_GHOST in _abilities_offered(transport, barracks)
+            assert AbilityId.BARRACKS_TRAIN_GHOST.game_id in _abilities_offered(transport, barracks)
             ghost = tables.units[UnitTypeId.BARRACKS].ability_requirements[AbilityId.BARRACKS_TRAIN_GHOST]
             assert (ghost.techs, ghost.needs_tech_lab) == ({Tech.GHOST_ACADEMY}, True)
 
@@ -827,14 +827,14 @@ def test_in_a_real_game_the_tables_say_what_is_offered_and_made() -> None:
             game.turn(2)
             bay = game.newest(UnitTypeId.ENGINEERING_BAY)
             second = AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_WEAPONS_2
-            assert second not in _abilities_offered(transport, bay)
+            assert second.game_id not in _abilities_offered(transport, bay)
             game.order(AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_WEAPONS_1, bay)
             for _ in range(100):
                 if UpgradeId.TERRAN_INFANTRY_WEAPONS_1 in game.state.upgrades:
                     break
                 game.turn(22)
             game.turn(22)
-            assert second in _abilities_offered(transport, bay)
+            assert second.game_id in _abilities_offered(transport, bay)
             assert (
                 UpgradeId.TERRAN_INFANTRY_WEAPONS_1
                 in tables.units[UnitTypeId.ENGINEERING_BAY].ability_requirements[second].upgrades

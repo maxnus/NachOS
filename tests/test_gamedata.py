@@ -681,7 +681,7 @@ class TestARecordedGamesTables:
         data = GameData(answer)
         named = {row.unit_id: row.ability_id for row in answer.units}
         for ability, unit in UNNAMED_CREATION_ABILITIES.items():
-            assert named[unit.game_id] != ability, f"the table names {ability.name} for {unit.name}"
+            assert named[unit.game_id] != ability.game_id, f"the table names {ability.name} for {unit.name}"
             assert data.units[unit].creation_ability is (AbilityId.get(named[unit.game_id]) or ability)
         stood_in = {
             unit for ability, unit in UNNAMED_CREATION_ABILITIES.items() if data.units[unit].creation_ability is ability
