@@ -211,21 +211,22 @@ class RewardTerm:
         if not self.start <= time < self.end:
             return 0.0
 
-        return _factor_at(self.time_factor, time, "time")
+        return _factor_at(self.time_factor, time, "a term's time factor")
 
     def count_factor_at(self, time: GameTime) -> float:
         """What the counts its curve's pieces end at are multiplied by at `time`: what its `count_factor` gives, 1
         without one.
 
         Raises `ValueError` for a factor that is negative or not finite."""
-        return _factor_at(self.count_factor, time, "count")
+        return _factor_at(self.count_factor, time, "a term's count factor")
 
 
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Reward:
     """What a plan is worth, summed over its horizon a second at a time: the units the plan expects alive, each second
-    worth what its `terms` give their counts, and the upgrades it expects done, each second discounted by `half_life`.
+    worth what its `terms` give their counts, and the upgrades it expects done, each second discounted by `half_life`
+    and multiplied by `time_factor`.
 
     `terminal_time` counts the state at the horizon for that much longer, as if it lasted, discounted alike. The stock
     left at the horizon is worth `resource_weight` a mineral and a vespene besides. `from_unit_weights` builds one from
@@ -242,6 +243,14 @@ class Reward:
     """The time over which a second's worth halves, from the plan's start: by default 3 minutes, so that a unit 3
     minutes into the plan counts half of what one counts now. `None` for no discount, every second of the horizon
     counting alike. A shorter one makes a plan build its army sooner and less economy first."""
+    time_factor: Callable[[GameTime], float] | None = None
+    """What every second's worth is multiplied by at a game time, never negative, on top of the discount of
+    `half_life`; `None` for 1 throughout. With no `half_life` it is all of the discount, and it may rise as well as
+    fall: `lambda time: 0.0 if time < GameTime(minutes=4) else 1.0` makes a plan worth only what it has from 4:00 on,
+    for a build order planned from the game's start. It multiplies what the units and the upgrades are worth, as if
+    every term had it as its own `time_factor`, and not `resource_weight`. A plan asks it at the end of each of its
+    intervals, so it misses what happens within one, and counts the state at the horizon by what it gives there. Any
+    function of a game time will do, and so will a `TimeDependent`, such as a `TimeCurve`."""
     terminal_time: GameTime = GameTime.ZERO
     """How much longer the state at the horizon counts, as if the game went on from there unchanged for that long: not
     at all by default. Without it, what is done only shortly before the horizon counts for the few seconds left and
@@ -274,6 +283,7 @@ class Reward:
         terms: Sequence[RewardTerm] = (),
         upgrade_weights: Mapping[UpgradeId, float] | None = None,
         half_life: GameTime | None = _DEFAULT_HALF_LIFE,
+        time_factor: Callable[[GameTime], float] | None = None,
         terminal_time: GameTime = GameTime.ZERO,
         resource_weight: float = _DEFAULT_RESOURCE_WEIGHT,
     ) -> Self:
@@ -285,6 +295,7 @@ class Reward:
             terms=(*terms_of_unit_weights, *terms),
             upgrade_weights={} if upgrade_weights is None else upgrade_weights,
             half_life=half_life,
+            time_factor=time_factor,
             terminal_time=terminal_time,
             resource_weight=resource_weight,
         )
@@ -298,6 +309,12 @@ class Reward:
     def upgrades(self) -> frozenset[UpgradeId]:
         """Every upgrade it involves: those weighted, and those its terms require."""
         return frozenset(self.upgrade_weights).union(*(term.required_upgrades for term in self.terms))
+
+    def time_factor_at(self, time: GameTime) -> float:
+        """What a second's worth is multiplied by at `time`: what its `time_factor` gives, 1 without one.
+
+        Raises `ValueError` for a factor that is negative or not finite."""
+        return _factor_at(self.time_factor, time, "a reward's time factor")
 
 
 def _weight_curve_of(weights: float | WeightCurve) -> WeightCurve:
@@ -314,11 +331,11 @@ def _weight_curve_of(weights: float | WeightCurve) -> WeightCurve:
 
 def _factor_at(factor_of: Callable[[GameTime], float] | None, time: GameTime, name: str) -> float:
     """What `factor_of` gives for `time`, 1 if it is `None`; raises `ValueError` unless it is a number not below 0,
-    naming the factor `name`."""
+    naming the factor `name`, as "a term's time factor"."""
     if factor_of is None:
         return 1.0
 
     factor = factor_of(time)
     if not 0 <= factor < math.inf:
-        raise ValueError(f"a term's {name} factor must be a number not below 0, not {factor} at {time}")
+        raise ValueError(f"{name} must be a number not below 0, not {factor} at {time}")
     return factor

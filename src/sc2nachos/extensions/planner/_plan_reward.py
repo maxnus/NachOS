@@ -37,20 +37,23 @@ def build_reward_expression(variables: PlanVariables) -> RowExpression:
 
 
 def _discounted_seconds_of_each_interval(variables: PlanVariables, reward: Reward) -> FloatArray:
-    """What each interval's seconds count for, discounted from the plan's start, the last interval's with what the state
-    at the horizon counts for after it."""
+    """What each interval's seconds count for: discounted from the plan's start by the half-life of `reward`, the last
+    interval's with what the state at the horizon counts for after it, and each times the reward's time factor at the
+    interval's end."""
     edges = variables.edges
     horizon = float(edges[-1])
     tail = reward.terminal_time.seconds
     if reward.half_life is None:
         discounts = variables.widths.copy()
         discounts[-1] += tail
+    else:
+        decay = math.log(2) / reward.half_life.seconds
+        discounts = (np.exp(-decay * edges[:-1]) - np.exp(-decay * edges[1:])) / decay
+        discounts[-1] += (math.exp(-decay * horizon) - math.exp(-decay * (horizon + tail))) / decay
+    if reward.time_factor is None:
         return discounts
 
-    decay = math.log(2) / reward.half_life.seconds
-    discounts = (np.exp(-decay * edges[:-1]) - np.exp(-decay * edges[1:])) / decay
-    discounts[-1] += (math.exp(-decay * horizon) - math.exp(-decay * (horizon + tail))) / decay
-    return discounts
+    return discounts * np.array([reward.time_factor_at(variables.time_after(edge)) for edge in edges[1:].tolist()])
 
 
 def _worth_a_second_of_term(variables: PlanVariables, term: RewardTerm) -> RowExpression:

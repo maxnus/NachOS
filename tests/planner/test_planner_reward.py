@@ -137,6 +137,20 @@ class TestReward:
             == 1.0
         )
 
+    def test_a_rewards_time_factor_is_what_its_function_gives_and_1_without_one(self) -> None:
+        rising = Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, time_factor=lambda time: time.seconds / 60)
+        assert rising.time_factor_at(GameTime(seconds=90)) == pytest.approx(1.5)
+        assert rising.time_factor_at(GameTime.ZERO) == 0.0
+        assert Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}).time_factor_at(GameTime(seconds=90)) == 1.0
+        a_curve = TimeCurve([(GameTime(seconds=30), 0.0), (GameTime(seconds=60), 3.0)])
+        assert Reward(time_factor=a_curve).time_factor_at(GameTime(seconds=50)) == pytest.approx(2.0)
+
+    @pytest.mark.parametrize("factor", [-0.5, math.inf, math.nan], ids=["negative", "infinite", "not a number"])
+    def test_a_rewards_time_factor_that_is_negative_or_not_finite_raises(self, factor: float) -> None:
+        reward = Reward(time_factor=lambda _: factor)
+        with pytest.raises(ValueError, match="a reward's time factor"):
+            reward.time_factor_at(GameTime(seconds=10))
+
     @pytest.mark.parametrize("factor", [-0.5, math.inf, math.nan], ids=["negative", "infinite", "not a number"])
     def test_a_count_factor_that_is_negative_or_not_finite_raises(self, factor: float) -> None:
         term = RewardTerm.from_units(

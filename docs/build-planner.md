@@ -47,6 +47,9 @@ Later seconds count less, by the reward's `half_life`.
   `RewardTerm.from_units` builds one, and handed a list of groups, one for units worth something only together, as
   medivacs and the infantry they heal.
 - **`upgrade_weights`** are what each upgrade done is worth.
+- **`time_factor`** is a function of the game time that every second's worth is multiplied by, on top of the
+  half-life, or in its place with `half_life=None`. `lambda time: 0.0 if time < GameTime(minutes=4) else 1.0` makes a
+  plan worth only what it has from 4:00 on, for a build order planned from the game's start.
 
 A unit counts as one type whatever form it is in: a sieged tank as a siege tank, and a hellbat as a hellion.
 

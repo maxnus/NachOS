@@ -1,6 +1,7 @@
 """The build planner on tiny games whose best plan is known."""
 
 import dataclasses
+import math
 from collections.abc import Callable
 
 import pytest
@@ -545,6 +546,67 @@ class TestKnownPlans:
 
         assert start_seconds(plan, UnitTypeId.MARINE) == [0.0]
         assert plan.reward == pytest.approx(348 / 10 * 2)
+
+    def test_a_rewards_time_factor_multiplies_what_every_second_is_worth(self) -> None:
+        """The marine of the test above, the factor the reward's: worth the same 348 tenths over 2 seconds each. On top
+        of a half-life of 20 seconds, each interval's seconds are discounted first."""
+        state = game_start(
+            time=GameTime(seconds=100),
+            minerals=50.0,
+            supply_used=0.0,
+            supply_cap=100.0,
+            units={UnitTypeId.BARRACKS: 1},
+            mineral_fields=0,
+        )
+
+        def a_tenth_of_the_seconds_since_100(time: GameTime) -> float:
+            return (time.seconds - 100) / 10
+
+        rising = Reward.from_unit_weights(
+            {UnitTypeId.MARINE: 1.0}, half_life=None, time_factor=a_tenth_of_the_seconds_since_100
+        )
+        plan = best_plan(state, rising, horizon_seconds=40)
+        assert start_seconds(plan, UnitTypeId.MARINE) == [0.0]
+        assert plan.reward == pytest.approx(348 / 10 * 2)
+
+        halving = dataclasses.replace(rising, half_life=GameTime(seconds=20))
+        decay = math.log(2) / 20
+        discounted = sum(
+            end / 10 * (math.exp(-decay * (end - 2)) - math.exp(-decay * end)) / decay for end in range(18, 42, 2)
+        )
+        assert best_plan(state, halving, horizon_seconds=40).reward == pytest.approx(discounted)
+
+    def test_nothing_is_worth_anything_while_a_rewards_time_factor_is_0(self) -> None:
+        """A marine and combat shield count from 30 seconds on alone: the marine, done at 18, for the 10 seconds to the
+        horizon, as with a term that starts at 30. With the factor 0 to the horizon, a plan makes nothing."""
+        state = game_start(
+            minerals=50.0,
+            supply_used=0.0,
+            supply_cap=100.0,
+            units={UnitTypeId.BARRACKS: 1},
+            mineral_fields=0,
+        )
+
+        def nothing_before_30_seconds(time: GameTime) -> float:
+            return 0.0 if time <= GameTime(seconds=30) else 1.0
+
+        counted_late = Reward.from_unit_weights(
+            {UnitTypeId.MARINE: 1.0}, half_life=None, resource_weight=0.0, time_factor=nothing_before_30_seconds
+        )
+        starting_late = Reward(
+            terms=[RewardTerm.from_units(UnitTypeId.MARINE, 1.0, start=GameTime(seconds=31))],
+            half_life=None,
+            resource_weight=0.0,
+        )
+        assert best_plan(state, counted_late, horizon_seconds=40).reward == pytest.approx(10.0)
+        assert best_plan(state, starting_late, horizon_seconds=40).reward == pytest.approx(10.0)
+
+        never = Reward.from_unit_weights(
+            {UnitTypeId.MARINE: 1.0}, upgrade_weights={UpgradeId.COMBAT_SHIELD: 5.0}, time_factor=lambda _: 0.0
+        )
+        plan = best_plan(state, never, horizon_seconds=40)
+        assert plan.items == ()
+        assert plan.reward == pytest.approx(50 * 1e-4)
 
     def test_a_time_factor_multiplies_a_curve_between_two_times(self) -> None:
         """The marine of the curve between 20 and 30 seconds, worth three times its 5 intervals of 2 seconds."""
