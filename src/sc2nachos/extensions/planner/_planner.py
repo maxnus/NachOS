@@ -8,13 +8,10 @@ from typing import TYPE_CHECKING, final
 
 from sc2nachos.extensions.planner._economy_model import EconomyModel
 from sc2nachos.extensions.planner._milp import Solver, check_gurobi_starts
-from sc2nachos.extensions.planner._plan_inputs import PlanInputs, PlannedExpansion
+from sc2nachos.extensions.planner._plan_inputs import PlanInputs
 from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._planner_state import (
-    PlannerState,
-    fields_and_free_geysers_of,
-    read_planner_state,
-)
+from sc2nachos.extensions.planner._planner_state import PlannerState
+from sc2nachos.extensions.planner._planner_state_reader import PlannerStateReader
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.extensions.planner._time_grid import TimeGrid
 from sc2nachos.gametime import GameTime
@@ -129,6 +126,7 @@ class Planner:
         "_plan",
         "_solver",
         "_spendable_income_fraction",
+        "_state_reader",
         "_unlock_fraction",
     )
 
@@ -161,6 +159,7 @@ class Planner:
         self._spendable_income_fraction = spendable_income_fraction
         self._solver = solver
         self._model = TerranModel(api.data)
+        self._state_reader = PlannerStateReader(api, self._model)
         self._plan: BuildPlan | None = None
 
     @property
@@ -175,7 +174,7 @@ class Planner:
 
     def read_state(self) -> PlannerState:
         """The state of the game now, as the planner reads it: what `plan_now` plans from unless handed another."""
-        return read_planner_state(self._api, model=self._model)
+        return self._state_reader.read_state()
 
     def plan_now(
         self,
@@ -248,7 +247,7 @@ class Planner:
             reward=reward,
             economy=economy,
             start_limits=start_limits,
-            planned_expansions=planned_expansions_of(self._api, expansions),
+            planned_expansions=self._state_reader.planned_expansions_of(expansions),
             fluid_after_seconds=fluid_after_seconds_of(
                 items, fluid_after=self._fluid_after, state=state, economy=economy
             ),
@@ -262,18 +261,6 @@ class Planner:
         if plan is not None:
             self._plan = plan
         return plan
-
-
-def planned_expansions_of(api: Api[object], expansions: Sequence[Expansion]) -> list[PlannedExpansion]:
-    """What a townhall at each of `expansions` would bring, in their order: the mineral fields the expansion has left
-    and its geysers with no gas building on them. An expansion with a townhall on it already, this player's or
-    another's, finished or going up, is left out, since none can be built there."""
-    planned_expansions: list[PlannedExpansion] = []
-    for expansion in expansions:
-        if expansion.townhall is None:
-            mineral_fields, free_geysers = fields_and_free_geysers_of(api, expansion)
-            planned_expansions.append(PlannedExpansion(mineral_fields=mineral_fields, geysers=free_geysers))
-    return planned_expansions
 
 
 def _check_solve_limits(*, time_limit: float | None, node_limit: int | None, relative_gap: float) -> None:
