@@ -147,6 +147,8 @@ class Planner:
             gurobi_threads=gurobi_threads,
             gurobi_presolve_with_highs=gurobi_presolve_with_highs,
         )
+        # The same model as the state planner's, built again: an extension reads no private attribute off another
+        # object, and the model is no public name for the state planner to hand out.
         self._state_reader = PlannerStateReader(api, TerranModel(api.data))
         self._plan: BuildPlan | None = None
 
