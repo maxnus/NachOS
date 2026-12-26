@@ -82,10 +82,9 @@ class WorkerVariables:
 class PlanVariables:
     """The variables of the program of one plan from `inputs`, and what is counted from them. The variables are each
     item's starts so far by each interval's end, each resource's stock at each edge, the workers in each tier of the
-    economy's rates in each interval, and the scans kept. What is counted from them are expressions for the
-    constraints and the reward
-    to use: the starts in an interval, those done by one, the units alive, the upgrades done, the income, and how long
-    a start keeps its producer busy.
+    economy's rates in each interval, and the scans kept. What is counted from them are expressions for the constraints
+    and the reward to use: the starts in an interval, those done by one, the units alive, the upgrades done, the income,
+    and how long a start keeps its producer busy.
 
     Raises `ValueError` for a negative walk from the economy's `builder_walk_time`, and for a unit in production in the
     state of a type that is no item of the model's.
