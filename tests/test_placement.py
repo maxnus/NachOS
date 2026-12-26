@@ -48,7 +48,11 @@ def _row(
     unit_type: UnitTypeId, *, minerals: int = 0, speed: float = 0.0, alias: tuple[UnitTypeId, ...] = ()
 ) -> data_pb2.UnitTypeData:
     return data_pb2.UnitTypeData(
-        unit_id=unit_type, mineral_cost=minerals, build_time=400.0, movement_speed=speed, tech_alias=alias
+        unit_id=unit_type.game_id,
+        mineral_cost=minerals,
+        build_time=400.0,
+        movement_speed=speed,
+        tech_alias=[aliased.game_id for aliased in alias],
     )
 
 
@@ -72,14 +76,18 @@ _TABLES = make_tables(
     _row(UnitTypeId.COLLAPSIBLE_TOWER_DIAGONAL_ROCK),
     _row(UnitTypeId.INHIBITOR_ZONE_FLYING_LARGE),
     _row(UnitTypeId.HEALING_SHRINE_XEL_NAGA),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.FORCE_FIELD, race=Race.PROTOSS.value),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.FORCE_FIELD.game_id, race=Race.PROTOSS.value),
     abilities=[
-        data_pb2.AbilityData(ability_id=AbilityId.MOVE, target=data_pb2.AbilityData.Target.PointOrUnit),
-        data_pb2.AbilityData(ability_id=AbilityId.LAND, target=data_pb2.AbilityData.Target.Point),
-        data_pb2.AbilityData(ability_id=_BUILD_DEPOT, target=data_pb2.AbilityData.Target.Point, is_building=True),
-        data_pb2.AbilityData(ability_id=_BUILD_REFINERY, target=data_pb2.AbilityData.Target.Unit, is_building=True),
+        data_pb2.AbilityData(ability_id=AbilityId.MOVE.game_id, target=data_pb2.AbilityData.Target.PointOrUnit),
+        data_pb2.AbilityData(ability_id=AbilityId.LAND.game_id, target=data_pb2.AbilityData.Target.Point),
         data_pb2.AbilityData(
-            ability_id=_BUILD_REACTOR, target=data_pb2.AbilityData.Target.PointOrNone, is_building=True
+            ability_id=_BUILD_DEPOT.game_id, target=data_pb2.AbilityData.Target.Point, is_building=True
+        ),
+        data_pb2.AbilityData(
+            ability_id=_BUILD_REFINERY.game_id, target=data_pb2.AbilityData.Target.Unit, is_building=True
+        ),
+        data_pb2.AbilityData(
+            ability_id=_BUILD_REACTOR.game_id, target=data_pb2.AbilityData.Target.PointOrNone, is_building=True
         ),
     ],
 )
@@ -144,7 +152,7 @@ def _scv(tag: int, *orders: raw_pb2.UnitOrder, at: tuple[float, float] = (3.5, 2
 
 def _building_depot(at: tuple[float, float]) -> raw_pb2.UnitOrder:
     """The order an SCV shows while it goes to build a depot at `at`, or builds it."""
-    return raw_pb2.UnitOrder(ability_id=_BUILD_DEPOT, target_world_space_pos=common_pb2.Point(x=at[0], y=at[1]))
+    return raw_pb2.UnitOrder(ability_id=_BUILD_DEPOT.game_id, target_world_space_pos=common_pb2.Point(x=at[0], y=at[1]))
 
 
 class TestTheStaticGrid:
@@ -314,13 +322,13 @@ class TestTheReservedGrid:
         ability makes."""
         game = _Game()
         geyser = make_unit(2, UnitTypeId.VESPENE_GEYSER_RICH, at=(8.5, 8.5), alliance=_NEUTRAL)
-        building = raw_pb2.UnitOrder(ability_id=_BUILD_REFINERY, target_unit_tag=2)
+        building = raw_pb2.UnitOrder(ability_id=_BUILD_REFINERY.game_id, target_unit_tag=2)
         assert game.observe(0, _scv(1, building), geyser).reserved[Point((8.5, 8.5))]
         refinery = make_unit(3, UnitTypeId.REFINERY_RICH, at=(8.5, 8.5), build_progress=0.05)
         assert not game.observe(8, _scv(1, building, at=(6.5, 8.5)), geyser, refinery).reserved.any()
 
     def test_a_build_shown_aimed_by_a_tag_the_game_never_reports_reserves_nothing(self) -> None:
-        building = raw_pb2.UnitOrder(ability_id=_BUILD_REFINERY, target_unit_tag=99)
+        building = raw_pb2.UnitOrder(ability_id=_BUILD_REFINERY.game_id, target_unit_tag=99)
         assert not _Game().observe(0, _scv(1, building)).reserved.any()
 
     def test_an_add_on_reserves_the_ground_beside_its_host(self) -> None:
@@ -742,7 +750,8 @@ def _game_takes_a_sensor_tower(transport: WebSocketTransport, tiles: Sequence[Ti
     """Whether the game would take a sensor tower, which covers one tile, on each of `tiles`."""
     placements = [
         query_pb2.RequestQueryBuildingPlacement(
-            ability_id=AbilityId.SCV_BUILD_SENSOR_TOWER, target_pos=common_pb2.Point2D(x=tile.center.x, y=tile.center.y)
+            ability_id=AbilityId.SCV_BUILD_SENSOR_TOWER.game_id,
+            target_pos=common_pb2.Point2D(x=tile.center.x, y=tile.center.y),
         )
         for tile in tiles
     ]

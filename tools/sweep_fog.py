@@ -119,7 +119,7 @@ class _BayInTheFog:
             watcher_tags = [
                 unit.tag
                 for unit in observation_between.observation.raw_data.units
-                if unit.owner == sandbox.player and unit.unit_type == UnitTypeId.MARINE
+                if unit.owner == sandbox.player and unit.unit_type == UnitTypeId.MARINE.game_id
             ]
             if watcher_tags:
                 break
@@ -151,7 +151,7 @@ def _is_the_bay(unit: raw_pb2.Unit, display: int) -> bool:
     """Whether `unit` is an enemy engineering bay shown as `display`."""
     return (
         unit.alliance == _ENEMY_ALLIANCE
-        and unit.unit_type == UnitTypeId.ENGINEERING_BAY
+        and unit.unit_type == UnitTypeId.ENGINEERING_BAY.game_id
         and unit.display_type == display
     )
 
@@ -165,7 +165,7 @@ def _bays_listed(observation: sc2api_pb2.ResponseObservation) -> list[dict[str, 
             "position": [repr(unit.pos.x), repr(unit.pos.y)],
         }
         for unit in observation.observation.raw_data.units
-        if unit.alliance == _ENEMY_ALLIANCE and unit.unit_type == UnitTypeId.ENGINEERING_BAY
+        if unit.alliance == _ENEMY_ALLIANCE and unit.unit_type == UnitTypeId.ENGINEERING_BAY.game_id
     ]
 
 

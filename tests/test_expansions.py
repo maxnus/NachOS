@@ -42,11 +42,11 @@ CORPUS = sorted((Path(__file__).parent / "corpus").glob("*.sc2rec"))
 
 # Rows for the map's units these tests put down, which bring the footprints measured in game.
 _TABLES = make_tables(
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.WATCHTOWER),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.COLLAPSIBLE_TOWER_DIAGONAL_ROCK),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.COMMAND_CENTER),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.COMMAND_CENTER_FLYING),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.HATCHERY),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.WATCHTOWER.game_id),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.COLLAPSIBLE_TOWER_DIAGONAL_ROCK.game_id),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.COMMAND_CENTER.game_id),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.COMMAND_CENTER_FLYING.game_id),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.HATCHERY.game_id),
 )
 
 # Pylon's main base, by each resource's offset from where its townhall stands: 8 fields and 2 geysers (corpus).

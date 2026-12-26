@@ -178,12 +178,12 @@ class Sweep:
                 requests.append((UnitTypeId.PYLON, self._player, spot + (2.5, 2.5)))
         made = self._game.spawn(requests)
         for unit in made:
-            if unit.unit_type in _ADD_ON_BUILDERS:
-                self._game.order(AbilityId.BUILD_TECH_LAB, unit.tag, Point((unit.pos.x, unit.pos.y)))
+            if UnitTypeId.get(unit.unit_type) in _ADD_ON_BUILDERS:
+                self._game.order(AbilityId.BUILD_TECH_LAB.game_id, unit.tag, Point((unit.pos.x, unit.pos.y)))
         self._client.step(22 * 20)
         standing = [unit for unit in self._game.units() if unit.owner == self._player]
         self._world.update(unit.tag for unit in standing)
-        structures = {row.id for row in self._data.units.values() if Attribute.STRUCTURE in row.attributes}
+        structures = {row.id.game_id for row in self._data.units.values() if Attribute.STRUCTURE in row.attributes}
         return [unit.tag for unit in standing if unit.unit_type in structures]
 
     def _research_structures(self) -> list[UnitTypeId]:
@@ -249,7 +249,7 @@ class Sweep:
         for request in requests:
             if request not in standing:
                 made = self._game.spawn([request])
-                self._fixtures.update((unit.tag, request) for unit in made if unit.unit_type == request[0])
+                self._fixtures.update((unit.tag, request) for unit in made if unit.unit_type == request[0].game_id)
         value = debug_pb2.DebugSetUnitValue
         heals = [value(unit_value=value.Life, value=unit.health_max, unit_tag=unit.tag) for unit in alive.values()]
         if heals:
@@ -278,10 +278,10 @@ class Sweep:
         friends = [unit for unit in self._in_trial(sandbox) if unit.owner == self._player]
         before = {unit.tag: set(unit.buff_ids) for unit in friends}
         for friend in friends:
-            self._game.order(AbilityId.MOVE, friend.tag, sandbox + (4, 0))
+            self._game.order(AbilityId.MOVE.game_id, friend.tag, sandbox + (4, 0))
         for _ in range(_WATCHES):
             self._client.step(_STEPS_PER_WATCH)
-            self._record(zone, AbilityId.MOVE, before, self._in_trial(sandbox))
+            self._record(zone, AbilityId.MOVE.game_id, before, self._in_trial(sandbox))
 
     def _set_up_trial(self, unit_type: UnitTypeId, sandbox: Point, *, owner: int | None = None) -> raw_pb2.Unit | None:
         """Clear the sandbox of the last trial, and put in a fresh caster, with energy, and fresh targets.
@@ -298,7 +298,7 @@ class Sweep:
         friends = [(t, self._player, sandbox + (-4, -3 + 2 * i)) for i, t in enumerate(_FRIENDS[self._race])]
         enemies = [(t, self._enemy, sandbox + (4, -7 + 2 * i)) for i, t in enumerate(_ENEMIES)]
         made = self._game.spawn([(unit_type, owner, sandbox), *friends, *enemies])
-        caster = next((u for u in made if u.unit_type == unit_type and u.owner == reported(owner)), None)
+        caster = next((u for u in made if u.unit_type == unit_type.game_id and u.owner == reported(owner)), None)
         if caster is not None:
             self._charge(made, caster)
         return caster

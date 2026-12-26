@@ -39,8 +39,7 @@ _BUFF_EVIDENCE_OF_OWNER: Final[Mapping[BuffId, UpgradeId]] = MappingProxyType(
         BuffId.ZEALOT_CHARGING: UpgradeId.CHARGE,
     }
 )
-# Buffs whose wearer shows its owner's opponent has the upgrade the buff's ability needs. The mappings stay separate:
-# a dict cannot key on ids of two enums, since a buff id and a unit type id of one number are one key.
+# Buffs whose wearer shows its owner's opponent has the upgrade the buff's ability needs.
 _BUFF_EVIDENCE_OF_OPPONENT: Final[Mapping[BuffId, UpgradeId]] = MappingProxyType(
     {
         BuffId.MARAUDER_CONCUSSIVE_SHELLS_SLOW: UpgradeId.CONCUSSIVE_SHELLS,

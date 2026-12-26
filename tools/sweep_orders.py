@@ -178,7 +178,12 @@ def _at(unit: raw_pb2.Unit) -> Point:
     return Point((unit.pos.x, unit.pos.y))
 
 
-def _name(ability: int) -> str:
+def _game_id_of(ability: Ability | int) -> int:
+    """The id the game has for `ability`, given as a curated member, a raw catalog member or that id itself."""
+    return ability.game_id if isinstance(ability, AbilityId) else int(ability)
+
+
+def _name(ability: Ability | int) -> str:
     """The curated name of `ability`, or the raw catalog's where it has none of its own: a unit type's own id of an
     action several types perform is named as the game names it, so that what the game reported stays told apart."""
     try:
@@ -327,7 +332,9 @@ class _Game:
             fighters = [
                 tag
                 for tag, unit in self.units.items()
-                if unit.alliance == raw_pb2.Alliance.Enemy and unit.unit_type in self._fighters and tag not in self.made
+                if unit.alliance == raw_pb2.Alliance.Enemy
+                and UnitTypeId.get(unit.unit_type) in self._fighters
+                and tag not in self.made
             ]
             if fighters:
                 self.sandbox.kill(fighters)
@@ -343,7 +350,8 @@ class _Game:
         return True
 
     def own(self, *unit_types: UnitTypeId) -> list[raw_pb2.Unit]:
-        return [unit for unit in self.units.values() if unit.alliance == _OWN and unit.unit_type in unit_types]
+        game_ids = {unit_type.game_id for unit_type in unit_types}
+        return [unit for unit in self.units.values() if unit.alliance == _OWN and unit.unit_type in game_ids]
 
     def unit(self, tag: int) -> raw_pb2.Unit | None:
         return self.units.get(tag)
@@ -374,11 +382,17 @@ class _Game:
     # --- Acting on it
 
     def command(
-        self, ability: int, units: Iterable[raw_pb2.Unit | int], target: Target = None, *, queued: bool = False
+        self,
+        ability: Ability | int,
+        units: Iterable[raw_pb2.Unit | int],
+        target: Target = None,
+        *,
+        queued: bool = False,
     ) -> sc2api_pb2.Action:
         """The action that orders `ability` on `units` together, aimed at `target`."""
         tags = [unit if isinstance(unit, int) else unit.tag for unit in units]
-        command = raw_pb2.ActionRawUnitCommand(ability_id=ability, unit_tags=tags, queue_command=queued)
+        ability_id = _game_id_of(ability)
+        command = raw_pb2.ActionRawUnitCommand(ability_id=ability_id, unit_tags=tags, queue_command=queued)
         if isinstance(target, Point):
             command.target_world_space_pos.x, command.target_world_space_pos.y = target
         elif isinstance(target, raw_pb2.Unit):
@@ -400,7 +414,12 @@ class _Game:
         return verdicts
 
     def order(
-        self, ability: int, units: Iterable[raw_pb2.Unit | int], target: Target = None, *, queued: bool = False
+        self,
+        ability: Ability | int,
+        units: Iterable[raw_pb2.Unit | int],
+        target: Target = None,
+        *,
+        queued: bool = False,
     ) -> str:
         """Order `ability` on `units` together, and return the verdict."""
         verdicts = self.act(self.command(ability, units, target, queued=queued))
@@ -421,7 +440,9 @@ class _Game:
         # A new unit can show up a few steps late, once vision catches up with it.
         for _ in range(4):
             self.turn(4)
-            made = [unit for tag, unit in self.units.items() if tag not in before and unit.unit_type == unit_type]
+            made = [
+                unit for tag, unit in self.units.items() if tag not in before and unit.unit_type == unit_type.game_id
+            ]
             if len(made) >= count:
                 break
         self.made.update(unit.tag for unit in made)
@@ -560,7 +581,7 @@ def _cast(game: _Game, performer: UnitTypeId, ability: int, queued: bool, pad: P
     made = game.sandbox.spawn(requests)
     game.made.update(unit.tag for unit in made)
     game.observe()
-    caster = next((unit for unit in made if unit.unit_type == performer and unit.owner == game.player), None)
+    caster = next((unit for unit in made if unit.unit_type == performer.game_id and unit.owner == game.player), None)
     if caster is None:
         trial.notes["class"] = "not made"
         return
@@ -668,7 +689,7 @@ def _terran_production(game: _Game) -> list[Trial]:
         game.until(lambda: _add_on_finished(game, paired.tag), steps=16, limit=2400)
         marine = AbilityId.BARRACKS_TRAIN_MARINE
         # A barracks is offered no marine in the step its add-on first reads finished.
-        game.until(lambda: marine in game.sandbox.offered([paired.tag])[paired.tag], limit=64)
+        game.until(lambda: marine.game_id in game.sandbox.offered([paired.tag])[paired.tag], limit=64)
         trial.notes["add-ons"] = {
             label: _type_name(add_on.unit_type) if (add_on := _add_on(game, barracks.tag)) is not None else None
             for barracks, label in ((paired, "paired"), (plain, "plain"))
@@ -1264,7 +1285,7 @@ def _made_together(game: _Game, unit_type: UnitTypeId, sites: Sequence[Point], *
     game.sandbox.debug(*(game.sandbox.create(unit_type, owner, site) for site in sites))
 
     def made() -> list[raw_pb2.Unit]:
-        return [unit for tag, unit in game.units.items() if tag not in before and unit.unit_type == unit_type]
+        return [unit for tag, unit in game.units.items() if tag not in before and unit.unit_type == unit_type.game_id]
 
     game.until(lambda: len(made()) >= len(sites), limit=32)
     game.made.update(unit.tag for unit in made())
@@ -1287,7 +1308,7 @@ def _depot_site(game: _Game, trial: Trial) -> Point:
 def _placeable_site(game: _Game, build: AbilityId, near: Point) -> Point:
     """A site nearest `near` that the game says the 2 by 2 structure `build` puts up can go up on now."""
     site = game.spot(near, 1) + (0.5, 0.5)
-    while not game.sandbox.placeable(build, [site])[0]:
+    while not game.sandbox.placeable(build.game_id, [site])[0]:
         site = game.spot(near, 1) + (0.5, 0.5)
     return site
 
@@ -1938,7 +1959,7 @@ def _beside(
     game.made.update(unit.tag for unit in made)
     # A step for the pylon's power to reach the structure; a gateway is offered nothing without it.
     game.turn(2)
-    maker = next((unit for unit in made if unit.unit_type == structure), None)
+    maker = next((unit for unit in made if unit.unit_type == structure.game_id), None)
     if maker is None:
         trial.notes["class"] = "not made"
         return
@@ -2076,7 +2097,7 @@ def _toggled(game: _Game, performer: UnitTypeId, on: Ability, off: Ability, pad:
 
     trial.notes["on: class"], trial.notes["on: distance left"] = given(on, on.name)
     offered = game.sandbox.offered([mover.tag]).get(mover.tag, [])
-    trial.notes["the off half is offered"] = int(off) in offered
+    trial.notes["the off half is offered"] = _game_id_of(off) in offered
     trial.notes["class"], trial.notes["distance left"] = given(off, off.name)
 
 
@@ -2161,7 +2182,7 @@ def _terran_slots(game: _Game) -> list[Trial]:
             game.order(add_on, [each])
             # A structure with no room beside it lifts off to build its add-on elsewhere, which takes a while.
             game.until(lambda: _add_on_finished(game, each.tag), steps=16, limit=4800)
-            game.until(lambda: int(train) in game.sandbox.offered([each.tag])[each.tag], limit=64)
+            game.until(lambda: _game_id_of(train) in game.sandbox.offered([each.tag])[each.tag], limit=64)
             trial.notes["10 given in one step"] = [game.order(train, [each]) for _ in range(10)]
             game.turn(2)
             game.read("10 given in one step", [each])
@@ -2211,7 +2232,7 @@ def _research_depth(game: _Game, structure: UnitTypeId, researches: Sequence[Abi
     made = game.sandbox.spawn(requests)
     game.made.update(unit.tag for unit in made)
     game.turn(4)
-    each = next((unit for unit in made if unit.unit_type == structure), None)
+    each = next((unit for unit in made if unit.unit_type == structure.game_id), None)
     if each is None:
         trial.notes["class"] = "not made"
         return
@@ -2290,7 +2311,7 @@ def _protoss_slots(game: _Game) -> list[Trial]:
         )
         game.made.update(unit.tag for unit in made)
         game.turn(4)
-        gate = next((unit for unit in made if unit.unit_type == UnitTypeId.WARP_GATE), None)
+        gate = next((unit for unit in made if unit.unit_type == UnitTypeId.WARP_GATE.game_id), None)
         if gate is None:
             trial.notes["class"] = "not made"
             return
@@ -2362,8 +2383,8 @@ def _warping(game: _Game, ability: AbilityId, unit_type: UnitTypeId, trial: Tria
     made = game.sandbox.spawn([(UnitTypeId.WARP_GATE, game.player, pad), (UnitTypeId.PYLON, game.player, pad + (0, 5))])
     game.made.update(unit.tag for unit in made)
     game.turn(4)
-    gate = next((unit for unit in made if unit.unit_type == UnitTypeId.WARP_GATE), None)
-    pylon = next((unit for unit in made if unit.unit_type == UnitTypeId.PYLON), None)
+    gate = next((unit for unit in made if unit.unit_type == UnitTypeId.WARP_GATE.game_id), None)
+    pylon = next((unit for unit in made if unit.unit_type == UnitTypeId.PYLON.game_id), None)
     if gate is None or pylon is None:
         trial.notes["class"] = "not made"
         return
@@ -2388,8 +2409,8 @@ def _warping(game: _Game, ability: AbilityId, unit_type: UnitTypeId, trial: Tria
                 bool(new),
                 None if now is None else now.is_active,
                 [] if now is None else [_buff_name(buff) for buff in now.buff_ids],
-                ability in ignoring,
-                ability in counting,
+                ability.game_id in ignoring,
+                ability.game_id in counting,
             ]
         )
         if new:
@@ -2454,7 +2475,7 @@ def _cancels_offered(game: _Game) -> list[Trial]:
             cancels = [a for a in offered if "ancel" in _raw_name(a)]
             trial.notes["cancels offered"] = [_raw_name(a) for a in cancels]
             given: dict[str, str] = {}
-            for cancel in cancels or [int(_CANCEL_LAST)]:
+            for cancel in cancels or [_CANCEL_LAST.game_id]:
                 given[_raw_name(cancel)] = verdict = game.order(cancel, [each])
                 if verdict == "Success":
                     break
@@ -2523,7 +2544,7 @@ def _part_built(game: _Game, purse: Callable[[], list[int]], threshold: float, t
                 unit
                 for unit in game.units.values()
                 if unit.alliance == _OWN
-                and unit.unit_type == UnitTypeId.SUPPLY_DEPOT
+                and unit.unit_type == UnitTypeId.SUPPLY_DEPOT.game_id
                 and 0 < unit.build_progress < 1
                 and unit.build_progress >= threshold
             ),
@@ -2814,7 +2835,7 @@ def _held_orders(game: _Game) -> list[Trial]:
         )
         trials.append(found)
         offered = found.notes.get("unloads")
-        tried: list[int] = [unload, unload_at, AbilityId.UNLOAD, AbilityId.UNLOAD_AT]
+        tried: list[int] = [unload, unload_at, AbilityId.UNLOAD.game_id, AbilityId.UNLOAD_AT.game_id]
         if isinstance(offered, list):
             tried += [ability for ability in offered if isinstance(ability, int) and ability not in tried]
         for ability in tried:
@@ -2834,9 +2855,9 @@ def _held_orders(game: _Game) -> list[Trial]:
     return trials
 
 
-def _aim(game: _Game, ability: int, unit: Target, point: Point) -> Target:
+def _aim(game: _Game, ability: Ability | int, unit: Target, point: Point) -> Target:
     """What `ability` is aimed at: `unit` if it takes one, else `point` if it takes one, else nothing."""
-    kind = game.aims.get(ability, _NOTHING)
+    kind = game.aims.get(_game_id_of(ability), _NOTHING)
     if kind == _UNIT:
         return unit
     if kind in (_POINT, _POINT_OR_UNIT):
@@ -2881,7 +2902,13 @@ def _kept(verdict: str, held: _Shown | None, orders: Sequence[list[_Shown] | Non
 
 
 def _after(
-    game: _Game, ability: int, tag: int, aim: Target, held: _Shown | None, watched: Sequence[int], trial: Trial
+    game: _Game,
+    ability: Ability | int,
+    tag: int,
+    aim: Target,
+    held: _Shown | None,
+    watched: Sequence[int],
+    trial: Trial,
 ) -> None:
     """Give `ability` to the unit `tag`, read it and `watched` at each of `_READS`, and say what it left of `held`."""
     verdict = game.order(ability, [tag], aim)
@@ -2909,14 +2936,14 @@ def _on_a_form(game: _Game, base: UnitTypeId, morph: Ability, form: UnitTypeId, 
     made = game.sandbox.spawn([(base, game.player, pad - (3, 0)), (target_type, owner, pad - (3, 0) + offset)])
     game.made.update(unit.tag for unit in made)
     game.observe()
-    unit = next((unit for unit in made if unit.unit_type == base), None)
-    enemy = next((unit for unit in made if unit.unit_type == target_type), None)
+    unit = next((unit for unit in made if unit.unit_type == base.game_id), None)
+    enemy = next((unit for unit in made if unit.unit_type == target_type.game_id), None)
     if unit is None or enemy is None:
         trial.notes["class"] = "not made"
         return
     game.set_energy(200, [unit])
     trial.notes["morph"] = game.order(morph, [unit], _aim(game, morph, None, _at(enemy)))
-    if not game.until(lambda: (now := game.unit(unit.tag)) is not None and now.unit_type == form, limit=600):
+    if not game.until(lambda: (now := game.unit(unit.tag)) is not None and now.unit_type == form.game_id, limit=600):
         trial.notes["class"] = f"never became {form.name}"
         return
     game.turn(8)
@@ -2935,8 +2962,8 @@ def _loaded(game: _Game, transport: UnitTypeId, passenger: UnitTypeId, trial: Tr
     made = game.sandbox.spawn([(transport, game.player, pad), (passenger, game.player, pad + (0, -4))])
     game.made.update(unit.tag for unit in made)
     game.observe()
-    carrier = next((unit for unit in made if unit.unit_type == transport), None)
-    rider = next((unit for unit in made if unit.unit_type == passenger), None)
+    carrier = next((unit for unit in made if unit.unit_type == transport.game_id), None)
+    rider = next((unit for unit in made if unit.unit_type == passenger.game_id), None)
     if carrier is None or rider is None:
         trial.notes["class"] = "not made"
         return None
@@ -2982,7 +3009,9 @@ def _offered_unloads(game: _Game, transport: UnitTypeId, passenger: UnitTypeId, 
     trial.notes["unloads"] = unloads
 
 
-def _unloading(game: _Game, transport: UnitTypeId, passenger: UnitTypeId, ability: int, aim: str, trial: Trial) -> None:
+def _unloading(
+    game: _Game, transport: UnitTypeId, passenger: UnitTypeId, ability: Ability | int, aim: str, trial: Trial
+) -> None:
     if (loaded := _loaded(game, transport, passenger, trial)) is None:
         return
     carrier, rider = loaded
@@ -3001,7 +3030,7 @@ def _armed(game: _Game, structure: UnitTypeId, apart: float, trial: Trial) -> tu
     made = game.sandbox.spawn([(structure, game.player, own_at), (UnitTypeId.COMMAND_CENTER, game.enemy, enemy_at)])
     game.made.update(unit.tag for unit in made)
     game.observe()
-    own = next((unit for unit in made if unit.unit_type == structure and unit.owner == game.player), None)
+    own = next((unit for unit in made if unit.unit_type == structure.game_id and unit.owner == game.player), None)
     enemy = next((unit for unit in made if unit.owner == game.enemy), None)
     trial.notes["made"] = [_type_name(unit.unit_type) for unit in made]
     if own is None or enemy is None:
@@ -3074,14 +3103,14 @@ def _liberator(game: _Game, target_type: UnitTypeId, own: bool, wait: int, trial
     )
     game.made.update(unit.tag for unit in made)
     game.observe()
-    liberator = next((unit for unit in made if unit.unit_type == UnitTypeId.LIBERATOR), None)
-    target = next((unit for unit in made if unit.unit_type == target_type), None)
+    liberator = next((unit for unit in made if unit.unit_type == UnitTypeId.LIBERATOR.game_id), None)
+    target = next((unit for unit in made if unit.unit_type == target_type.game_id), None)
     if liberator is None or target is None:
         trial.notes["class"] = "not made"
         return
     trial.notes["siege"] = game.order(RawAbilityId.Morph_LiberatorAGMode, [liberator], _at(target))
     if not game.until(
-        lambda: (now := game.unit(liberator.tag)) is not None and now.unit_type == UnitTypeId.LIBERATOR_SIEGED,
+        lambda: (now := game.unit(liberator.tag)) is not None and now.unit_type == UnitTypeId.LIBERATOR_SIEGED.game_id,
         limit=600,
     ):
         trial.notes["class"] = "never sieged"
@@ -3185,7 +3214,7 @@ def _burrowed_attacks(game: _Game, burrowed: UnitTypeId, trial: Trial) -> None:
     """Give a burrowed unit an attack on a command center beyond its range, watch whether it moves, then unburrow
     it. Whether Tunneling Claws is researched is recorded: the `tech_tree` cheat grants it."""
     upgrades = game.client.observation().observation.raw_data.player.upgrade_ids
-    trial.notes["tunneling claws"] = UpgradeId.TUNNELING_CLAWS in upgrades
+    trial.notes["tunneling claws"] = UpgradeId.TUNNELING_CLAWS.game_id in upgrades
     pad = game.spot(game.toward(14), 8)
     made = game.sandbox.spawn(
         [(burrowed, game.player, pad - (3, 0)), (UnitTypeId.COMMAND_CENTER, game.enemy, pad + (4.5, 0))]
@@ -3238,7 +3267,7 @@ def _busy_given(
     made = game.sandbox.spawn(requests)
     game.made.update(unit.tag for unit in made)
     game.turn(8)
-    busy = next((unit for unit in made if unit.unit_type == structure), None)
+    busy = next((unit for unit in made if unit.unit_type == structure.game_id), None)
     if busy is None:
         trial.notes["class"] = "not made"
         return
@@ -3272,8 +3301,8 @@ def _armed_given(
     made = game.sandbox.spawn(requests)
     game.made.update(unit.tag for unit in made)
     game.turn(8)
-    armed = next((unit for unit in made if unit.unit_type == structure and unit.owner == game.player), None)
-    enemies = [unit.tag for unit in made if unit.owner == game.enemy and unit.unit_type == target]
+    armed = next((unit for unit in made if unit.unit_type == structure.game_id and unit.owner == game.player), None)
+    enemies = [unit.tag for unit in made if unit.owner == game.enemy and unit.unit_type == target.game_id]
     if armed is None or len(enemies) < 2:
         trial.notes["class"] = "not made"
         return
@@ -3352,8 +3381,8 @@ def _loading_on_the_move(game: _Game, transport: UnitTypeId, passenger: UnitType
     made = game.sandbox.spawn([(transport, game.player, pad), (passenger, game.player, pad + (apart, 0))])
     game.made.update(unit.tag for unit in made)
     game.observe()
-    carrier = next((unit for unit in made if unit.unit_type == transport), None)
-    rider = next((unit for unit in made if unit.unit_type == passenger), None)
+    carrier = next((unit for unit in made if unit.unit_type == transport.game_id), None)
+    rider = next((unit for unit in made if unit.unit_type == passenger.game_id), None)
     if carrier is None or rider is None:
         trial.notes["class"] = "not made"
         return
@@ -3537,7 +3566,9 @@ def _going_up(game: _Game, trial: Trial) -> int | None:
             (
                 unit
                 for unit in game.units.values()
-                if unit.alliance == _OWN and unit.unit_type == UnitTypeId.SUPPLY_DEPOT and 0 < unit.build_progress < 1
+                if unit.alliance == _OWN
+                and unit.unit_type == UnitTypeId.SUPPLY_DEPOT.game_id
+                and 0 < unit.build_progress < 1
             ),
             None,
         )
@@ -3560,7 +3591,7 @@ def _morphing(game: _Game, unit_type: UnitTypeId, ability: AbilityId, morphing: 
     trial.notes["ordered"] = game.order(ability, made)
     game.turn(8)
     same = game.unit(made[0].tag)
-    trial.notes["same tag morphing"] = same is not None and same.unit_type == morphing
+    trial.notes["same tag morphing"] = same is not None and same.unit_type == morphing.game_id
     if same is not None:
         return same.tag
     cocoon = next(iter(game.own(morphing)), None)
@@ -3712,7 +3743,7 @@ def _autocast_unburrow(game: _Game, burrowed: UnitTypeId, unburrow: Ability, tri
     if unit is None:
         trial.notes["class"] = "not made"
         return
-    toggle = raw_pb2.ActionRawToggleAutocast(ability_id=unburrow, unit_tags=[unit.tag])
+    toggle = raw_pb2.ActionRawToggleAutocast(ability_id=_game_id_of(unburrow), unit_tags=[unit.tag])
     trial.notes["verdict"] = game.act(sc2api_pb2.Action(action_raw=raw_pb2.ActionRaw(toggle_autocast=toggle)))
     for at in (2, 48):
         game.turn(at)
@@ -3797,7 +3828,7 @@ def _morphs_read(game: _Game, trial: Trial) -> None:
 
 def _build_steps(game: _Game, ability: Ability, performer: int) -> float | None:
     """The build time in the game's table of what `ability` makes of a `performer`, or `None` where it names none."""
-    row = None if (curated := AbilityId.get(ability)) is None else game.data.abilities.get(curated)
+    row = None if (curated := AbilityId.get(_game_id_of(ability))) is None else game.data.abilities.get(curated)
     product = None if row is None or (maker := UnitTypeId.get(performer)) is None else row.products.get(maker)
     return game.data.units[product].build_time.steps if isinstance(product, UnitTypeId) else None
 
@@ -3899,14 +3930,16 @@ def _gas_building_read(
     trial: Trial,
 ) -> None:
     geyser_types = (UnitTypeId.VESPENE_GEYSER_RICH,) if rich else _PLAIN_GEYSERS
-    geysers = [unit for unit in game.units.values() if unit.unit_type in geyser_types]
+    geysers = [unit for unit in game.units.values() if UnitTypeId.get(unit.unit_type) in geyser_types]
     site = _at(min(geysers, key=lambda unit: _at(unit).distance_to(game.home)))
     (worker,) = game.create(worker_type, site.towards(game.home, 3))
     # The worker brings the geyser into sight, under the tag it is ordered by.
     geyser = next(
         unit
         for unit in game.units.values()
-        if unit.unit_type in geyser_types and _at(unit).distance_to(site) < 1 and unit.display_type != _SNAPSHOT
+        if UnitTypeId.get(unit.unit_type) in geyser_types
+        and _at(unit).distance_to(site) < 1
+        and unit.display_type != _SNAPSHOT
     )
     trial.notes["verdict"] = game.order(ability, [worker], geyser.tag)
     trial.notes["ordered at"] = game.step
@@ -4067,13 +4100,13 @@ def _group_abilities(game: _Game, race: Race) -> list[Trial]:
             (UnitTypeId.SCV, AbilityId.CANCEL, _being_built),
         ):
             label = f"two {performer.name} given {ability.name} in one command, at work"
-            run = partial(_group_ability, game, performer, ability, False, pad, prepare=prepare)
+            run = partial(_group_ability, game, performer, ability.game_id, False, pad, prepare=prepare)
             trials.append(game.trial(label, run))
     given_generic: set[AbilityId] = set()
     for performer in performers:
         pylons = _power(game, performer, pad)
         made = game.create(performer, pad + _PAIR_SPOTS[0])
-        if not made or made[0].unit_type != performer:
+        if not made or made[0].unit_type != performer.game_id:
             game.kill([*made, *pylons])
             continue
         game.turn(8)
@@ -4167,7 +4200,11 @@ def _group_ability(
     wants_unit = aim_kind in (_UNIT, _POINT_OR_UNIT)
     # What the last trial's dead leave appears a few steps after they die.
     game.turn(16)
-    leftovers = [tag for tag, unit in game.units.items() if unit.owner == game.player and unit.unit_type in _LEFTOVERS]
+    leftovers = [
+        tag
+        for tag, unit in game.units.items()
+        if unit.owner == game.player and UnitTypeId.get(unit.unit_type) in _LEFTOVERS
+    ]
     if leftovers:
         game.kill(leftovers)
     _power(game, performer, pad)
@@ -4188,7 +4225,7 @@ def _group_ability(
     made = game.sandbox.spawn(requests)
     game.made.update(unit.tag for unit in made)
     game.observe()
-    pair = [unit for unit in made if unit.unit_type == performer and unit.owner == game.player][:2]
+    pair = [unit for unit in made if unit.unit_type == performer.game_id and unit.owner == game.player][:2]
     if len(pair) < 2:
         trial.notes["class"] = "not made"
         return
@@ -4209,7 +4246,7 @@ def _group_ability(
     # This player's target units are hurt, so what heals or repairs has something to do; its structures are left whole,
     # as a consume needs them.
     owned = (*_GROUP_OWN_AIMS, _QUEENS_AIM)
-    whole = {target for target, _ in owned if Attribute.STRUCTURE in game.data.units[target].attributes}
+    whole = {target.game_id for target, _ in owned if Attribute.STRUCTURE in game.data.units[target].attributes}
     helped = [
         unit.tag for unit in made if unit.owner == game.player and unit.tag not in tags and unit.unit_type not in whole
     ]
@@ -4501,7 +4538,7 @@ def _build_within(game: _Game, worker: UnitTypeId, build: AbilityId, within: flo
 
     def at_site(display: int) -> bool:
         return any(
-            unit.unit_type == product and unit.display_type == display and _at(unit).distance_to(site) < 1
+            unit.unit_type == product.game_id and unit.display_type == display and _at(unit).distance_to(site) < 1
             for unit in game.units.values()
         )
 
@@ -4644,15 +4681,15 @@ def _one_command_each(game: _Game) -> list[Trial]:
     game.turn(16)
     trials: list[Trial] = []
 
-    def each(ability: int, units: Sequence[raw_pb2.Unit], target: Target = None) -> list[str]:
+    def each(ability: Ability, units: Sequence[raw_pb2.Unit], target: Target = None) -> list[str]:
         """Give each of `units` `ability` in a command of its own, all in one request."""
         return game.act(*(game.command(ability, [unit], target) for unit in units))
 
     def made_since(before: set[int], unit_type: UnitTypeId) -> list[raw_pb2.Unit]:
         """The units of `unit_type` the observation lists that `before` does not hold."""
-        return [unit for tag, unit in game.units.items() if tag not in before and unit.unit_type == unit_type]
+        return [unit for tag, unit in game.units.items() if tag not in before and unit.unit_type == unit_type.game_id]
 
-    def given(label: str, ability: int, units: Sequence[raw_pb2.Unit], target: Target, trial: Trial) -> None:
+    def given(label: str, ability: Ability, units: Sequence[raw_pb2.Unit], target: Target, trial: Trial) -> None:
         """Give `units` `ability` one command each, and record the purse and their orders 4 and 24 steps on."""
         purse = [[game.minerals, game.vespene]]
         trial.notes["verdicts"] = each(ability, units, target)
@@ -4717,7 +4754,8 @@ def _one_command_each(game: _Game) -> list[Trial]:
         trial.notes["depots at the sites, 64 steps on"] = [
             [unit.tag, raw_pb2.DisplayType.Name(unit.display_type), round(unit.build_progress, 2)]
             for unit in game.units.values()
-            if unit.unit_type == UnitTypeId.SUPPLY_DEPOT and any(_at(unit).distance_to(site) < 1.5 for site in sites)
+            if unit.unit_type == UnitTypeId.SUPPLY_DEPOT.game_id
+            and any(_at(unit).distance_to(site) < 1.5 for site in sites)
         ]
 
     trials.append(game.trial("a depot at one site to each of two SCVs", partial(depots, one_site=True)))
@@ -4747,7 +4785,7 @@ def _one_command_each(game: _Game) -> list[Trial]:
     trials.append(game.trial("a MULE at one field from each of two orbital commands", mules))
 
     def at_one_point(
-        made: Sequence[raw_pb2.Unit], ability: int, point: Point, product: UnitTypeId, trial: Trial
+        made: Sequence[raw_pb2.Unit], ability: Ability, point: Point, product: UnitTypeId, trial: Trial
     ) -> None:
         """Give each of `made` `ability` at `point`, a command each, and record the verdicts, the purse, the action
         errors, the `product`s near the point as they settle, every 16 steps for 320, and each unit's orders then."""
@@ -4761,7 +4799,7 @@ def _one_command_each(game: _Game) -> list[Trial]:
                 [
                     [unit.tag, raw_pb2.DisplayType.Name(unit.display_type), round(_at(unit).distance_to(point), 1)]
                     for unit in game.units.values()
-                    if unit.unit_type == product and _at(unit).distance_to(point) < 6
+                    if unit.unit_type == product.game_id and _at(unit).distance_to(point) < 6
                 ]
             )
         trial.notes["purse every 16 steps"] = purse
@@ -4782,7 +4820,7 @@ def _one_command_each(game: _Game) -> list[Trial]:
         candidates = [_at(hatchery) + offset for offset in ((6, 0), (-6, 0), (0, 6), (0, -6))]
         # Creep spreads from a new hatchery over a while; a spine crawler needs it under all four of its tiles.
         game.turn(400)
-        placeable = game.sandbox.placeable(AbilityId.DRONE_MORPH_SPINE_CRAWLER, candidates)
+        placeable = game.sandbox.placeable(AbilityId.DRONE_MORPH_SPINE_CRAWLER.game_id, candidates)
         trial.notes["placeable"] = placeable
         if not any(placeable):
             trial.notes["class"] = "no place to root"
@@ -4804,7 +4842,7 @@ def _one_command_each(game: _Game) -> list[Trial]:
         )
         game.made.update(unit.tag for unit in spawned)
         game.turn(4)
-        gates = [unit for unit in spawned if unit.unit_type == UnitTypeId.WARP_GATE]
+        gates = [unit for unit in spawned if unit.unit_type == UnitTypeId.WARP_GATE.game_id]
         point = pad + (3.5, -1)
         trial.notes["point"] = [point.x, point.y]
         at_one_point(gates, AbilityId.WARP_GATE_WARP_IN_ZEALOT, point, UnitTypeId.ZEALOT, trial)
@@ -4825,7 +4863,7 @@ def _research_ends(game: _Game) -> list[Trial]:
 
     def progress_of(tag: int, ability: AbilityId) -> float | None:
         unit = game.unit(tag)
-        orders = [] if unit is None else [order for order in unit.orders if order.ability_id == ability]
+        orders = [] if unit is None else [order for order in unit.orders if order.ability_id == ability.game_id]
         return orders[0].progress if orders else None
 
     def bay(trial: Trial, ability: AbilityId) -> raw_pb2.Unit | None:
@@ -4856,7 +4894,7 @@ def _research_ends(game: _Game) -> list[Trial]:
             rows.append([game.step, researching(structure.tag, armor), game.unit(structure.tag) is not None])
         trial.notes["purse before, and 16 steps after"] = [purse, [game.minerals, game.vespene]]
         trial.notes["step, still researching, bay listed"] = rows
-        trial.notes["upgrade arrived"] = UpgradeId.TERRAN_INFANTRY_ARMOR_1 in game.upgrades
+        trial.notes["upgrade arrived"] = UpgradeId.TERRAN_INFANTRY_ARMOR_1.game_id in game.upgrades
 
     trials = [
         game.trial("a research cancelled 64 steps in", partial(ended, cancel=True)),
@@ -4876,7 +4914,7 @@ def _research_ends(game: _Game) -> list[Trial]:
             if (progress := progress_of(structure.tag, ability)) is not None:
                 last_shown = game.step
                 shown.append((game.step, progress))
-            if upgrade in game.upgrades:
+            if upgrade.game_id in game.upgrades:
                 arrived = game.step
         trial.notes["last step it was shown"] = last_shown
         trial.notes["first step the upgrade was listed"] = arrived
@@ -4980,7 +5018,7 @@ def _trains_timed(game: _Game, table_build_times: dict[int, float], trial: Trial
         trial.notes["class"] = "no reactor"
         return
     # A barracks is offered no marine in the step its add-on first reads finished.
-    game.until(lambda: _MARINE in game.sandbox.offered([reactored.tag])[reactored.tag], limit=64)
+    game.until(lambda: _MARINE.game_id in game.sandbox.offered([reactored.tag])[reactored.tag], limit=64)
     (barracks,) = game.create(UnitTypeId.BARRACKS, game.spot(game.toward(20), 4))
     (command_center,) = game.create(UnitTypeId.COMMAND_CENTER, game.spot(game.toward(20), 3))
     (boosted,) = game.create(UnitTypeId.NEXUS, game.spot(game.toward(20), 3))
@@ -5031,11 +5069,12 @@ def _trains_timed(game: _Game, table_build_times: dict[int, float], trial: Trial
         for maker in makers.values():
             if maker.tag is None:
                 eggs = (egg for egg in game.own(UnitTypeId.EGG) if egg.tag not in eggs_before and egg.orders)
-                maker.tag = next((egg.tag for egg in eggs if egg.orders[0].ability_id == maker.egg_order), None)
+                egg_order_game_id = None if maker.egg_order is None else maker.egg_order.game_id
+                maker.tag = next((egg.tag for egg in eggs if egg.orders[0].ability_id == egg_order_game_id), None)
                 if maker.tag is None:
                     continue
             unit = game.unit(maker.tag)
-            at_work = unit is not None and unit.unit_type == maker.unit_type
+            at_work = unit is not None and unit.unit_type == maker.unit_type.game_id
             maker.reads.append((game.step, [order.progress for order in unit.orders] if unit and at_work else []))
         if all(maker.reads and not maker.reads[-1][1] for maker in makers.values()):
             break
@@ -5064,7 +5103,7 @@ def _made_by(
                 break
             if place - finished < maker.slots:
                 progress_reads.shown.append((step, progresses[place - finished]))
-        summary = _progress_reads_summary(progress_reads, table_build_times.get(maker.product))
+        summary = _progress_reads_summary(progress_reads, table_build_times.get(maker.product.game_id))
         summary["a unit first listed in the step its order left"] = progress_reads.done in listed
         made.append(summary)
     return made
@@ -5116,7 +5155,7 @@ def _builds_timed(game: _Game, table_build_times: dict[int, float], trial: Trial
     }
     progress_reads = _read_going_up(game, going_up, ordered_at, each_step=read_hosts)
     trial.notes["each, read"] = {
-        label: _progress_reads_summary(each, table_build_times.get(going_up[label][0]))
+        label: _progress_reads_summary(each, table_build_times.get(going_up[label][0].game_id))
         for label, each in progress_reads.items()
     }
     trial.notes["host's order last shown"] = host_order_last_shown
@@ -5142,12 +5181,12 @@ def _warp_ins_timed(game: _Game, trial: Trial) -> None:
     )
     game.made.update(unit.tag for unit in made)
     game.turn(4)
-    gates = [unit for unit in made if unit.unit_type == UnitTypeId.WARP_GATE]
-    prism = next(unit for unit in made if unit.unit_type == UnitTypeId.WARP_PRISM)
+    gates = [unit for unit in made if unit.unit_type == UnitTypeId.WARP_GATE.game_id]
+    prism = next(unit for unit in made if unit.unit_type == UnitTypeId.WARP_PRISM.game_id)
     trial.notes["phasing"] = game.order(AbilityId.WARP_PRISM_PHASING_MODE, [prism])
 
     def phasing() -> bool:
-        return (unit := game.unit(prism.tag)) is not None and unit.unit_type == UnitTypeId.WARP_PRISM_PHASING
+        return (unit := game.unit(prism.tag)) is not None and unit.unit_type == UnitTypeId.WARP_PRISM_PHASING.game_id
 
     trial.notes["phasing at"] = game.step if game.until(phasing, limit=64) else None
     zealot, stalker = AbilityId.WARP_GATE_WARP_IN_ZEALOT, AbilityId.WARP_GATE_WARP_IN_STALKER
@@ -5186,12 +5225,12 @@ def _morphs_timed(game: _Game, table_build_times: dict[int, float], trial: Trial
         for label, (unit, _, product) in morphing.items():
             if progress_reads[label].done is not None or (now := game.unit(unit.tag)) is None:
                 continue
-            if now.unit_type == product:
+            if now.unit_type == product.game_id:
                 progress_reads[label].done = game.step
             elif now.orders:
                 progress_reads[label].shown.append((game.step, now.orders[0].progress))
     trial.notes["each, read"] = {
-        label: _progress_reads_summary(progress_reads[label], table_build_times.get(product), fit=False)
+        label: _progress_reads_summary(progress_reads[label], table_build_times.get(product.game_id), fit=False)
         for label, (_, _, product) in morphing.items()
     }
 

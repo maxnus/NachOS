@@ -340,7 +340,7 @@ class TestPlaying:
     def test_the_last_turn_s_refusals_are_listed_ahead_of_what_the_game_gave_up_on(self) -> None:
         marine = make_unit(1)
         given_up = sc2api_pb2.ActionError(
-            unit_tag=1, ability_id=AbilityId.ATTACK, result=error_pb2.ActionResult.NotEnoughFood
+            unit_tag=1, ability_id=AbilityId.ATTACK.game_id, result=error_pb2.ActionResult.NotEnoughFood
         )
         client, _ = _joined(
             make_response(game_info=make_game_info()),
@@ -396,7 +396,7 @@ class TestPlaying:
         (request,) = [request.action for request in transport.requests if request.HasField("action")]
         (action,) = request.actions
         command = action.action_raw.unit_command
-        assert (command.ability_id, list(command.unit_tags)) == (AbilityId.MOVE, [1])
+        assert (command.ability_id, list(command.unit_tags)) == (AbilityId.MOVE.game_id, [1])
 
     def test_what_is_in_production_is_read_by_a_type_a_group_an_id_or_several(self) -> None:
         warping = make_unit(1, UnitTypeId.ZEALOT, build_progress=0.5)
@@ -446,7 +446,7 @@ class TestPlaying:
                 make_unit(3, UnitTypeId.ARMORY, build_progress=progress),
             ]
 
-        level_1 = (UpgradeId.TERRAN_INFANTRY_WEAPONS_1.value,)
+        level_1 = (UpgradeId.TERRAN_INFANTRY_WEAPONS_1.game_id,)
         observations = [
             make_observation(0, units=structures(0.5)),
             make_observation(2, units=structures(1.0)),

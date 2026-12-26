@@ -570,15 +570,17 @@ def _replay_of_units_unseen(installation: Installation) -> tuple[bytes, int, dic
         # A zergling made burrowed is not made, so this one burrows, under the cheat that gives every upgrade.
         enemy.cheat(Cheat.UPGRADE)
         rivals.step(_UNSEEN_SETTLE_STEPS)
-        zerglings = [u.tag for u in enemy.units() if u.owner == enemy.player and u.unit_type == UnitTypeId.ZERGLING]
+        zergling_game_id = UnitTypeId.ZERGLING.game_id
+        zerglings = [u.tag for u in enemy.units() if u.owner == enemy.player and u.unit_type == zergling_game_id]
         for tag in zerglings:
             enemy.order(_BURROW_ZERGLING, tag)
         rivals.step(_BURROW_STEPS)
         steps = {"seeing the enemy's main": me.client.observation().observation.game_loop}
-        me.kill(unit.tag for unit in me.units() if unit.owner == me.player and unit.unit_type == UnitTypeId.MARINE)
+        marine_game_id = UnitTypeId.MARINE.game_id
+        me.kill(unit.tag for unit in me.units() if unit.owner == me.player and unit.unit_type == marine_game_id)
         rivals.step(_UNSEEN_SETTLE_STEPS)
         steps["after losing sight of it"] = me.client.observation().observation.game_loop
-        doomed_types = (UnitTypeId.COMMAND_CENTER, UnitTypeId.MARINE)
+        doomed_types = (UnitTypeId.COMMAND_CENTER.game_id, UnitTypeId.MARINE.game_id)
         enemy.kill(unit.tag for unit in enemy.units() if unit.owner == enemy.player and unit.unit_type in doomed_types)
         rivals.step(_UNSEEN_SETTLE_STEPS)
         steps["after its townhall and far marine died"] = me.client.observation().observation.game_loop

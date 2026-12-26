@@ -4,12 +4,16 @@ Hand-maintained: filtered to what multiplayer needs, named for readability. Each
 catalog member, never a literal id. Unknown ids raise.
 """
 
+from enum import nonmember
+
 from sc2nachos.ids._id_enum import IdEnum
 from sc2nachos.ids.raw import RawUnitTypeId
 
 
 class UnitTypeId(IdEnum):
     """UnitType ids used in multiplayer games."""
+
+    _VALUE_OFFSET = nonmember(1 << 32)
 
     ACCELERATION_ZONE_FLYING_LARGE = RawUnitTypeId.AccelerationZoneFlyingLarge
     ACCELERATION_ZONE_FLYING_MEDIUM = RawUnitTypeId.AccelerationZoneFlyingMedium

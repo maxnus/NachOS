@@ -34,6 +34,7 @@ from sc2nachos.units import Alliance, NotReportedError, Unit, Units
 from support import (
     FakeTransport,
     RealGame,
+    game_id_of,
     make_bits,
     make_bytes,
     make_game_info,
@@ -46,9 +47,9 @@ from support import (
 )
 
 _TABLES = make_tables(
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.ZERGLING, food_required=0.5),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.BANELING, food_required=0.5),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.ROACH, food_required=2),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.ZERGLING.game_id, food_required=0.5),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.BANELING.game_id, food_required=0.5),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.ROACH.game_id, food_required=2),
 )
 _ENEMY = Alliance.ENEMY
 
@@ -72,7 +73,7 @@ def _row(
     """A unit type's row, a structure or not, at its price in minerals, made in `build_time` steps."""
     attribute = data_pb2.Attribute.Structure if structure else data_pb2.Attribute.Biological
     return data_pb2.UnitTypeData(
-        unit_id=unit_type, attributes=[attribute], mineral_cost=minerals, build_time=build_time
+        unit_id=unit_type.game_id, attributes=[attribute], mineral_cost=minerals, build_time=build_time
     )
 
 
@@ -107,29 +108,39 @@ _MAKING_TABLES = make_tables(
     _row(UnitTypeId.SIEGE_TANK_SIEGED, minerals=150),
     _row(UnitTypeId.ENGINEERING_BAY, structure=True, minerals=125),
     abilities=[
-        data_pb2.AbilityData(ability_id=AbilityId.BARRACKS_TRAIN_MARINE),
-        data_pb2.AbilityData(ability_id=AbilityId.STARGATE_TRAIN_VOID_RAY),
-        data_pb2.AbilityData(ability_id=AbilityId.BUILD_REACTOR, is_building=True),
+        data_pb2.AbilityData(ability_id=AbilityId.BARRACKS_TRAIN_MARINE.game_id),
+        data_pb2.AbilityData(ability_id=AbilityId.STARGATE_TRAIN_VOID_RAY.game_id),
+        data_pb2.AbilityData(ability_id=AbilityId.BUILD_REACTOR.game_id, is_building=True),
         data_pb2.AbilityData(
-            ability_id=AbilityId.SCV_BUILD_SUPPLY_DEPOT, target=data_pb2.AbilityData.Target.Point, is_building=True
+            ability_id=AbilityId.SCV_BUILD_SUPPLY_DEPOT.game_id,
+            target=data_pb2.AbilityData.Target.Point,
+            is_building=True,
         ),
-        data_pb2.AbilityData(ability_id=AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND),
-        data_pb2.AbilityData(ability_id=AbilityId.HATCHERY_MORPH_LAIR),
-        data_pb2.AbilityData(ability_id=AbilityId.LARVA_MORPH_DRONE),
+        data_pb2.AbilityData(ability_id=AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND.game_id),
+        data_pb2.AbilityData(ability_id=AbilityId.HATCHERY_MORPH_LAIR.game_id),
+        data_pb2.AbilityData(ability_id=AbilityId.LARVA_MORPH_DRONE.game_id),
         data_pb2.AbilityData(
-            ability_id=AbilityId.DRONE_MORPH_SPAWNING_POOL, target=data_pb2.AbilityData.Target.Point, is_building=True
+            ability_id=AbilityId.DRONE_MORPH_SPAWNING_POOL.game_id,
+            target=data_pb2.AbilityData.Target.Point,
+            is_building=True,
         ),
-        data_pb2.AbilityData(ability_id=AbilityId.ZERGLING_MORPH_BANELING),
+        data_pb2.AbilityData(ability_id=AbilityId.ZERGLING_MORPH_BANELING.game_id),
         data_pb2.AbilityData(ability_id=RawAbilityId.SiegeMode_SiegeMode),
-        data_pb2.AbilityData(ability_id=AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_WEAPONS_1),
-        data_pb2.AbilityData(ability_id=AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_ARMOR_1),
+        data_pb2.AbilityData(ability_id=AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_WEAPONS_1.game_id),
+        data_pb2.AbilityData(ability_id=AbilityId.ENGINEERING_BAY_RESEARCH_INFANTRY_ARMOR_1.game_id),
     ],
     upgrades=[
         data_pb2.UpgradeData(
-            upgrade_id=UpgradeId.TERRAN_INFANTRY_WEAPONS_1, mineral_cost=100, vespene_cost=100, research_time=2560.0
+            upgrade_id=UpgradeId.TERRAN_INFANTRY_WEAPONS_1.game_id,
+            mineral_cost=100,
+            vespene_cost=100,
+            research_time=2560.0,
         ),
         data_pb2.UpgradeData(
-            upgrade_id=UpgradeId.TERRAN_INFANTRY_ARMOR_1, mineral_cost=100, vespene_cost=100, research_time=2560.0
+            upgrade_id=UpgradeId.TERRAN_INFANTRY_ARMOR_1.game_id,
+            mineral_cost=100,
+            vespene_cost=100,
+            research_time=2560.0,
         ),
     ],
 )
@@ -142,7 +153,7 @@ def _done(tag: int, unit_type: UnitTypeId, *orders: raw_pb2.UnitOrder, **fields:
 
 def _making(ability: int, progress: float = 0.0, at: tuple[float, float] | None = None) -> raw_pb2.UnitOrder:
     """An order a unit shows, `progress` along, aimed at the point `at` if given."""
-    order = raw_pb2.UnitOrder(ability_id=ability, progress=progress)
+    order = raw_pb2.UnitOrder(ability_id=game_id_of(ability), progress=progress)
     if at is not None:
         order.target_world_space_pos.x, order.target_world_space_pos.y = at
     return order
@@ -474,7 +485,7 @@ class TestTheMapAsItStands:
 
     def test_an_effect_is_where_it_is_and_whose(self) -> None:
         spines = raw_pb2.Effect(
-            effect_id=EffectId.LURKER_SPINES,
+            effect_id=EffectId.LURKER_SPINES.game_id,
             pos=[common_pb2.Point2D(x=10.0, y=10.0), common_pb2.Point2D(x=11.0, y=10.5)],
             alliance=_ENEMY.value,
             owner=2,
@@ -484,14 +495,16 @@ class TestTheMapAsItStands:
         assert effect == Effect(EffectId.LURKER_SPINES, (Point((10.0, 10.0)), Point((11.0, 10.5))), 0.5, _ENEMY, 2)
 
     def test_an_uncurated_effect_raises_when_read(self) -> None:
-        uncurated = next(raw for raw in RawEffectId if raw.value not in {member.value for member in EffectId})
+        uncurated = next(raw for raw in RawEffectId if raw.value not in {member.game_id for member in EffectId})
         state = _Game().observe(effects=[raw_pb2.Effect(effect_id=uncurated)])
         with pytest.raises(UncuratedIdError):
             _ = state.effects
 
 
 def _command(ability: int, *tags: int, queued: bool = False, **target: Any) -> sc2api_pb2.Action:
-    command = raw_pb2.ActionRawUnitCommand(ability_id=ability, unit_tags=tags, queue_command=queued, **target)
+    command = raw_pb2.ActionRawUnitCommand(
+        ability_id=game_id_of(ability), unit_tags=tags, queue_command=queued, **target
+    )
     return sc2api_pb2.Action(action_raw=raw_pb2.ActionRaw(unit_command=command), game_loop=15)
 
 
@@ -535,7 +548,7 @@ class TestWhatHappened:
         game = _Game()
         game.observe(0, units=[make_unit(1, UnitTypeId.MEDIVAC)])
         medivac: Unit[Any] = game.tracker.unit_tracker.present[0]
-        toggle = raw_pb2.ActionRawToggleAutocast(ability_id=AbilityId.MEDIVAC_HEAL, unit_tags=[1, 77])
+        toggle = raw_pb2.ActionRawToggleAutocast(ability_id=AbilityId.MEDIVAC_HEAL.game_id, unit_tags=[1, 77])
         actions = [
             _command(AbilityId.STOP, 77, 1),
             sc2api_pb2.Action(action_raw=raw_pb2.ActionRaw(toggle_autocast=toggle), game_loop=3),
@@ -550,7 +563,7 @@ class TestWhatHappened:
         game = _Game()
         game.observe(0, units=[make_unit(1, UnitTypeId.MEDIVAC)])
         medivac: Unit[Any] = game.tracker.unit_tracker.present[0]
-        toggle = raw_pb2.ActionRawToggleAutocast(ability_id=AbilityId.MEDIVAC_HEAL, unit_tags=[1])
+        toggle = raw_pb2.ActionRawToggleAutocast(ability_id=AbilityId.MEDIVAC_HEAL.game_id, unit_tags=[1])
         camera = raw_pb2.ActionRawCameraMove(center_world_space=common_pb2.Point(x=30.75, y=139.0))
         actions = [
             sc2api_pb2.Action(action_raw=raw_pb2.ActionRaw(toggle_autocast=toggle), game_loop=3),
@@ -746,7 +759,7 @@ def test_in_a_real_game_a_warp_in_and_an_archon_are_timed_until_they_are_done(st
         game.order(AbilityId.WARP_GATE_WARP_IN_ZEALOT, gates[0], target=gate_pylon_at + (0, 3))
         game.order(AbilityId.WARP_GATE_WARP_IN_ZEALOT, gates[1], target=lone_pylon_at + (0, 2.5))
         merge = raw_pb2.ActionRawUnitCommand(
-            ability_id=AbilityId.MORPH_ARCHON, unit_tags=[unit.tag for unit in templar]
+            ability_id=AbilityId.MORPH_ARCHON.game_id, unit_tags=[unit.tag for unit in templar]
         )
         client.act([sc2api_pb2.Action(action_raw=raw_pb2.ActionRaw(unit_command=merge))])
         reads: dict[int, list[tuple[int, int]]] = {}

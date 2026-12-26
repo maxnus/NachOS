@@ -219,7 +219,9 @@ class TestDps:
     def test_stim_has_a_marine_attack_one_and_a_half_times_as_often(self, first_corpus_tables: GameData) -> None:
         """Its tables' cooldown divided, and the delay added to what is left."""
         marine, scv = _units_observed(
-            first_corpus_tables, make_unit(1, buff_ids=[BuffId.MARINE_STIMMED]), _enemy_report(2, UnitTypeId.SCV)
+            first_corpus_tables,
+            make_unit(1, buff_ids=[BuffId.MARINE_STIMMED.game_id]),
+            _enemy_report(2, UnitTypeId.SCV),
         )
         tables_cooldown = first_corpus_tables.units[UnitTypeId.MARINE].weapons[0].base_cooldown.steps
         assert marine.dps_against(scv) == pytest.approx(6.0 * 22.4 / (tables_cooldown / 1.5 + _MEAN_DELAY), abs=1e-3)
@@ -227,7 +229,7 @@ class TestDps:
     def test_stim_has_a_marauder_attack_one_and_a_half_times_as_often(self, first_corpus_tables: GameData) -> None:
         marauder, scv = _units_observed(
             first_corpus_tables,
-            make_unit(1, UnitTypeId.MARAUDER, buff_ids=[BuffId.MARAUDER_STIMMED]),
+            make_unit(1, UnitTypeId.MARAUDER, buff_ids=[BuffId.MARAUDER_STIMMED.game_id]),
             _enemy_report(2, UnitTypeId.SCV),
         )
         tables_cooldown = first_corpus_tables.units[UnitTypeId.MARAUDER].weapons[0].base_cooldown.steps

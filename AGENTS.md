@@ -119,6 +119,10 @@ reviewing code.
   needs a command's effect in the very next observation: wait for it.
 - **A tag is not a unit's identity.** A structure is remembered under a new tag every time it goes out of sight.
   Name a unit by its NachOS `id`, and translate every tag the game hands over.
+- **An id's member is not the game's number.** `UnitTypeId.MARINE.game_id` is the game's 48, and the member equals
+  neither it nor any id of another kind. Write `member.game_id` into a message, which refuses the member itself, and
+  read a number from one with `read` or `get`. A number compared with a member, or looked up among members, is
+  silently never found.
 
 ## Testing
 

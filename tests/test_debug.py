@@ -623,7 +623,7 @@ class TestCommands:
         (command,) = sent[0]
         create = command.create_unit
         assert (create.unit_type, create.owner, create.pos.x, create.pos.y, create.quantity) == (
-            UnitTypeId.MARINE,
+            UnitTypeId.MARINE.game_id,
             player,
             3.0,
             4.0,

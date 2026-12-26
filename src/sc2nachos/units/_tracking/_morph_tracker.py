@@ -31,7 +31,7 @@ _STRUCTURE_MORPHS = (
 # morph as its order in the step it first reads a lair, unfinished (in game), which is no morph of a lair's.
 _PRODUCT_BY_STRUCTURE_MORPH: Final[Mapping[tuple[UnitTypeId, int], UnitTypeId]] = MappingProxyType(
     {
-        (performer, int(ability)): product
+        (performer, ability.game_id): product
         for ability in _STRUCTURE_MORPHS
         for performer, product in TECH_TREE.ability(ability).products.items()
         if isinstance(product, UnitTypeId)

@@ -53,7 +53,9 @@ def _upgrades_revealed(
 def _storm_of(alliance: Alliance) -> Effect:
     position = common_pb2.Point2D(x=10.0, y=10.0)
     return Effect._from_proto(
-        raw_pb2.Effect(effect_id=EffectId.HIGH_TEMPLAR_STORM, pos=[position], radius=1.5, alliance=alliance.value)
+        raw_pb2.Effect(
+            effect_id=EffectId.HIGH_TEMPLAR_STORM.game_id, pos=[position], radius=1.5, alliance=alliance.value
+        )
     )
 
 
@@ -91,8 +93,8 @@ class TestWhatAUnitGivesAway:
         ) == {upgrade}
 
     def test_a_buff_on_this_players_unit_shows_the_enemy_put_it_on(self, first_corpus_tables: GameData) -> None:
-        slowed = make_unit(1, buff_ids=[BuffId.MARAUDER_CONCUSSIVE_SHELLS_SLOW])
-        matrixed = make_unit(2, UnitTypeId.SIEGE_TANK, buff_ids=[BuffId.RAVEN_INTERFERENCE_MATRIX])
+        slowed = make_unit(1, buff_ids=[BuffId.MARAUDER_CONCUSSIVE_SHELLS_SLOW.game_id])
+        matrixed = make_unit(2, UnitTypeId.SIEGE_TANK, buff_ids=[BuffId.RAVEN_INTERFERENCE_MATRIX.game_id])
         assert _upgrades_revealed(first_corpus_tables, slowed, matrixed) == {
             UpgradeId.CONCUSSIVE_SHELLS,
             UpgradeId.INTERFERENCE_MATRIX,
@@ -102,7 +104,7 @@ class TestWhatAUnitGivesAway:
         self, first_corpus_tables: GameData
     ) -> None:
         slowed = make_unit(
-            1, UnitTypeId.ZERGLING, alliance=Alliance.ENEMY, buff_ids=[BuffId.MARAUDER_CONCUSSIVE_SHELLS_SLOW]
+            1, UnitTypeId.ZERGLING, alliance=Alliance.ENEMY, buff_ids=[BuffId.MARAUDER_CONCUSSIVE_SHELLS_SLOW.game_id]
         )
         assert not _upgrades_revealed(first_corpus_tables, slowed)
 
@@ -118,7 +120,7 @@ class TestWhatAUnitGivesAway:
             1,
             alliance=Alliance.ENEMY,
             health_max=55.0,
-            buff_ids=[BuffId.INFESTOR_NEURAL_PARASITE, BuffId.MARINE_STIMMED],
+            buff_ids=[BuffId.INFESTOR_NEURAL_PARASITE.game_id, BuffId.MARINE_STIMMED.game_id],
         )
         assert _upgrades_revealed(first_corpus_tables, taken) == {UpgradeId.NEURAL_PARASITE}
 
@@ -141,7 +143,7 @@ class TestWhatAUnitGivesAway:
             UnitTypeId.MISSILE_TURRET,
             alliance=Alliance.ENEMY,
             visibility=Visibility.IN_FOG,
-            buff_ids=[BuffId.GHOST_CLOAK],
+            buff_ids=[BuffId.GHOST_CLOAK.game_id],
         )
         assert not _upgrades_revealed(first_corpus_tables, remembered)
 
@@ -224,7 +226,7 @@ class TestWhenAGameLearnsIt:
 
 
 _WARP_GATE = make_unit(2, UnitTypeId.WARP_GATE, alliance=Alliance.ENEMY, visibility=Visibility.IN_FOG)
-_STIMMED_MARINE = make_unit(3, alliance=Alliance.ENEMY, buff_ids=[BuffId.MARINE_STIMMED])
+_STIMMED_MARINE = make_unit(3, alliance=Alliance.ENEMY, buff_ids=[BuffId.MARINE_STIMMED.game_id])
 
 
 def _upgrade_events_handed_out(

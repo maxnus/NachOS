@@ -27,7 +27,7 @@ from support import (
     make_tables,
 )
 
-_TABLES = make_tables(data_pb2.UnitTypeData(unit_id=UnitTypeId.REAPER))
+_TABLES = make_tables(data_pb2.UnitTypeData(unit_id=UnitTypeId.REAPER.game_id))
 
 
 def _answering(*distances: float) -> tuple[Pathing, FakeTransport]:
@@ -113,9 +113,9 @@ def _pathing_over_a_depot(
     then the depot, under tag 5, and a marine at (1.5, 1.5), its transport, and those units."""
     client, transport = make_client(*(make_response(game_info=_map_with_a_depot()) for _ in range(turns)))
     tables = make_tables(
-        data_pb2.UnitTypeData(unit_id=UnitTypeId.SUPPLY_DEPOT, attributes=[_STRUCTURE]),
-        data_pb2.UnitTypeData(unit_id=UnitTypeId.BARRACKS_FLYING, attributes=[_STRUCTURE]),
-        data_pb2.UnitTypeData(unit_id=UnitTypeId.MARINE),
+        data_pb2.UnitTypeData(unit_id=UnitTypeId.SUPPLY_DEPOT.game_id, attributes=[_STRUCTURE]),
+        data_pb2.UnitTypeData(unit_id=UnitTypeId.BARRACKS_FLYING.game_id, attributes=[_STRUCTURE]),
+        data_pb2.UnitTypeData(unit_id=UnitTypeId.MARINE.game_id),
     )
     made_up_units = MadeUpUnits(tables)
     made_up_units.observe(

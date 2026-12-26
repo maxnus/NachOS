@@ -116,7 +116,9 @@ def _actions_of_ability(
             own.append(unit)
         else:
             sent.setdefault(sending, []).append(unit)
-    actions: list[tuple[int, Target | None, tuple[OwnUnit[Any], ...]]] = [(ability, target, tuple(own))] if own else []
+    actions: list[tuple[int, Target | None, tuple[OwnUnit[Any], ...]]] = (
+        [(ability.game_id, target, tuple(own))] if own else []
+    )
     for sending, group in sent.items():
         if sending.aimed_at_itself:
             actions += [(sending.ability, unit, (unit,)) for unit in group]

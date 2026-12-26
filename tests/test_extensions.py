@@ -190,7 +190,7 @@ class TestWhereTheirHandlersRun:
         game = _play_turns(api, turns=1)
 
         (sent,) = game.commands_by_turn()[0]
-        assert sent.ability_id == standing
+        assert sent.ability_id == standing.game_id
 
 
 def test_an_api_of_any_extensions_is_taken_where_any_api_is() -> None:

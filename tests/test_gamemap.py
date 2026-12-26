@@ -15,7 +15,7 @@ from sc2nachos.units import Alliance
 from support import make_bytes, make_game_info, make_observation, make_unit
 
 CORPUS = sorted((Path(__file__).parent / "corpus").glob("*.sc2rec"))
-_TOWNHALLS = {UnitTypeId.COMMAND_CENTER, UnitTypeId.HATCHERY, UnitTypeId.NEXUS}
+_TOWNHALLS = {UnitTypeId.COMMAND_CENTER.game_id, UnitTypeId.HATCHERY.game_id, UnitTypeId.NEXUS.game_id}
 
 # Six tiles wide, climbing a level over the middle four. The corner bytes give tile heights 8.0, 8.125, 8.625,
 # 9.375, 9.875 and 10.0, and no tile has two corners a cliff apart.
