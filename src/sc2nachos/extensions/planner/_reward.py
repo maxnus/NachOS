@@ -246,11 +246,12 @@ class Reward:
     time_factor: Callable[[GameTime], float] | None = None
     """What every second's worth is multiplied by at a game time, never negative, on top of the discount of
     `half_life`; `None` for 1 throughout. With no `half_life` it is all of the discount, and it may rise as well as
-    fall: `lambda time: 0.0 if time < GameTime(minutes=4) else 1.0` makes a plan worth only what it has from 4:00 on,
+    fall: `lambda time: 0.0 if time <= GameTime(minutes=4) else 1.0` makes a plan worth only what it has after 4:00,
     for a build order planned from the game's start. It multiplies what the units and the upgrades are worth, as if
     every term had it as its own `time_factor`, and not `resource_weight`. A plan asks it at the end of each of its
-    intervals, so it misses what happens within one, and counts the state at the horizon by what it gives there. Any
-    function of a game time will do, and so will a `TimeDependent`, such as a `TimeCurve`."""
+    intervals, so it misses what happens within one, and an interval that ends at 4:00 counts by what it gives for
+    4:00. The state at the horizon counts by what it gives there. Any function of a game time will do, and so will a
+    `TimeDependent`, such as a `TimeCurve`."""
     terminal_time: GameTime = GameTime.ZERO
     """How much longer the state at the horizon counts, as if the game went on from there unchanged for that long: not
     at all by default. Without it, what is done only shortly before the horizon counts for the few seconds left and
