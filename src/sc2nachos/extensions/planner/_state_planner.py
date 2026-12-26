@@ -24,8 +24,8 @@ if TYPE_CHECKING:
     from sc2nachos.gamedata import GameData
     from sc2nachos.ids import UpgradeId
 
-_NO_LOSSES: Mapping[UnitTypeId, int] = MappingProxyType({})
-_NO_LIMITS: Mapping[UnitTypeId | UpgradeId, int] = MappingProxyType({})
+NO_EXPECTED_LOSSES: Mapping[UnitTypeId, int] = MappingProxyType({})
+NO_START_LIMITS: Mapping[UnitTypeId | UpgradeId, int] = MappingProxyType({})
 
 
 @final
@@ -112,8 +112,8 @@ class StatePlanner:
         *,
         horizon: GameTime = GameTime(minutes=5),
         economy: EconomyModel = EconomyModel(),
-        expected_losses: Mapping[UnitTypeId, int] = _NO_LOSSES,
-        start_limits: Mapping[UnitTypeId | UpgradeId, int] = _NO_LIMITS,
+        expected_losses: Mapping[UnitTypeId, int] = NO_EXPECTED_LOSSES,
+        start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
         planned_expansions: Sequence[PlannedExpansion] = (),
         time_limit: float | None = 3.0,
         node_limit: int | None = None,

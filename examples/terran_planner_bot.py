@@ -119,14 +119,16 @@ class Budget:
             return self.research(product)
 
         match item.kind:
+            case ProductionKind.TRAIN:
+                return self.train(product)
             case ProductionKind.BUILD:
                 return self.build_structure(product)
             case ProductionKind.ADD_ON:
                 return self.build_add_on(product)
             case ProductionKind.MORPH:
                 return self.morph(product)
-            case _:
-                return self.train(product)
+            case ProductionKind.RESEARCH:
+                raise ValueError(f"{product} is no upgrade to research")
 
     def train(self, unit_type: UnitTypeId) -> bool:
         """Train a `unit_type` at a finished structure with room in its queue, one with a tech lab for a unit that

@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from types import MappingProxyType
 from typing import TYPE_CHECKING, final
 
 from sc2nachos.extensions.planner._economy_model import EconomyModel
 from sc2nachos.extensions.planner._milp import Solver
 from sc2nachos.extensions.planner._planner_state_reader import PlannerStateReader
-from sc2nachos.extensions.planner._state_planner import StatePlanner
+from sc2nachos.extensions.planner._state_planner import NO_EXPECTED_LOSSES, NO_START_LIMITS, StatePlanner
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.gametime import GameTime
 from sc2nachos.ids import UnitTypeId
@@ -22,9 +21,6 @@ if TYPE_CHECKING:
     from sc2nachos.extensions.planner._reward import Reward
     from sc2nachos.extensions.planner._time_grid import TimeGrid
     from sc2nachos.ids import UpgradeId
-
-_NO_LOSSES: Mapping[UnitTypeId, int] = MappingProxyType({})
-_NO_LIMITS: Mapping[UnitTypeId | UpgradeId, int] = MappingProxyType({})
 
 
 @final
@@ -187,8 +183,8 @@ class Planner:
         horizon: GameTime = GameTime(minutes=5),
         state: PlannerState | None = None,
         economy: EconomyModel = EconomyModel(),
-        expected_losses: Mapping[UnitTypeId, int] = _NO_LOSSES,
-        start_limits: Mapping[UnitTypeId | UpgradeId, int] = _NO_LIMITS,
+        expected_losses: Mapping[UnitTypeId, int] = NO_EXPECTED_LOSSES,
+        start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
         expansions: Sequence[Expansion] = (),
         time_limit: float | None = 3.0,
         node_limit: int | None = None,
