@@ -365,9 +365,10 @@ class TestAddOnsAndCapacity:
         """In the observation where a reactor first reads finished, its barracks still shows the order that built it
         and refuses a train, so it reads 1 then, and 2 a step later; a tech lab never raises it."""
         made_up = MadeUpUnits()
-        reactor, tech_lab = UnitReport(11, UnitTypeId.REACTOR_BARRACKS), UnitReport(12, UnitTypeId.TECH_LAB_BARRACKS)
+        reactor = UnitReport(11, UnitTypeId.REACTOR_BARRACKS)
+        tech_lab = UnitReport(12, UnitTypeId.TECH_LAB_BARRACKS)
 
-        def capacities(
+        def read_production_capacities(
             reactor_host_orders: Sequence[ReportedOrder], tech_lab_host_orders: Sequence[ReportedOrder]
         ) -> list[int]:
             hosts = made_up.observe(
@@ -378,8 +379,11 @@ class TestAddOnsAndCapacity:
             )[:2]
             return [host.production_capacity for host in hosts]
 
-        assert capacities([(AbilityId.BUILD_REACTOR, None, 1.0)], [(AbilityId.BUILD_TECH_LAB, None, 1.0)]) == [1, 1]
-        assert capacities([], []) == [2, 1]
+        still_building = read_production_capacities(
+            [(AbilityId.BUILD_REACTOR, None, 1.0)], [(AbilityId.BUILD_TECH_LAB, None, 1.0)]
+        )
+        assert still_building == [1, 1]
+        assert read_production_capacities([], []) == [2, 1]
 
 
 class TestTheUnitsInRange:

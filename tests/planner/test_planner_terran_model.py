@@ -55,7 +55,7 @@ class TestTerranModel:
     def test_every_terran_type_counts_as_one_of_its_equivalent_types_but_a_rich_refinery(self) -> None:
         game_data = TERRAN_MODEL.game_data
         for unit_type, row in game_data.units.items():
-            if row.race == Race.TERRAN and unit_type != UnitTypeId.REFINERY_RICH:
+            if row.race is Race.TERRAN and unit_type is not UnitTypeId.REFINERY_RICH:
                 assert TERRAN_MODEL.unit_type_counted_as(unit_type) in row.equivalent_types.type_ids, unit_type.name
 
     def test_a_hellbat_is_no_item_and_a_reward_on_it_brings_hellions_and_no_armory(self) -> None:
@@ -87,7 +87,7 @@ class TestTerranModel:
 
     def test_an_orbital_command_is_a_morph_of_a_command_center_that_adds_no_supply(self) -> None:
         orbital = TERRAN_MODEL.unit_items[UnitTypeId.ORBITAL_COMMAND]
-        assert orbital.morphed_from == UnitTypeId.COMMAND_CENTER
+        assert orbital.morphed_from is UnitTypeId.COMMAND_CENTER
         assert orbital.producers == {UnitTypeId.COMMAND_CENTER}
         assert orbital.supply_provided == 0.0
         assert (orbital.cost.minerals, orbital.build_seconds) == (150.0, 25.0)

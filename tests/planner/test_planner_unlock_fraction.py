@@ -4,7 +4,13 @@ import math
 
 import pytest
 
-from planner_support import TERRAN_MODEL, WALKING_6_SECONDS_TO_EVERY_STRUCTURE, best_plan, game_start, start_seconds
+from planner_support import (
+    TERRAN_MODEL,
+    WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
+    make_best_plan,
+    make_game_start_state,
+    start_seconds,
+)
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import BuildPlan, Reward, TimeGrid
 from sc2nachos.extensions.planner._plan_inputs import PlanInputs
@@ -17,18 +23,18 @@ class TestUnlockFraction:
     def _plan_for_medivacs(*, unlock_fraction: float) -> BuildPlan:
         """The best plan for medivacs from a barracks with the resources in hand, a factory's starts fluid throughout:
         a starport needs a factory."""
-        state = game_start(
+        state = make_game_start_state(
             minerals=2000.0,
             vespene=1000.0,
             supply_cap=100.0,
             units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.BARRACKS: 1},
         )
-        return best_plan(
+        return make_best_plan(
             state,
             Reward.from_unit_weights({UnitTypeId.MEDIVAC: 1.0}, half_life=None),
             horizon_seconds=240,
             grid=TimeGrid.uniform(GameTime(seconds=10)),
-            fluid_after=lambda item: GameTime.ZERO if item == UnitTypeId.FACTORY else None,
+            fluid_after=lambda item: GameTime.ZERO if item is UnitTypeId.FACTORY else None,
             unlock_fraction=unlock_fraction,
         )
 
@@ -54,13 +60,13 @@ class TestUnlockFraction:
         second costs and a quarter of the first's, and nothing coming in."""
         first = TERRAN_MODEL.upgrade_items[UpgradeId.TERRAN_INFANTRY_WEAPONS_1]
         second = TERRAN_MODEL.upgrade_items[UpgradeId.TERRAN_INFANTRY_WEAPONS_2]
-        state = game_start(
+        state = make_game_start_state(
             minerals=second.cost.minerals + first.cost.minerals / 4,
             vespene=second.cost.vespene + first.cost.vespene / 4,
             units={UnitTypeId.ENGINEERING_BAY: 1, UnitTypeId.ARMORY: 1},
             mineral_fields=0,
         )
-        return best_plan(
+        return make_best_plan(
             state,
             Reward(upgrade_weights={UpgradeId.TERRAN_INFANTRY_WEAPONS_2: 1.0}, half_life=None),
             horizon_seconds=400,
@@ -92,7 +98,7 @@ class TestUnlockFraction:
         done by, and none where every factory starts whole."""
         reward = Reward.from_unit_weights({UnitTypeId.MEDIVAC: 1.0}, half_life=None)
         items = TERRAN_MODEL.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
-        state = game_start(units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.BARRACKS: 1})
+        state = make_game_start_state(units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.BARRACKS: 1})
 
         def whole_numbers(factory_fluid_after: GameTime, *, unlock_fraction: float) -> int:
             inputs = PlanInputs(
@@ -105,7 +111,7 @@ class TestUnlockFraction:
                 start_limits={},
                 planned_expansions=(),
                 fluid_after_seconds=[
-                    factory_fluid_after.seconds if item.unit_type == UnitTypeId.FACTORY else math.inf for item in items
+                    factory_fluid_after.seconds if item.unit_type is UnitTypeId.FACTORY else math.inf for item in items
                 ],
                 max_ignored_overrun=0.25,
                 unlock_fraction=unlock_fraction,

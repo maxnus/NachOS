@@ -47,7 +47,7 @@ def test_a_demo_bot_beats_the_computer_at_medium(name: str) -> None:
         _load_demo_bot(name).api,
         Computer(computer_race, Difficulty.MEDIUM),
         race=race,
-        time_limit=GameTime(seconds=900),
+        time_limit=GameTime(minutes=15),
         window=(640, 480),
     )
     assert result is Result.VICTORY

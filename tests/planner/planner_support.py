@@ -17,12 +17,12 @@ from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.ids.raw import RawAbilityId
 from sc2nachos.testing import load_game_data
 from sc2nachos.units import Alliance
-from support import make_observation, make_unit
+from support import ScriptedGame, make_game_info, make_observation, make_order, make_unit, shipped_game_data
 
 TERRAN_MODEL = TerranModel(load_game_data())
 
 
-TWO_SECOND_INTERVALS = TimeGrid.uniform(GameTime(seconds=2))
+UNIFORM_2_SECOND_TIME_GRID = TimeGrid.uniform(GameTime(seconds=2))
 
 
 # Enough branching for every tiny game here to be proven best, the same on every machine.
@@ -30,7 +30,7 @@ NODE_LIMIT = 20_000
 
 
 # Limits that leave a plan its units alone: no structure an SCV builds and no morph.
-NOTHING_BUT_UNITS: dict[UnitTypeId | UpgradeId, int] = {
+START_LIMITS_OF_NO_ECONOMY_STRUCTURES: dict[UnitTypeId | UpgradeId, int] = {
     UnitTypeId.COMMAND_CENTER: 0,
     UnitTypeId.ORBITAL_COMMAND: 0,
     UnitTypeId.SUPPLY_DEPOT: 0,
@@ -42,7 +42,7 @@ NOTHING_BUT_UNITS: dict[UnitTypeId | UpgradeId, int] = {
 WALKING_6_SECONDS_TO_EVERY_STRUCTURE = EconomyModel(builder_walk_time=lambda _: GameTime(seconds=6))
 
 
-def game_start(*, minerals: float = 50.0, vespene: float = 0.0, **changes: Any) -> PlannerState:
+def make_game_start_state(*, minerals: float = 50.0, vespene: float = 0.0, **changes: Any) -> PlannerState:
     """The state a game starts in: twelve SCVs mining a main's eight fields beside its command center, its two geysers
     free, 50 minerals and 12 of 15 supply, with `minerals` and `vespene` in stock, then what `changes` says."""
     state = PlannerState(
@@ -57,12 +57,12 @@ def game_start(*, minerals: float = 50.0, vespene: float = 0.0, **changes: Any) 
     return dataclasses.replace(state, **changes)
 
 
-def best_plan(
+def make_best_plan(
     state: PlannerState,
     reward: Reward,
     *,
     horizon_seconds: float,
-    grid: TimeGrid = TWO_SECOND_INTERVALS,
+    grid: TimeGrid = UNIFORM_2_SECOND_TIME_GRID,
     fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
     economy: EconomyModel = WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
     start_limits: dict[UnitTypeId | UpgradeId, int] | None = None,
@@ -73,9 +73,9 @@ def best_plan(
     solver: Solver = Solver.HIGHS,
     found_by: Solver | None = None,
 ) -> BuildPlan:
-    """The best plan for `reward` from `state`, over `horizon_seconds` on `grid` with the windows of `fluid_after`, by
-    `economy`, with `start_limits`, `max_ignored_overrun` and `unlock_fraction`, solved by `solver` and proven best by
-    `found_by`, `solver` unless given."""
+    """The best plan for `reward` from `state`, over `horizon_seconds` on `grid`, each item whole for what `fluid_after`
+    gives, by `economy`, with `start_limits`, `max_ignored_overrun` and `unlock_fraction`, solved by `solver` and proven
+    best by `found_by`, `solver` unless given."""
     items = TERRAN_MODEL.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
     inputs = PlanInputs(
         items=items,
@@ -100,7 +100,7 @@ def best_plan(
 
 
 # What a townhall at a full base brings.
-A_FULL_BASE = PlannedExpansion(mineral_fields=8, geysers=2)
+FULL_BASE_PLANNED_EXPANSION = PlannedExpansion(mineral_fields=8, geysers=2)
 
 
 def whole_over_any_horizon(_: UnitTypeId | UpgradeId) -> GameTime:
@@ -110,7 +110,14 @@ def whole_over_any_horizon(_: UnitTypeId | UpgradeId) -> GameTime:
 
 def start_seconds(plan: BuildPlan, item: UnitTypeId | UpgradeId) -> list[float]:
     """The seconds after the plan's start at which it starts each `item`, to a millionth."""
-    return [round((planned.start - plan.time).seconds, 6) for planned in plan.items if planned.product == item]
+    return [round((planned.start - plan.time).seconds, 6) for planned in plan.items if planned.product is item]
+
+
+def minerals_collected_by(plan: BuildPlan, seconds: float) -> float:
+    """The minerals `plan` expects collected by `seconds` after its start."""
+    moment = plan.moment_at(plan.time + GameTime(seconds=seconds))
+    assert moment is not None
+    return moment.collected_resources.minerals
 
 
 def start_seconds_of_units_done_in_time(plan: BuildPlan, unit_type: UnitTypeId) -> list[float]:
@@ -129,38 +136,21 @@ _MAIN_CENTER = (24.5, 24.5)
 NATURAL_CENTER = (24.5, 52.5)
 
 
-_FIELD_OFFSETS = (
-    (-0.5, -6.0),
-    (6.5, 0.0),
-    (2.5, -6.0),
-    (6.5, -2.0),
-    (0.5, -7.0),
-    (5.5, -5.0),
-    (7.5, -1.0),
-    (6.5, -4.0),
-)
-
-
 GEYSER_OFFSETS = ((7.0, 3.0), (-4.0, -7.0))
-
-
-_COMMAND_CENTER_TAG = 1
-
-
-_BARRACKS_TAG = 2
-
-
-_TECH_LAB_TAG = 3
-
-
-_REFINERY_TAG = 4
-
-
-_BUILDING_SCV_TAG = 10
 
 
 def _base_resources(center: tuple[float, float], tags_from: int) -> list[raw_pb2.Unit]:
     """The mineral fields and geysers of a base around a townhall at `center`, tagged from `tags_from`."""
+    field_offsets = (
+        (-0.5, -6.0),
+        (6.5, 0.0),
+        (2.5, -6.0),
+        (6.5, -2.0),
+        (0.5, -7.0),
+        (5.5, -5.0),
+        (7.5, -1.0),
+        (6.5, -4.0),
+    )
     fields = [
         make_unit(
             tags_from + i,
@@ -169,7 +159,7 @@ def _base_resources(center: tuple[float, float], tags_from: int) -> list[raw_pb2
             alliance=Alliance.NEUTRAL,
             mineral_contents=1800 if i % 2 else 900,
         )
-        for i, (dx, dy) in enumerate(_FIELD_OFFSETS)
+        for i, (dx, dy) in enumerate(field_offsets)
     ]
     geysers = [
         make_unit(
@@ -183,15 +173,7 @@ def _base_resources(center: tuple[float, float], tags_from: int) -> list[raw_pb2
     return [*fields, *geysers]
 
 
-def unit_order(ability: int, *, progress: float = 0.0, at: tuple[float, float] | None = None) -> raw_pb2.UnitOrder:
-    """An order a unit shows, `progress` along, aimed at the point `at` if given."""
-    order = raw_pb2.UnitOrder(ability_id=ability, progress=progress)
-    if at is not None:
-        order.target_world_space_pos.x, order.target_world_space_pos.y = at
-    return order
-
-
-def main_base_at(step: int, *, morphing: bool = False) -> sc2api_pb2.ResponseObservation:
+def make_main_base_observation(step: int, *, morphing: bool = False) -> sc2api_pb2.ResponseObservation:
     """This player's main at `step`: its command center training an SCV a quarter done, or morphing into an orbital
     command if `morphing`; a barracks with a tech lab training a marauder half done and a marine queued; the tech lab
     researching Stimpack a quarter done; a refinery on the first geyser; an SCV walking to build a supply depot; and
@@ -199,35 +181,33 @@ def main_base_at(step: int, *, morphing: bool = False) -> sc2api_pb2.ResponseObs
     main_x, main_y = _MAIN_CENTER
     geyser_x, geyser_y = GEYSER_OFFSETS[0]
     if morphing:
-        townhall_order = unit_order(RawAbilityId.UpgradeToOrbital_OrbitalCommand)
+        townhall_order = make_order(RawAbilityId.UpgradeToOrbital_OrbitalCommand)
     else:
-        townhall_order = unit_order(RawAbilityId.CommandCenterTrain_SCV, progress=0.25)
+        townhall_order = make_order(RawAbilityId.CommandCenterTrain_SCV, progress=0.25)
     units = [
         *_base_resources(_MAIN_CENTER, 100),
         *_base_resources(NATURAL_CENTER, 200),
+        make_unit(1, UnitTypeId.COMMAND_CENTER, at=_MAIN_CENTER, build_progress=1.0, orders=[townhall_order]),
         make_unit(
-            _COMMAND_CENTER_TAG, UnitTypeId.COMMAND_CENTER, at=_MAIN_CENTER, build_progress=1.0, orders=[townhall_order]
-        ),
-        make_unit(
-            _BARRACKS_TAG,
+            2,
             UnitTypeId.BARRACKS,
             at=(33.5, 33.5),
             build_progress=1.0,
-            add_on_tag=_TECH_LAB_TAG,
+            add_on_tag=3,
             orders=[
-                unit_order(RawAbilityId.BarracksTrain_Marauder, progress=0.5),
-                unit_order(RawAbilityId.BarracksTrain_Marine),
+                make_order(RawAbilityId.BarracksTrain_Marauder, progress=0.5),
+                make_order(RawAbilityId.BarracksTrain_Marine),
             ],
         ),
         make_unit(
-            _TECH_LAB_TAG,
+            3,
             UnitTypeId.TECH_LAB_BARRACKS,
             at=(36.0, 33.0),
             build_progress=1.0,
-            orders=[unit_order(RawAbilityId.BarracksTechLabResearch_Stimpack, progress=0.25)],
+            orders=[make_order(RawAbilityId.BarracksTechLabResearch_Stimpack, progress=0.25)],
         ),
         make_unit(
-            _REFINERY_TAG,
+            4,
             UnitTypeId.REFINERY,
             at=(main_x + geyser_x, main_y + geyser_y),
             build_progress=1.0,
@@ -235,13 +215,20 @@ def main_base_at(step: int, *, morphing: bool = False) -> sc2api_pb2.ResponseObs
             assigned_harvesters=3,
         ),
         make_unit(
-            _BUILDING_SCV_TAG,
+            10,
             UnitTypeId.SCV,
             at=(20.0, 30.0),
             build_progress=1.0,
-            orders=[unit_order(RawAbilityId.TerranBuild_SupplyDepot, at=(14.0, 34.0))],
+            orders=[make_order(RawAbilityId.TerranBuild_SupplyDepot, at=(14.0, 34.0))],
         ),
         *(make_unit(20 + i, UnitTypeId.SCV, at=(22.0, 22.0), build_progress=1.0) for i in range(11)),
     ]
     common = sc2api_pb2.PlayerCommon(minerals=200, vespene=25, food_used=15, food_cap=23)
     return make_observation(step, units=units, common=common)
+
+
+def make_main_base_game(*observations: sc2api_pb2.ResponseObservation) -> ScriptedGame:
+    """A game of `observations` on an open map of 48 by 64, with the game's data NachOS ships: of the main at steps 0
+    and 1 if none are given, which is one turn."""
+    turns = observations or (make_main_base_observation(0), make_main_base_observation(1))
+    return ScriptedGame(list(turns), game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data())

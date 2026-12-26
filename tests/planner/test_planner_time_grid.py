@@ -12,21 +12,22 @@ from sc2nachos.ids import UnitTypeId
 
 
 class TestTimeGrid:
-    def test_the_doubling_grid_runs_34_step_intervals_to_544_steps_doubling_to_544_steps_57_to_10_minutes(self) -> None:
-        edges = [edge.steps for edge in TimeGrid.doubling().edges(GameTime(seconds=600))]
-        widths = [later - earlier for earlier, later in itertools.pairwise(edges)]
+    def test_the_default_doubling_grid_has_57_intervals_over_10_minutes(self) -> None:
+        """Intervals of 34 game steps until 544 steps, doubling from there up to intervals of 544 steps."""
+        edges = [edge.steps for edge in TimeGrid.doubling().edges(GameTime(minutes=10))]
+        interval_steps = [later - earlier for earlier, later in itertools.pairwise(edges)]
 
-        assert len(widths) == 57
+        assert len(interval_steps) == 57
         assert all(float(edge).is_integer() for edge in edges)
         assert edges[:3] == pytest.approx([0, 34, 68])
         assert edges[15:18] == pytest.approx([510, 544, 612])
         assert [edges[index] for index in (24, 32, 40)] == pytest.approx([1088, 2176, 4352])
         assert edges[-3:] == pytest.approx([12512, 13056, 13440])
-        assert sorted({round(width) for width in widths}) == [34, 68, 136, 272, 384, 544]
+        assert sorted({round(steps) for steps in interval_steps}) == [34, 68, 136, 272, 384, 544]
 
     def test_a_worker_takes_a_whole_number_of_the_doubling_grids_intervals_while_they_are_shorter_than_it(self) -> None:
         worker_steps = GameTime(seconds=TERRAN_MODEL.unit_items[UnitTypeId.SCV].build_seconds).steps
-        edges = [edge.steps for edge in TimeGrid.doubling().edges(GameTime(seconds=600))]
+        edges = [edge.steps for edge in TimeGrid.doubling().edges(GameTime(minutes=10))]
 
         assert worker_steps == pytest.approx(272)
         for one_after_another in range(17):
@@ -36,14 +37,14 @@ class TestTimeGrid:
         grid = TimeGrid.doubling(
             initial_interval_duration=GameTime(seconds=2), initial_interval_count=22, max_interval_doublings=4
         )
-        edges = [edge.seconds for edge in grid.edges(GameTime(seconds=600))]
-        widths = [later - earlier for earlier, later in itertools.pairwise(edges)]
+        edges = [edge.seconds for edge in grid.edges(GameTime(minutes=10))]
+        interval_seconds = [later - earlier for earlier, later in itertools.pairwise(edges)]
 
-        assert len(widths) == 63
+        assert len(interval_seconds) == 63
         assert edges[:3] == pytest.approx([0.0, 2.0, 4.0])
         assert edges[22:24] == pytest.approx([44.0, 48.0])
         assert edges[-3:] == pytest.approx([544.0, 576.0, 600.0])
-        assert sorted({round(width, 6) for width in widths}) == [2.0, 4.0, 8.0, 16.0, 24.0, 32.0]
+        assert sorted({round(seconds, 6) for seconds in interval_seconds}) == [2.0, 4.0, 8.0, 16.0, 24.0, 32.0]
 
     def test_a_doubling_grid_of_no_doublings_is_uniform(self) -> None:
         grid = TimeGrid.doubling(initial_interval_duration=GameTime(seconds=5), max_interval_doublings=0)

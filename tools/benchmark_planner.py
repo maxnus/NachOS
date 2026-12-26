@@ -638,7 +638,7 @@ def _print_starts_by_minute(plan: BuildPlan, unit_types: Sequence[UnitTypeId]) -
     """How many of each of `unit_types` the plan starts in each of its ten minutes."""
     for unit_type in unit_types:
         by_minute = Counter(
-            int((planned.start - plan.time).seconds // 60) for planned in plan.items if planned.product == unit_type
+            int((planned.start - plan.time).seconds // 60) for planned in plan.items if planned.product is unit_type
         )
         print(
             f"    {unit_type.name:>9} started a minute: " + " ".join(f"{by_minute[minute]:3d}" for minute in range(10))

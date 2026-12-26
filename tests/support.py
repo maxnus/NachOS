@@ -298,6 +298,14 @@ def game_id_of(game_id_or_member: int) -> int:
     return game_id_or_member.game_id if isinstance(game_id_or_member, IdEnum) else int(game_id_or_member)
 
 
+def make_order(ability: int, *, progress: float = 0.0, at: tuple[float, float] | None = None) -> raw_pb2.UnitOrder:
+    """An order a unit shows, `progress` along, aimed at the point `at` if given."""
+    order = raw_pb2.UnitOrder(ability_id=game_id_of(ability), progress=progress)
+    if at is not None:
+        order.target_world_space_pos.x, order.target_world_space_pos.y = at
+    return order
+
+
 def make_unit(
     tag: int,
     unit_type: int = UnitTypeId.MARINE,

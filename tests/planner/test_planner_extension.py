@@ -9,8 +9,16 @@ import pytest
 from gurobipy import GRB
 from s2clientprotocol import common_pb2, sc2api_pb2
 
-from planner_support import GEYSER_OFFSETS, NATURAL_CENTER, NODE_LIMIT, TERRAN_MODEL, main_base_at, start_seconds
-from sc2nachos import Api, Expansion, GameTime
+from planner_support import (
+    GEYSER_OFFSETS,
+    NATURAL_CENTER,
+    NODE_LIMIT,
+    TERRAN_MODEL,
+    make_main_base_game,
+    make_main_base_observation,
+    start_seconds,
+)
+from sc2nachos import Api, GameTime
 from sc2nachos.events import TurnEvent
 from sc2nachos.extensions.planner import BuildPlan, EconomyModel, Planner, Reward, Solver
 from sc2nachos.extensions.planner._plan_inputs import PlannedExpansion
@@ -20,23 +28,31 @@ from sc2nachos.ids import UnitTypeId
 from support import ScriptedGame, make_game_info, make_observation, make_unit, shipped_game_data
 
 
-def _plan_found(plan: BuildPlan | None) -> BuildPlan:
+def _require_plan(plan: BuildPlan | None) -> BuildPlan:
     """`plan`, which the solver found."""
     assert plan is not None
     return plan
 
 
-def _free_expansions_of(api: Api[Planner]) -> list[Expansion]:
-    """The expansions of `api`'s map with no townhall on them."""
-    return [expansion for expansion in api.expansions if expansion.townhall is None]
+def _read_planned_expansions(game: ScriptedGame) -> list[PlannedExpansion]:
+    """What a townhall at each expansion of `game`'s map would bring, as a planner's state reader reads it in the game's
+    first turn."""
+    api = Api(extensions=Planner)
+    planned_expansions: list[list[PlannedExpansion]] = []
+
+    @api.on(TurnEvent)
+    def read_planned_expansions(_: TurnEvent) -> None:
+        reader = PlannerStateReader(api, TERRAN_MODEL)
+        planned_expansions.append(reader.planned_expansions_of(list(api.expansions)))
+
+    api.play(game.joined())
+    return planned_expansions[0]
 
 
 class TestPlanner:
     @pytest.mark.parametrize("solver", list(Solver), ids=lambda solver: solver.value)
     def test_it_plans_from_the_game_when_asked_and_holds_the_plan(self, solver: Solver) -> None:
-        game = ScriptedGame(
-            [main_base_at(0), main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
+        game = make_main_base_game()
         api = Api(extensions=lambda api: Planner(api, solver=solver))
         plans: list[tuple[BuildPlan | None, BuildPlan]] = []
 
@@ -46,7 +62,7 @@ class TestPlanner:
             plans.append(
                 (
                     before,
-                    _plan_found(
+                    _require_plan(
                         api.extensions.plan_now(
                             Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
                             horizon=GameTime(seconds=60),
@@ -69,9 +85,7 @@ class TestPlanner:
 
     def test_it_returns_none_and_holds_no_plan_if_the_solver_finds_none_within_its_limits(self) -> None:
         """A billionth of a second ends the solve before it has begun."""
-        game = ScriptedGame(
-            [main_base_at(0), main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
+        game = make_main_base_game()
         api = Api(extensions=Planner)
         plans: list[BuildPlan | None] = []
 
@@ -91,9 +105,7 @@ class TestPlanner:
         assert api.extensions.plan is None
 
     def test_it_holds_the_plan_before_if_the_solver_finds_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        game = ScriptedGame(
-            [main_base_at(0), main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
+        game = make_main_base_game()
         api = Api(extensions=Planner)
         plans: list[BuildPlan | None] = []
 
@@ -128,9 +140,7 @@ class TestPlanner:
     def test_it_starts_a_command_center_only_for_an_expansion_it_is_handed(self) -> None:
         """A command center worth something once done, 200 minerals and twelve SCVs mining: over two minutes a plan
         starts one for the expansion it is handed, and none without."""
-        game = ScriptedGame(
-            [main_base_at(0), main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
+        game = make_main_base_game()
         api = Api(extensions=Planner)
         plans: list[BuildPlan] = []
 
@@ -138,65 +148,41 @@ class TestPlanner:
         def plan_with_and_without_an_expansion(_: TurnEvent) -> None:
             reward = Reward.from_unit_weights({UnitTypeId.COMMAND_CENTER: 1.0}, half_life=None)
             horizon = GameTime(minutes=2)
-            plans.append(_plan_found(api.extensions.plan_now(reward, horizon=horizon)))
+            plans.append(_require_plan(api.extensions.plan_now(reward, horizon=horizon)))
             plans.append(
-                _plan_found(api.extensions.plan_now(reward, horizon=horizon, expansions=_free_expansions_of(api)))
+                _require_plan(api.extensions.plan_now(reward, horizon=horizon, expansions=list(api.expansions)))
             )
 
         api.play(game.joined())
 
-        without, with_one = plans[:2]
+        without, with_one = plans
         assert [planned.product for planned in without.items].count(UnitTypeId.COMMAND_CENTER) == 0
         assert [planned.product for planned in with_one.items].count(UnitTypeId.COMMAND_CENTER) == 1
 
     def test_an_expansion_brings_its_fields_left_and_its_free_geysers_and_one_built_on_is_left_out(self) -> None:
         """The main, with its command center, and the natural, with a refinery on one of its two geysers: of the two
         handed over, the natural alone is a new base, of eight fields and one geyser."""
-        observation = main_base_at(0)
+        observation = make_main_base_observation(0)
         geyser_x, geyser_y = GEYSER_OFFSETS[0]
         refinery_at = (NATURAL_CENTER[0] + geyser_x, NATURAL_CENTER[1] + geyser_y)
         observation.observation.raw_data.units.append(
             make_unit(13, UnitTypeId.REFINERY, at=refinery_at, build_progress=1.0, vespene_contents=2250)
         )
-        game = ScriptedGame(
-            [observation, main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
-        api = Api(extensions=Planner)
-        planned_expansions: list[list[PlannedExpansion]] = []
+        game = make_main_base_game(observation, make_main_base_observation(1))
 
-        @api.on(TurnEvent)
-        def read_the_new_bases(_: TurnEvent) -> None:
-            reader = PlannerStateReader(api, TERRAN_MODEL)
-            planned_expansions.append(reader.planned_expansions_of(list(api.expansions)))
-
-        api.play(game.joined())
-
-        assert planned_expansions[0] == [PlannedExpansion(mineral_fields=8, geysers=1)]
+        assert _read_planned_expansions(game) == [PlannedExpansion(mineral_fields=8, geysers=1)]
 
     def test_an_expansion_with_a_command_center_going_up_is_no_new_base(self) -> None:
-        observation = main_base_at(0)
+        observation = make_main_base_observation(0)
         observation.observation.raw_data.units.append(
             make_unit(12, UnitTypeId.COMMAND_CENTER, at=NATURAL_CENTER, build_progress=0.5)
         )
-        game = ScriptedGame(
-            [observation, main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
-        api = Api(extensions=Planner)
-        planned_expansions: list[list[PlannedExpansion]] = []
+        game = make_main_base_game(observation, make_main_base_observation(1))
 
-        @api.on(TurnEvent)
-        def read_the_new_bases(_: TurnEvent) -> None:
-            reader = PlannerStateReader(api, TERRAN_MODEL)
-            planned_expansions.append(reader.planned_expansions_of(list(api.expansions)))
-
-        api.play(game.joined())
-
-        assert planned_expansions[0] == []
+        assert _read_planned_expansions(game) == []
 
     def test_a_plans_relative_gap_reaches_the_solver(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        game = ScriptedGame(
-            [main_base_at(0), main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
+        game = make_main_base_game()
         api = Api(extensions=Planner)
         gaps: list[float] = []
 
@@ -222,16 +208,14 @@ class TestPlanner:
         assert gaps[:2] == [0.05, 1e-4]
 
     def test_it_plans_over_5_minutes_unless_handed_a_horizon(self) -> None:
-        game = ScriptedGame(
-            [main_base_at(0), main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
+        game = make_main_base_game()
         api = Api(extensions=Planner)
         plans: list[BuildPlan] = []
 
         @api.on(TurnEvent)
         def plan_twice(_: TurnEvent) -> None:
-            plans.append(_plan_found(api.extensions.plan_now(Reward(half_life=None))))
-            plans.append(_plan_found(api.extensions.plan_now(Reward(half_life=None), horizon=GameTime(seconds=60))))
+            plans.append(_require_plan(api.extensions.plan_now(Reward(half_life=None))))
+            plans.append(_require_plan(api.extensions.plan_now(Reward(half_life=None), horizon=GameTime(seconds=60))))
 
         api.play(game.joined())
 
@@ -319,9 +303,7 @@ class TestPlanner:
     @pytest.mark.parametrize("solver", list(Solver), ids=lambda solver: solver.value)
     def test_a_plan_takes_its_own_time_limit(self, solver: Solver) -> None:
         """A billionth of a second finds no plan, and the default 3 seconds one, from the same planner."""
-        game = ScriptedGame(
-            [main_base_at(0), main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
+        game = make_main_base_game()
         api = Api(extensions=lambda api: Planner(api, solver=solver))
         plans: list[BuildPlan | None] = []
 
@@ -350,9 +332,7 @@ class TestPlanner:
             api.play(game.joined())
 
     def test_it_plans_from_a_state_it_is_handed(self) -> None:
-        game = ScriptedGame(
-            [main_base_at(0), main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
+        game = make_main_base_game()
         api = Api(extensions=Planner)
         plans: list[BuildPlan] = []
 
@@ -361,7 +341,7 @@ class TestPlanner:
             state = dataclasses.replace(api.extensions.read_state(), time=GameTime(seconds=90))
             reward = Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None)
             plans.append(
-                _plan_found(
+                _require_plan(
                     api.extensions.plan_now(
                         reward, horizon=GameTime(seconds=60), state=state, time_limit=None, node_limit=NODE_LIMIT
                     )
@@ -374,9 +354,7 @@ class TestPlanner:
         assert plan.time == plan.intervals[0].start.time == GameTime(seconds=90)
 
     def test_it_starts_no_more_of_an_item_than_the_limit_it_is_handed(self) -> None:
-        game = ScriptedGame(
-            [main_base_at(0), main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
+        game = make_main_base_game()
         api = Api(extensions=Planner)
         plans: list[BuildPlan] = []
 
@@ -385,12 +363,12 @@ class TestPlanner:
             reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
             horizon = GameTime(seconds=40)
             plans.append(
-                _plan_found(api.extensions.plan_now(reward, horizon=horizon, time_limit=None, node_limit=NODE_LIMIT))
+                _require_plan(api.extensions.plan_now(reward, horizon=horizon, time_limit=None, node_limit=NODE_LIMIT))
             )
             limited_to_one_scv = api.extensions.plan_now(
                 reward, horizon=horizon, start_limits={UnitTypeId.SCV: 1}, time_limit=None, node_limit=NODE_LIMIT
             )
-            plans.append(_plan_found(limited_to_one_scv))
+            plans.append(_require_plan(limited_to_one_scv))
 
         api.play(game.joined())
 
@@ -400,9 +378,7 @@ class TestPlanner:
 
     def test_it_plans_without_the_units_it_is_told_to_expect_lost(self) -> None:
         """Four of the main's twelve SCVs expected lost: the plan starts with eight, three of them at its refinery."""
-        game = ScriptedGame(
-            [main_base_at(0), main_base_at(1)], game_info=make_game_info(*["#" * 48] * 64), data=shipped_game_data()
-        )
+        game = make_main_base_game()
         api = Api(extensions=Planner)
         plans: list[BuildPlan] = []
 
@@ -415,7 +391,7 @@ class TestPlanner:
                 time_limit=None,
                 node_limit=NODE_LIMIT,
             )
-            plans.append(_plan_found(plan))
+            plans.append(_require_plan(plan))
 
         api.play(game.joined())
 

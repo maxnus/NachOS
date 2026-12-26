@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from gurobipy import GRB
 
-from planner_support import best_plan, game_start
+from planner_support import make_best_plan, make_game_start_state
 from sc2nachos.extensions.planner import Reward, Solver
 from sc2nachos.extensions.planner._milp import LinearProgram, RowExpression, _gurobi
 from sc2nachos.extensions.planner._milp._highs import maximize_with_highs
@@ -17,14 +17,14 @@ from sc2nachos.ids import UnitTypeId, UpgradeId
 
 
 def _dense_program(size: int) -> tuple[LinearProgram, RowExpression]:
-    """A linear program of `size` shares, each 0 to 1 and worth 0 to 1, under 20 rows of random coefficients, each at
+    """A linear program of `size` variables between 0 and 1, each worth 0 to 1, under 20 random constraints, each at
     most 5, which HiGHS's presolve leaves whole, and the objective of their worth."""
     generator = np.random.default_rng(0)
     program = LinearProgram()
-    shares = program.add_variables(size, upper=1.0)
-    rows = RowExpression(20).add_coefficients(shares, generator.normal(size=(20, size)))
-    program.add_constraints(rows, upper=5.0)
-    return program, RowExpression(1).add_coefficients(shares, generator.uniform(size=(1, size)))
+    variables = program.add_variables(size, upper=1.0)
+    constraints = RowExpression(20).add_coefficients(variables, generator.normal(size=(20, size)))
+    program.add_constraints(constraints, upper=5.0)
+    return program, RowExpression(1).add_coefficients(variables, generator.uniform(size=(1, size)))
 
 
 def _gurobis_license_is_size_limited() -> bool:
@@ -38,18 +38,8 @@ def _gurobis_license_is_size_limited() -> bool:
     return False
 
 
-# A barracks with a tech lab and stimpack's 100 minerals and 100 vespene: a program HiGHS's presolve leaves Gurobi
-# hundreds of variables of.
-_READY_FOR_STIMPACK = game_start(
-    minerals=100.0, vespene=100.0, units={UnitTypeId.SCV: 12, UnitTypeId.BARRACKS: 1, UnitTypeId.TECH_LAB_BARRACKS: 1}
-)
-
-
-_STIMPACK_ALONE = Reward(upgrade_weights={UpgradeId.STIMPACK: 1.0}, half_life=None)
-
-
 class TestRowExpression:
-    def test_its_weighted_sums_are_a_row_to_each_row_of_weights(self) -> None:
+    def test_its_weighted_sum_is_a_row_to_each_row_of_weights(self) -> None:
         """Rows of x + 1 and 2y + 3, weighted 1 and 1, then 0 and 2: x + 2y + 4 and 4y + 6, at x = 5 and y = 7."""
         program = LinearProgram()
         pair = program.add_variables(2)
@@ -165,10 +155,19 @@ class TestSolvers:
         def refuse(*_: object, **__: object) -> SolverResult:
             raise gurobipy.GurobiError(GRB.Error.NO_LICENSE, "no Gurobi license found")
 
-        by_highs = best_plan(_READY_FOR_STIMPACK, _STIMPACK_ALONE, horizon_seconds=120)
+        # A barracks with a tech lab and stimpack's 100 minerals and 100 vespene: a program HiGHS's presolve leaves
+        # Gurobi hundreds of variables of.
+        ready_for_stimpack = make_game_start_state(
+            minerals=100.0,
+            vespene=100.0,
+            units={UnitTypeId.SCV: 12, UnitTypeId.BARRACKS: 1, UnitTypeId.TECH_LAB_BARRACKS: 1},
+        )
+        stimpack_alone = Reward(upgrade_weights={UpgradeId.STIMPACK: 1.0}, half_life=None)
+
+        by_highs = make_best_plan(ready_for_stimpack, stimpack_alone, horizon_seconds=120)
         monkeypatch.setattr(_gurobi, "_maximize_matrix_form", refuse)
-        refused = best_plan(
-            _READY_FOR_STIMPACK, _STIMPACK_ALONE, horizon_seconds=120, solver=Solver.GUROBI, found_by=Solver.HIGHS
+        refused = make_best_plan(
+            ready_for_stimpack, stimpack_alone, horizon_seconds=120, solver=Solver.GUROBI, found_by=Solver.HIGHS
         )
 
         assert refused.items == by_highs.items

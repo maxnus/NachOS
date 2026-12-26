@@ -2,7 +2,13 @@
 
 import pytest
 
-from planner_support import A_FULL_BASE, best_plan, game_start, start_seconds, whole_over_any_horizon
+from planner_support import (
+    FULL_BASE_PLANNED_EXPANSION,
+    make_best_plan,
+    make_game_start_state,
+    start_seconds,
+    whole_over_any_horizon,
+)
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import Reward, Solver, WorkerBuild
 from sc2nachos.extensions.planner._plan_inputs import PlannedExpansion
@@ -14,12 +20,12 @@ class TestPlannedExpansions:
     @pytest.mark.parametrize("solver", list(Solver), ids=lambda solver: solver.value)
     def test_a_plan_starts_at_most_a_command_center_for_each_new_base(self, base_count: int, solver: Solver) -> None:
         """Minerals for three command centers, each worth something once done, and time for all of them."""
-        plan = best_plan(
-            game_start(minerals=1500.0),
+        plan = make_best_plan(
+            make_game_start_state(minerals=1500.0),
             Reward.from_unit_weights({UnitTypeId.COMMAND_CENTER: 1.0}, half_life=None),
             horizon_seconds=100,
             fluid_after=whole_over_any_horizon,
-            planned_expansions=[A_FULL_BASE] * base_count,
+            planned_expansions=[FULL_BASE_PLANNED_EXPANSION] * base_count,
             solver=solver,
         )
         assert len(start_seconds(plan, UnitTypeId.COMMAND_CENTER)) == base_count
@@ -36,7 +42,7 @@ class TestPlannedExpansions:
             builder_walks_there=False,
             mineral_fields_added=mineral_fields,
         )
-        state = game_start(
+        state = make_game_start_state(
             minerals=0.0,
             units={UnitTypeId.SCV: 16, UnitTypeId.COMMAND_CENTER: 1},
             supply_used=16.0,
@@ -44,7 +50,7 @@ class TestPlannedExpansions:
             free_geysers=0,
             worker_builds=(going_up,),
         )
-        plan = best_plan(state, Reward(half_life=None), horizon_seconds=30)
+        plan = make_best_plan(state, Reward(half_life=None), horizon_seconds=30)
 
         assert plan.intervals[0].miners == pytest.approx(0.0)
         assert plan.intervals[-1].miners == pytest.approx(miners_at_the_end)
@@ -66,7 +72,7 @@ class TestPlannedExpansions:
         going_up = WorkerBuild(
             unit_type=UnitTypeId.COMMAND_CENTER, time_left=GameTime(seconds=10), builder_walks_there=False
         )
-        state = game_start(
+        state = make_game_start_state(
             minerals=400.0,
             units={UnitTypeId.SCV: 16, UnitTypeId.COMMAND_CENTER: 1},
             supply_used=16.0,
@@ -74,7 +80,7 @@ class TestPlannedExpansions:
             free_geysers=0,
             worker_builds=(going_up,),
         )
-        plan = best_plan(
+        plan = make_best_plan(
             state,
             Reward.from_unit_weights({UnitTypeId.COMMAND_CENTER: 1.0}, half_life=None),
             horizon_seconds=100,
@@ -98,8 +104,8 @@ class TestPlannedExpansions:
     ) -> None:
         """Refineries worth something, no free geyser, and one command center to start: it brings the first new base's
         geysers alone, none where that base has none, though the second has two."""
-        state = game_start(minerals=1000.0, free_geysers=0)
-        plan = best_plan(
+        state = make_game_start_state(minerals=1000.0, free_geysers=0)
+        plan = make_best_plan(
             state,
             Reward.from_unit_weights({UnitTypeId.REFINERY: 1.0}, half_life=None),
             horizon_seconds=130,
