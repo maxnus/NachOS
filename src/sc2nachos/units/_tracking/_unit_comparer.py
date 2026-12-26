@@ -41,7 +41,7 @@ class _UnitComparer:
         self._worn: _Snapshot[dict[int, tuple[int, ...]]] = _Snapshot({})
 
     def compare(
-        self, *, damage: bool, energy: bool, cloak: bool, buffs: bool, only_buffs: Collection[int] | None = None
+        self, *, damage: bool, energy: bool, cloak: bool, buffs: bool, only_buffs: Collection[BuffId] | None = None
     ) -> None:
         """Record into the tracker's last changes, as the flags ask, the health and shields and the energy each unit
         lost since the previous update, how its cloak changed, and the buffs it gained and lost (those in
@@ -115,7 +115,7 @@ class _UnitComparer:
         unit: Unit[Any],
         was: tuple[int, ...],
         now: tuple[int, ...],
-        only: Collection[int] | None,
+        only: Collection[BuffId] | None,
     ) -> None:
         """Record into `side` the buffs `unit` gained and lost between `was` and `now`, in order of id, limited to
         `only` if given."""
@@ -126,7 +126,8 @@ class _UnitComparer:
         else:
             gained, lost = sorted(set(now).difference(was)), sorted(set(was).difference(now))
         if only is not None:
-            gained = [buff for buff in gained if buff in only]
-            lost = [buff for buff in lost if buff in only]
+            # As the member each reads as, which a worker's carried gas is under three ids; one no member is is none.
+            gained = [buff for buff in gained if BuffId.get(buff) in only]
+            lost = [buff for buff in lost if BuffId.get(buff) in only]
         side.gained_buff.extend((unit, buff) for buff in BuffId._read_each(gained))
         side.lost_buff.extend((unit, buff) for buff in BuffId._read_each(lost))

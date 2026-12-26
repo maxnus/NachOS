@@ -82,7 +82,7 @@ run_local("PylonAIE_v4", api, Computer(Race.ZERG, Difficulty.EASY), race=Race.TE
 - **Your own units are `OwnUnit`s**, the only ones with orders, cargo and weapon cooldown. A unit's type can be a type
   parameter: `units.own.of_type(UnitType.Marine)` is typed as your marines ([in detail](reference/python-sc2.md#units)).
 - **Ids use the names players use**, `CONCUSSIVE_SHELLS` for `PUNISHERGRENADES`, cover only what a melee game needs,
-  and are ints ([in detail](reference/python-sc2.md#ids)).
+  and hold the game's number as `game_id` ([in detail](reference/python-sc2.md#ids)).
 - **Points compare exactly and never mix 2D with 3D**, and grids are indexed `[x, y]`
   ([in detail](reference/python-sc2.md#points-areas-and-grids)).
 - **A unit's weapons, speed and armor include its owner's upgrades**, the enemy's too, and speeds are per second of

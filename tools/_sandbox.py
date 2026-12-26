@@ -118,7 +118,7 @@ class Sandbox:
         """The command that creates one `unit_type` for `owner` at `at`."""
         position = common_pb2.Point2D(x=at.x, y=at.y)
         return debug_pb2.DebugCommand(
-            create_unit=debug_pb2.DebugCreateUnit(unit_type=unit_type, owner=owner, pos=position, quantity=1)
+            create_unit=debug_pb2.DebugCreateUnit(unit_type=unit_type.game_id, owner=owner, pos=position, quantity=1)
         )
 
     def spawn(self, requests: Sequence[tuple[UnitTypeId, int, Point]]) -> list[raw_pb2.Unit]:
@@ -129,7 +129,7 @@ class Sandbox:
         before = {unit.tag for unit in self.units()}
         self.debug(*(self.create(unit_type, owner, at) for unit_type, owner, at in requests))
         self.client.step(4)
-        wanted = {(unit_type, reported(owner)) for unit_type, owner, _ in requests}
+        wanted = {(unit_type.game_id, reported(owner)) for unit_type, owner, _ in requests}
         made = [unit for unit in self.units() if unit.tag not in before and (unit.unit_type, unit.owner) in wanted]
         missing = wanted - {(unit.unit_type, unit.owner) for unit in made}
         for unit_type, owner in sorted(missing):

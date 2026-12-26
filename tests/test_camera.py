@@ -106,7 +106,7 @@ def test_in_the_corpus_the_camera_starts_on_this_players_main(path: Path) -> Non
 
 class TestSelected:
     def test_a_unit_reads_selected_as_the_game_reports_it(self) -> None:
-        made_up_units = MadeUpUnits(make_tables(data_pb2.UnitTypeData(unit_id=UnitTypeId.MARINE)))
+        made_up_units = MadeUpUnits(make_tables(data_pb2.UnitTypeData(unit_id=UnitTypeId.MARINE.game_id)))
         selected_marine, other_marine = made_up_units.observe(
             UnitReport(1, UnitTypeId.MARINE, is_selected=True), UnitReport(2, UnitTypeId.MARINE)
         )

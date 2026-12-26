@@ -162,7 +162,7 @@ def _commands_sent(
     dead: Callable[[int], Sequence[int]] = lambda turn: (),
     attack_enemies: bool = True,
     map_width: int = 48,
-) -> list[list[tuple[int, Point | int | None, bool]]]:
+) -> list[list[tuple[AbilityId, Point | int | None, bool]]]:
     """Play a turn on each of `turns`, the units each observation lists, speed mining each worker of `assigned` at its
     field and each of `collected` at its gas building, its workers attacking enemies if `attack_enemies`, and return
     what each turn ordered: each command's ability, its target, a point or a tag, and whether it was queued. `started`
@@ -191,17 +191,19 @@ def _commands_sent(
     return [[_read_command(command) for command in commands] for commands in game.commands_by_turn()[: len(turns)]]
 
 
-def _read_command(command: raw_pb2.ActionRawUnitCommand) -> tuple[int, Point | int | None, bool]:
+def _read_command(command: raw_pb2.ActionRawUnitCommand) -> tuple[AbilityId, Point | int | None, bool]:
+    """The command's ability, as the member whose own id was sent, its target and whether it was queued. An id that
+    only reads as a member, as an SCV's own gather reads as `GATHER`, raises."""
     if command.HasField("target_world_space_pos"):
         target: Point | int | None = Point((command.target_world_space_pos.x, command.target_world_space_pos.y))
     elif command.HasField("target_unit_tag"):
         target = command.target_unit_tag
     else:
         target = None
-    return command.ability_id, target, command.queue_command
+    return AbilityId(command.ability_id), target, command.queue_command
 
 
-def _move_then(ability: AbilityId, to: Point, target: int | None) -> list[tuple[int, Point | int | None, bool]]:
+def _move_then(ability: AbilityId, to: Point, target: int | None) -> list[tuple[AbilityId, Point | int | None, bool]]:
     return [(AbilityId.MOVE, to, False), (ability, target, True)]
 
 
@@ -1479,7 +1481,7 @@ class TestHandingOverToCollect:
         ids=["gathering minerals", "returning minerals"],
     )
     def test_a_miner_handed_over_to_collect_is_sent_at_once_and_moves(
-        self, handed: raw_pb2.Unit, sent: list[tuple[int, Point | int | None, bool]]
+        self, handed: raw_pb2.Unit, sent: list[tuple[AbilityId, Point | int | None, bool]]
     ) -> None:
         moved: list[tuple[bool, bool]] = []
 

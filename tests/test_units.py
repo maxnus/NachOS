@@ -44,14 +44,16 @@ from support import (
 )
 
 _TABLES = make_tables(
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.BARRACKS, attributes=[data_pb2.Attribute.Structure]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.MARINE, attributes=[data_pb2.Attribute.Biological]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.SPINE_CRAWLER, ability_id=AbilityId.DRONE_MORPH_SPINE_CRAWLER),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.EXTRACTOR, ability_id=AbilityId.DRONE_MORPH_EXTRACTOR),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.SUPPLY_DEPOT, ability_id=AbilityId.SCV_BUILD_SUPPLY_DEPOT),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.REFINERY, ability_id=AbilityId.SCV_BUILD_REFINERY),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.BARRACKS.game_id, attributes=[data_pb2.Attribute.Structure]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.MARINE.game_id, attributes=[data_pb2.Attribute.Biological]),
     data_pb2.UnitTypeData(
-        unit_id=UnitTypeId.BUNKER,
+        unit_id=UnitTypeId.SPINE_CRAWLER.game_id, ability_id=AbilityId.DRONE_MORPH_SPINE_CRAWLER.game_id
+    ),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.EXTRACTOR.game_id, ability_id=AbilityId.DRONE_MORPH_EXTRACTOR.game_id),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.SUPPLY_DEPOT.game_id, ability_id=AbilityId.SCV_BUILD_SUPPLY_DEPOT.game_id),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.REFINERY.game_id, ability_id=AbilityId.SCV_BUILD_REFINERY.game_id),
+    data_pb2.UnitTypeData(
+        unit_id=UnitTypeId.BUNKER.game_id,
         race=Race.TERRAN.value,
         mineral_cost=100,
         build_time=640.0,
@@ -59,7 +61,7 @@ _TABLES = make_tables(
     ),
     *(
         data_pb2.UnitTypeData(
-            unit_id=tank,
+            unit_id=tank.game_id,
             race=Race.TERRAN.value,
             mineral_cost=150,
             vespene_cost=125,
@@ -69,26 +71,29 @@ _TABLES = make_tables(
         for tank, build_steps in ((UnitTypeId.SIEGE_TANK, 720.0), (UnitTypeId.SIEGE_TANK_SIEGED, 68.67))
     ),
     data_pb2.UnitTypeData(
-        unit_id=UnitTypeId.MULE, race=Race.TERRAN.value, mineral_cost=50, attributes=[data_pb2.Attribute.Mechanical]
+        unit_id=UnitTypeId.MULE.game_id,
+        race=Race.TERRAN.value,
+        mineral_cost=50,
+        attributes=[data_pb2.Attribute.Mechanical],
     ),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.THOR),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.COLOSSUS),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.THOR.game_id),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.COLOSSUS.game_id),
     data_pb2.UnitTypeData(
-        unit_id=UnitTypeId.STALKER,
+        unit_id=UnitTypeId.STALKER.game_id,
         race=Race.PROTOSS.value,
         mineral_cost=125,
         vespene_cost=50,
         build_time=432.0,
         attributes=[data_pb2.Attribute.Mechanical],
     ),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.CREEP_TUMOR_QUEEN, attributes=[data_pb2.Attribute.Structure]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.REACTOR_BARRACKS, attributes=[data_pb2.Attribute.Structure]),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.INHIBITOR_ZONE_FLYING_LARGE),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.ACCELERATION_ZONE_LARGE),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.FORCE_FIELD, race=Race.PROTOSS.value),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.CREEP_TUMOR_QUEEN.game_id, attributes=[data_pb2.Attribute.Structure]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.REACTOR_BARRACKS.game_id, attributes=[data_pb2.Attribute.Structure]),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.INHIBITOR_ZONE_FLYING_LARGE.game_id),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.ACCELERATION_ZONE_LARGE.game_id),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.FORCE_FIELD.game_id, race=Race.PROTOSS.value),
     # The critters, at the speeds the corpus's tables give them.
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.CRITTER_CLEANING_BOT, movement_speed=2.0),
-    data_pb2.UnitTypeData(unit_id=UnitTypeId.CRITTER_LAB_BOT, movement_speed=2.25),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.CRITTER_CLEANING_BOT.game_id, movement_speed=2.0),
+    data_pb2.UnitTypeData(unit_id=UnitTypeId.CRITTER_LAB_BOT.game_id, movement_speed=2.25),
 )
 _ENEMY = Alliance.ENEMY
 _IN_FOG = Visibility.IN_FOG
@@ -151,7 +156,9 @@ class TestIds:
 
     def test_a_units_orders_are_read_once_per_report(self) -> None:
         game = _Game()
-        moving = raw_pb2.UnitOrder(ability_id=AbilityId.MOVE, target_world_space_pos=common_pb2.Point(x=9.0, y=9.0))
+        moving = raw_pb2.UnitOrder(
+            ability_id=AbilityId.MOVE.game_id, target_world_space_pos=common_pb2.Point(x=9.0, y=9.0)
+        )
         (marine,) = game.observe(0, make_unit(1, orders=[moving]))
         assert isinstance(marine, OwnUnit)
         orders = marine.orders
@@ -176,7 +183,9 @@ class TestIds:
         """Any other would keep the observation it came in alive, as a cache of the report its orders were last read
         from would once the unit is no longer listed."""
         game = _Game()
-        moving = raw_pb2.UnitOrder(ability_id=AbilityId.MOVE, target_world_space_pos=common_pb2.Point(x=9.0, y=9.0))
+        moving = raw_pb2.UnitOrder(
+            ability_id=AbilityId.MOVE.game_id, target_world_space_pos=common_pb2.Point(x=9.0, y=9.0)
+        )
         (marine,) = game.observe(0, make_unit(1, orders=[moving]))
         assert isinstance(marine, OwnUnit) and marine.orders
         game.observe(16)
@@ -275,7 +284,7 @@ class TestLifecycle:
         """Tested in game: neither has a tag, and a blip's type is `NotAUnit`."""
         blip = make_unit(0, RawUnitTypeId.NotAUnit, alliance=_ENEMY, visibility=_INVISIBLE, is_blip=True)
         placeholder = raw_pb2.Unit(
-            unit_type=UnitTypeId.SUPPLY_DEPOT, alliance=raw_pb2.Self, display_type=raw_pb2.Placeholder
+            unit_type=UnitTypeId.SUPPLY_DEPOT.game_id, alliance=raw_pb2.Self, display_type=raw_pb2.Placeholder
         )
         game = _Game()
         game.observe(0, blip, placeholder, make_unit(1))
@@ -599,8 +608,8 @@ class TestWhatAUnitReads:
         assert not depot.is_flying
 
     def test_a_unit_held_up_by_a_graviton_beam_is_flying(self) -> None:
-        assert _one(make_unit(1, alliance=_ENEMY, buff_ids=[BuffId.PHOENIX_GRAVITON_BEAM])).is_flying
-        assert not _one(make_unit(1, alliance=_ENEMY, buff_ids=[BuffId.MARINE_STIMMED])).is_flying
+        assert _one(make_unit(1, alliance=_ENEMY, buff_ids=[BuffId.PHOENIX_GRAVITON_BEAM.game_id])).is_flying
+        assert not _one(make_unit(1, alliance=_ENEMY, buff_ids=[BuffId.MARINE_STIMMED.game_id])).is_flying
 
     def test_identity_and_where_it_is(self) -> None:
         proto = make_unit(7, UnitTypeId.BARRACKS, at=(3.5, 4.25), owner=1, facing=1.5, radius=1.8125)
@@ -633,7 +642,7 @@ class TestWhatAUnitReads:
         assert not _one(make_unit(1, build_progress=0.99)).is_complete
 
     def test_buffs_are_the_curated_ids(self) -> None:
-        unit = _one(make_unit(1, buff_ids=[BuffId.MARINE_STIMMED, BuffId.MEDIVAC_BOOST]))
+        unit = _one(make_unit(1, buff_ids=[BuffId.MARINE_STIMMED.game_id, BuffId.MEDIVAC_BOOST.game_id]))
         assert unit.buffs == {BuffId.MARINE_STIMMED, BuffId.MEDIVAC_BOOST}
 
     @pytest.mark.parametrize(
@@ -654,10 +663,10 @@ class TestWhatAUnitReads:
 
     def test_a_unit_without_a_carrying_buff_carries_nothing(self) -> None:
         assert not _one(make_unit(1, UnitTypeId.SCV)).is_carrying_resource
-        assert not _one(make_unit(1, buff_ids=[BuffId.MARINE_STIMMED])).is_carrying_resource
+        assert not _one(make_unit(1, buff_ids=[BuffId.MARINE_STIMMED.game_id])).is_carrying_resource
 
     def test_a_unit_has_a_buff_or_any_of_several(self) -> None:
-        marine = _one(make_unit(1, buff_ids=[BuffId.MARINE_STIMMED, BuffId.MEDIVAC_BOOST]))
+        marine = _one(make_unit(1, buff_ids=[BuffId.MARINE_STIMMED.game_id, BuffId.MEDIVAC_BOOST.game_id]))
         assert marine.has_buff(BuffId.MARINE_STIMMED)
         assert not marine.has_buff(BuffId.QUEEN_TRANSFUSED)
         assert marine.has_buff({BuffId.QUEEN_TRANSFUSED, BuffId.MEDIVAC_BOOST})
@@ -821,7 +830,7 @@ class TestWhatAUnitReads:
 
 def _drone_building(tag: int, ability: AbilityId, **target: Any) -> raw_pb2.Unit:
     """This player's drone at a fixed spot, carrying out `ability` aimed at `target`."""
-    order = raw_pb2.UnitOrder(ability_id=ability, **target)
+    order = raw_pb2.UnitOrder(ability_id=ability.game_id, **target)
     return make_unit(tag, UnitTypeId.DRONE, at=(20.0, 20.0), orders=[order])
 
 
@@ -1043,7 +1052,7 @@ class TestUnitsThatBecomeStructures:
         """A worker that built a gas structure goes inside it to harvest (in game), and comes out under its own tag."""
         game = _Game()
         geyser = make_unit(9, UnitTypeId.VESPENE_GEYSER, at=(30.5, 30.5), alliance=Alliance.NEUTRAL)
-        order = raw_pb2.UnitOrder(ability_id=AbilityId.SCV_BUILD_REFINERY, target_unit_tag=9)
+        order = raw_pb2.UnitOrder(ability_id=AbilityId.SCV_BUILD_REFINERY.game_id, target_unit_tag=9)
         scv, _ = game.observe(0, make_unit(1, UnitTypeId.SCV, at=(29.0, 30.5), orders=[order]), geyser)
         for step, progress in ((16, 0.1), (32, 1.0), (48, 1.0)):
             game.observe(step, make_unit(3, UnitTypeId.REFINERY, at=(30.5, 30.5), build_progress=progress), geyser)
@@ -1075,7 +1084,7 @@ class TestConstruction:
     structure itself when another SCV resumes it. A halted SCV has no orders."""
 
     _BUILD = raw_pb2.UnitOrder(
-        ability_id=AbilityId.SCV_BUILD_SUPPLY_DEPOT, target_world_space_pos=common_pb2.Point(x=24.3, y=19.8)
+        ability_id=AbilityId.SCV_BUILD_SUPPLY_DEPOT.game_id, target_world_space_pos=common_pb2.Point(x=24.3, y=19.8)
     )
 
     def test_a_queen_planting_a_tumor_is_its_builder_by_her_own_id_of_the_build(self) -> None:
@@ -1161,7 +1170,7 @@ class TestConstruction:
         assert not depot.is_complete
 
     def test_an_scv_resuming_a_structure_is_aimed_at_it_and_is_its_builder(self) -> None:
-        resume = raw_pb2.UnitOrder(ability_id=AbilityId.SCV_BUILD_SUPPLY_DEPOT, target_unit_tag=2)
+        resume = raw_pb2.UnitOrder(ability_id=AbilityId.SCV_BUILD_SUPPLY_DEPOT.game_id, target_unit_tag=2)
         game = _Game()
         game.observe(0, _building_depot(2, 0.3))
         scv, depot = game.observe(16, _scv(3, resume), _building_depot(2, 0.3))
@@ -1210,9 +1219,9 @@ class TestOwnUnits:
         """`target` raises there, and reads None too for an order aimed at nothing."""
         aimed_at_a_tag = raw_pb2.UnitOrder(ability_id=RawAbilityId.Harvest_Gather_SCV, target_unit_tag=987)
         aimed_at_a_point = raw_pb2.UnitOrder(
-            ability_id=AbilityId.MOVE, target_world_space_pos=common_pb2.Point(x=9.0, y=9.0)
+            ability_id=AbilityId.MOVE.game_id, target_world_space_pos=common_pb2.Point(x=9.0, y=9.0)
         )
-        aimed_at_nothing = raw_pb2.UnitOrder(ability_id=AbilityId.STOP)
+        aimed_at_nothing = raw_pb2.UnitOrder(ability_id=AbilityId.STOP.game_id)
         scv = _one(make_unit(1, UnitTypeId.SCV, orders=[aimed_at_a_tag, aimed_at_a_point, aimed_at_nothing]))
         assert isinstance(scv, OwnUnit)
         unreported, point, nothing = scv.orders
@@ -1241,9 +1250,9 @@ class TestOwnUnits:
 
     def test_an_order_names_its_ability_and_a_point_a_unit_or_nothing(self) -> None:
         orders = [
-            raw_pb2.UnitOrder(ability_id=AbilityId.MOVE, target_world_space_pos=common_pb2.Point(x=5, y=6)),
-            raw_pb2.UnitOrder(ability_id=AbilityId.ATTACK, target_unit_tag=9),
-            raw_pb2.UnitOrder(ability_id=AbilityId.BARRACKS_TRAIN_MARINE, progress=0.5),
+            raw_pb2.UnitOrder(ability_id=AbilityId.MOVE.game_id, target_world_space_pos=common_pb2.Point(x=5, y=6)),
+            raw_pb2.UnitOrder(ability_id=AbilityId.ATTACK.game_id, target_unit_tag=9),
+            raw_pb2.UnitOrder(ability_id=AbilityId.BARRACKS_TRAIN_MARINE.game_id, progress=0.5),
         ]
         game = _Game()
         marine, _ = game.observe(0, make_unit(1, orders=orders), make_unit(9, alliance=_ENEMY))
@@ -1256,7 +1265,7 @@ class TestOwnUnits:
         assert not marine.is_idle
 
     def test_an_order_aimed_by_a_tag_the_game_never_reports_raises_only_once_its_target_is_read(self) -> None:
-        marine = _one(make_unit(1, orders=[raw_pb2.UnitOrder(ability_id=AbilityId.ATTACK, target_unit_tag=9)]))
+        marine = _one(make_unit(1, orders=[raw_pb2.UnitOrder(ability_id=AbilityId.ATTACK.game_id, target_unit_tag=9)]))
         assert isinstance(marine, OwnUnit)
         (order,) = marine.orders
         assert order.ability is AbilityId.ATTACK
@@ -1342,7 +1351,7 @@ class TestOwnUnits:
 
     def test_passengers_an_add_on_and_a_target_are_the_units_themselves(self) -> None:
         """A passenger is no longer in the observation, so it is the unit that boarded, no longer listed."""
-        passenger = raw_pb2.PassengerUnit(tag=3, unit_type=UnitTypeId.MARINE, health=45, health_max=45)
+        passenger = raw_pb2.PassengerUnit(tag=3, unit_type=UnitTypeId.MARINE.game_id, health=45, health_max=45)
         game = _Game()
         marine, lab, enemy = game.observe(
             0, make_unit(3), make_unit(4, UnitTypeId.TECH_LAB_BARRACKS), make_unit(6, alliance=_ENEMY)
@@ -1838,7 +1847,7 @@ def test_in_a_real_game_a_structure_seen_and_lost_again_between_two_observations
             watcher_tags = [
                 unit.tag
                 for unit in client.observation().observation.raw_data.units
-                if unit.owner == game.player and unit.unit_type == UnitTypeId.MARINE
+                if unit.owner == game.player and unit.unit_type == UnitTypeId.MARINE.game_id
             ]
             if watcher_tags:
                 break

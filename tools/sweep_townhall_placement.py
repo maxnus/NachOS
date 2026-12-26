@@ -133,7 +133,7 @@ def _refusal_picture(refusals: ResourceRefusals) -> str:
 
 def _refused_centers(game: Sandbox, centers: Sequence[Point], ability: AbilityId) -> set[Point]:
     """Those of `centers` the game would refuse the townhall `ability` builds."""
-    answers = game.placeable(ability, centers)
+    answers = game.placeable(ability.game_id, centers)
     return {center for center, placeable in zip(centers, answers, strict=True) if not placeable}
 
 
@@ -192,7 +192,7 @@ def measure_resource_refusals(installation: Installation) -> list[ResourceRefusa
         game.client.step(4)
         # Workers wander onto the ground asked about, and the only open ground wide enough is beside resources.
         resources = UnitType.AnyMineralField.type_ids | UnitType.AnyVespeneGeyser.type_ids
-        game.remove(unit.tag for unit in game.units() if unit.unit_type in resources | {UnitTypeId.SCV})
+        game.remove(unit.tag for unit in game.units() if UnitTypeId.get(unit.unit_type) in resources | {UnitTypeId.SCV})
         game_map = GameMap._from_game(game.client.game_info(), game.client.observation())
         at = _clear_open_ground(game, game_map, game.units())
         for unit_type, size in resource_kinds:

@@ -254,7 +254,7 @@ class DebugCommands:
         if not is_whole_number(count) or count < 1:
             raise ValueError(f"units are created a whole number at a time, at least 1, not {count!r}")
         create = debug_pb2.DebugCreateUnit(
-            unit_type=unit_type,
+            unit_type=unit_type.game_id,
             owner=self._player(owner),
             pos=common_pb2.Point2D(x=at[0], y=at[1]),
             quantity=count,

@@ -163,7 +163,7 @@ KEEPS_ORDERS_BY_TYPE: Final[Mapping[AbilityId, frozenset[UnitTypeId]]] = Mapping
 # A medivac, a warp prism and a transport overlord given their unload at a point aimed at themselves unload where they
 # are and leave a move going; aimed at a point, they fly there first. Each answers UnloadAll `Error`, which a bunker, a
 # command center, a planetary fortress and a nydus take (tool `sweep_orders`, `held-orders`).
-_UNLOADS_IN_PLACE = SentAs(AbilityId.UNLOAD_AT, aimed_at_itself=True)
+_UNLOADS_IN_PLACE = SentAs(AbilityId.UNLOAD_AT.game_id, aimed_at_itself=True)
 _TRANSPORTS = (UnitTypeId.MEDIVAC, UnitTypeId.WARP_PRISM, UnitTypeId.WARP_PRISM_PHASING, UnitTypeId.OVERLORD_TRANSPORT)
 
 ABILITIES_SENT_AS_ANOTHER: Final[Mapping[AbilityId, Mapping[UnitTypeId, SentAs]]] = MappingProxyType(

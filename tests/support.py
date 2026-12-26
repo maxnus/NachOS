@@ -61,6 +61,7 @@ from sc2nachos.gamedata import GameData
 from sc2nachos.gamemap import Expansion, GameMap, StartLocation
 from sc2nachos.geometry import Point
 from sc2nachos.ids import UnitTypeId
+from sc2nachos.ids._id_enum import IdEnum
 from sc2nachos.match import Enemy, Player, Race, Result
 from sc2nachos.pathing import Pathing
 from sc2nachos.placement import PlacementGrids
@@ -271,7 +272,9 @@ def make_observation(
     """An observation at `game_loop` with `units`, the tags of the `dead`, the `results` if the game is over, and the
     rest of what an observation reports. `chat` holds each message as the sender's player id and the text."""
     raw = raw_pb2.ObservationRaw(
-        player=raw_pb2.PlayerRaw(upgrade_ids=upgrades, camera=common_pb2.Point(x=camera[0], y=camera[1])),
+        player=raw_pb2.PlayerRaw(
+            upgrade_ids=[game_id_of(upgrade) for upgrade in upgrades], camera=common_pb2.Point(x=camera[0], y=camera[1])
+        ),
         units=units,
         map_state=raw_pb2.MapState(visibility=visibility, creep=creep),
         event=raw_pb2.Event(dead_units=dead),
@@ -289,6 +292,12 @@ def make_observation(
     )
 
 
+def game_id_of(game_id_or_member: int) -> int:
+    """The game's id for a member of a curated id enum, and any other number as it is: what a message of the game's
+    holds, where a test names it by either."""
+    return game_id_or_member.game_id if isinstance(game_id_or_member, IdEnum) else int(game_id_or_member)
+
+
 def make_unit(
     tag: int,
     unit_type: int = UnitTypeId.MARINE,
@@ -298,10 +307,13 @@ def make_unit(
     visibility: Visibility = Visibility.VISIBLE,
     **fields: Any,
 ) -> raw_pb2.Unit:
-    """A unit as the game reports it: this player's marine, in sight, unless the arguments say otherwise."""
+    """A unit as the game reports it: this player's marine, in sight, unless the arguments say otherwise. Its type and
+    its `buff_ids` are game ids or members of the curated enums."""
+    if "buff_ids" in fields:
+        fields["buff_ids"] = [game_id_of(buff) for buff in fields["buff_ids"]]
     return raw_pb2.Unit(
         tag=tag,
-        unit_type=unit_type,
+        unit_type=game_id_of(unit_type),
         pos=common_pb2.Point(x=at[0], y=at[1]),
         alliance=alliance.value,
         display_type=visibility.value,
@@ -533,14 +545,16 @@ class RealGame:
     def create(self, unit_type: UnitTypeId, at: Point, *, owner: int | None = None) -> debug_pb2.DebugCommand:
         """A debug command that creates a `unit_type` at `at`, owned by this player unless `owner` says otherwise."""
         position = common_pb2.Point2D(x=at.x, y=at.y)
-        unit = debug_pb2.DebugCreateUnit(unit_type=unit_type, owner=owner or self.player, pos=position, quantity=1)
+        unit = debug_pb2.DebugCreateUnit(
+            unit_type=unit_type.game_id, owner=owner or self.player, pos=position, quantity=1
+        )
         return debug_pb2.DebugCommand(create_unit=unit)
 
     def kill(self, *units: Unit[Any]) -> debug_pb2.DebugCommand:
         return debug_pb2.DebugCommand(kill_unit=debug_pb2.DebugKillUnit(tag=[unit.tag for unit in units]))
 
     def order(self, ability: int, unit: Unit[Any], *, target: Unit[Any] | Point | None = None) -> None:
-        command = raw_pb2.ActionRawUnitCommand(ability_id=ability, unit_tags=[unit.tag])
+        command = raw_pb2.ActionRawUnitCommand(ability_id=game_id_of(ability), unit_tags=[unit.tag])
         if isinstance(target, Point):
             command.target_world_space_pos.x, command.target_world_space_pos.y = target
         elif target is not None:

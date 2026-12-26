@@ -45,7 +45,7 @@ _ME_AS_TERRAN = _participant(_ME, Race.TERRAN, actual=Race.TERRAN)
 
 
 # The tables of the game played: what a unit seen reads its race from.
-_ZERGLING_ROW = data_pb2.UnitTypeData(unit_id=UnitTypeId.ZERGLING, race=common_pb2.Race.Zerg)
+_ZERGLING_ROW = data_pb2.UnitTypeData(unit_id=UnitTypeId.ZERGLING.game_id, race=common_pb2.Race.Zerg)
 
 
 def _play(

@@ -134,13 +134,15 @@ class RepairSweep:
         game.leave_the_computer_one_structure()
         # This player's starting workers mine, which would add to the minerals a repair spends.
         game.remove(
-            unit.tag for unit in game.units() if unit.owner == self._player and unit.unit_type == UnitTypeId.SCV
+            unit.tag for unit in game.units() if unit.owner == self._player and unit.unit_type == UnitTypeId.SCV.game_id
         )
         observation = client.observation()
         units_left = list(observation.observation.raw_data.units)
         self._map = GameMap._from_game(client.game_info(), observation)
         self._ground = OpenGround(self._map, units_left)
-        self._geysers = [unit for unit in units_left if unit.unit_type in UnitType.AnyVespeneGeyser.type_ids]
+        self._geysers = [
+            unit for unit in units_left if UnitTypeId.get(unit.unit_type) in UnitType.AnyVespeneGeyser.type_ids
+        ]
 
     def mechanical_types(self) -> list[UnitTypeId]:
         """Every Terran type the tables call mechanical, by name."""
@@ -168,7 +170,9 @@ class RepairSweep:
             self._client.step(2)
             # An order is judged against a unit's life as the last observation asked for saw it.
             finding = self._finding_for(target_type, self._report_of(target.tag))
-            finding.order_result = error_pb2.ActionResult.Name(self._game.order(AbilityId.REPAIR, scv.tag, target.tag))
+            finding.order_result = error_pb2.ActionResult.Name(
+                self._game.order(AbilityId.REPAIR.game_id, scv.tag, target.tag)
+            )
             if finding.order_result == error_pb2.ActionResult.Name(SUCCESS):
                 self._watch(finding, target.tag)
         finally:
@@ -197,7 +201,7 @@ class RepairSweep:
             self._game.set_value(debug_pb2.DebugSetUnitValue.Life, target.health_max / 2, [target.tag])
             self._client.step(2)
             self._client.observation()
-            repair_answer = error_pb2.ActionResult.Name(self._game.order(AbilityId.REPAIR, scv.tag, target.tag))
+            repair_answer = error_pb2.ActionResult.Name(self._game.order(AbilityId.REPAIR.game_id, scv.tag, target.tag))
         finally:
             self._remove_those_listed(made_tags)
             self._ground.release(ground_middle)
@@ -216,11 +220,11 @@ class RepairSweep:
             self._game.set_value(debug_pb2.DebugSetUnitValue.Life, target.health_max / 2, [target.tag])
             self._client.step(_STEPS_SINCE_THE_LIFE_WAS_SET)
             answer_without_an_observation = error_pb2.ActionResult.Name(
-                self._game.order(AbilityId.REPAIR, scv.tag, target.tag)
+                self._game.order(AbilityId.REPAIR.game_id, scv.tag, target.tag)
             )
             self._client.observation()
             answer_after_an_observation = error_pb2.ActionResult.Name(
-                self._game.order(AbilityId.REPAIR, scv.tag, target.tag)
+                self._game.order(AbilityId.REPAIR.game_id, scv.tag, target.tag)
             )
         finally:
             self._remove_those_listed(made_tags)
@@ -264,13 +268,15 @@ class RepairSweep:
             builder, repairer = scvs
             # A 2x2 structure centers on a tile's corner.
             depot_at = Point((ground_middle.x + 0.5, ground_middle.y + 0.5))
-            build_answer = self._game.order(AbilityId.SCV_BUILD_SUPPLY_DEPOT, builder.tag, depot_at)
+            build_answer = self._game.order(AbilityId.SCV_BUILD_SUPPLY_DEPOT.game_id, builder.tag, depot_at)
             if build_answer != SUCCESS:
                 raise RuntimeError(f"the SCV was refused the supply depot: {error_pb2.ActionResult.Name(build_answer)}")
             made_tags.append(self._wait_for(UnitTypeId.SUPPLY_DEPOT).tag)
             self._client.step(_STEPS_INTO_THE_CONSTRUCTION)
             depot = self._report_of(made_tags[-1])
-            repair_answer = error_pb2.ActionResult.Name(self._game.order(AbilityId.REPAIR, repairer.tag, depot.tag))
+            repair_answer = error_pb2.ActionResult.Name(
+                self._game.order(AbilityId.REPAIR.game_id, repairer.tag, depot.tag)
+            )
         finally:
             self._remove_those_listed(made_tags)
             self._ground.release(ground_middle)
@@ -285,7 +291,9 @@ class RepairSweep:
         """A geyser of the kind `gas_building` stands on, far from both starts. Raises `RuntimeError` if the map has
         none."""
         geyser_types = _GAS_BUILDINGS[gas_building]
-        geysers = [Point((unit.pos.x, unit.pos.y)) for unit in self._geysers if unit.unit_type in geyser_types]
+        geysers = [
+            Point((unit.pos.x, unit.pos.y)) for unit in self._geysers if UnitTypeId.get(unit.unit_type) in geyser_types
+        ]
         if not geysers:
             raise RuntimeError(f"the map has no geyser for a {gas_building.name}")
         start_locations = self._map.all_start_locations
@@ -345,7 +353,9 @@ class RepairSweep:
             own_units_of_the_type = (
                 unit
                 for unit in self._game.units()
-                if unit.owner == self._player and unit.unit_type == unit_type and unit.display_type == raw_pb2.Visible
+                if unit.owner == self._player
+                and unit.unit_type == unit_type.game_id
+                and unit.display_type == raw_pb2.Visible
             )
             waited_for = (unit for unit in own_units_of_the_type if unit.build_progress == 1.0 or not finished)
             if (first_found := next(waited_for, None)) is not None:
