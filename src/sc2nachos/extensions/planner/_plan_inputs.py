@@ -1,0 +1,86 @@
+"""What one plan is planned from."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, final
+
+if TYPE_CHECKING:
+    from sc2nachos.extensions.planner._economy_model import EconomyModel
+    from sc2nachos.extensions.planner._planner_state import PlannerState
+    from sc2nachos.extensions.planner._reward import Reward
+    from sc2nachos.extensions.planner._terran_model import ProductionItem, TerranModel
+    from sc2nachos.ids import UnitTypeId, UpgradeId
+
+
+@final
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PlannedExpansion:
+    """An expansion the bot means to take next, as what a townhall a plan starts there brings once done: its mineral
+    fields and its geysers.
+
+    Raises `ValueError` for a negative count.
+    """
+
+    mineral_fields: int
+    """The mineral fields it brings."""
+    geysers: int
+    """The geysers it brings, each free for a refinery."""
+
+    def __post_init__(self) -> None:
+        self._validate()
+
+    def _validate(self) -> None:
+        """Raise `ValueError` for a field that holds what the class's docstring refuses."""
+        if self.mineral_fields < 0 or self.geysers < 0:
+            raise ValueError(
+                "a planned expansion's fields and geysers must not be negative, "
+                f"not {self.mineral_fields} and {self.geysers}"
+            )
+
+
+@final
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PlanInputs:
+    """What one plan is planned from, and how: all that `PlanProgram` builds its program from.
+
+    Raises `ValueError` unless `fluid_after_seconds` holds one time for each item.
+    """
+
+    items: Sequence[ProductionItem]
+    """The items the plan may start."""
+    model: TerranModel
+    """Terran's items, by which the unit types of `state` and of `start_limits` are read."""
+    edges: Sequence[float]
+    """The edges of the plan's intervals, in seconds from `state`'s time: the first at 0, the last at the horizon."""
+    state: PlannerState
+    """The state of the game the plan starts from."""
+    reward: Reward
+    """What the plan is worth."""
+    economy: EconomyModel
+    """What workers and MULEs bring in, and how long a worker walks to build."""
+    start_limits: Mapping[UnitTypeId | UpgradeId, int]
+    """The most of an item that start over the plan. A unit type's limit is that of the type it counts as, the lowest
+    of those of one type, and a limit on no item of the plan does nothing."""
+    planned_expansions: Sequence[PlannedExpansion]
+    """The expansions the plan's command centers take, in order. The plan starts at most that many, each bringing the
+    geysers of the next of them once done, and its fields `economy`'s `new_base_walk_time` later."""
+    fluid_after_seconds: Sequence[float]
+    """The seconds from the plan's start after which each item's starts are fluid, whole until then: one for each of
+    `items`, in their order."""
+    max_ignored_overrun: float
+    """The share of an interval that a whole start, or a build under way, may run into it by and leave it free."""
+    unlock_fraction: float
+    """How much of a structure granting a tech, and of an upgrade, must be done before what needs it starts. With 0,
+    what needs it starts in the share that the fractions done of them allow."""
+    spendable_income_fraction: float
+    """The share of an interval's income that pays for what starts in it, beside the stock at its start."""
+
+    def __post_init__(self) -> None:
+        self._validate()
+
+    def _validate(self) -> None:
+        """Raise `ValueError` for a field that holds what the class's docstring refuses."""
+        if len(self.fluid_after_seconds) != len(self.items):
+            raise ValueError(f"{len(self.fluid_after_seconds)} windows for {len(self.items)} items")

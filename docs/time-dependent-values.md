@@ -143,3 +143,6 @@ def share_lost(loss_rate: TimeDependent[float], start: GameTime, end: GameTime) 
     rates = loss_rate(numpy.arange(start.steps, end.steps))
     return 1.0 - math.exp(-rates.sum() * SECONDS_PER_STEP)
 ```
+
+The [build planner](build-planner.md) takes either as a reward term's `time_factor`, a function of the game time it
+reads once an interval of a plan.
