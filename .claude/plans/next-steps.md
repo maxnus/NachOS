@@ -435,7 +435,10 @@ Code the owner chose to keep as it is, which a review could otherwise propose to
   in AvocaDOS against this checkout, then replanning in a background process. Its "Open" holds what phase 1 found for
   the owner to settle: a wide reward's item set, which is not solved in 3 seconds, the count-form cut, and workers
   per base, which the owner wants to come back to. Its
-  3-second exit is met since its grid was cut to a worker's build time.
+  3-second exit is met since its grid was cut to a worker's build time. A step to plan with the owner first: the
+  planner's state counting what the commands not yet shown make, so that a bot need not wait for
+  `Planner.has_production_not_shown()` to be false before it plans (the owner, 2026-12-26: the check now, the state
+  later).
 - **A value that depends on the game time is a `TimeDependent`**, planned with the owner 2026-11-24, after the planner's
   loss rate (#239) raised it (the owner: "Maybe we need to have a think about how we make TimeSeries
   better in a separate session then, so that this can become the standard way of expressing time dependence. For example

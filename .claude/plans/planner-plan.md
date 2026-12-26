@@ -21,7 +21,8 @@ drafted in AvocaDOS and moved with phase 1's pull request, the toy as `tools/pla
 f1da1b6, and the toy was taken out again before the merge (the owner, 2026-11-23, asked "Should we really commit the
 toy to the repo btw?", and then: "Remove it"). It was prototype code on made-up numbers, the one folder left out of
 ruff and pyright, with the count-form cut of Open 8 in its fluid intervals, so its counts and objectives are
-somewhat off; `tools/benchmark_planner.py` runs its cases on the planner. What only the toy measured, the first ten
+somewhat off; `tools/benchmark_planner.py` ran its cases on the planner until the owner had them removed (Open 24),
+and can be run with them from d71fab27. What only the toy measured, the first ten
 rows of the table below and a few sentences of the decisions, can be run again from that commit alone.
 
 ## Decisions
@@ -173,6 +174,8 @@ class Extensions:
   morphed from another, and of two, the one needing fewer techs, so a hellbat counts as a hellion (the owner: one unit
   to a planner); a rich refinery counts as the refinery its order makes.
 - `_grid.py`: interval edges from segments. Each item's integrality window comes from its cost, or from the bot.
+- `_state_planner.py`: `StatePlanner`, the planner without an api, which plans from a state handed to it; `Planner`
+  hands it the state it reads.
 - `_planner_state.py`: the state as plain values, `PlannerState`, read from the api when `plan_now` asks: resources,
   supply, the alive count of each type, each item in production with its time left, each structure an SCV builds and
   whether one walks there first, upgrades done and researching, and the fields, refineries and free geysers at the bot's
@@ -703,6 +706,46 @@ file as it was at `807304c`.
       wordings to change, the owner: "Yes, fix them". `TimeGrid.doubling` says again why its interval is 34 steps,
       `PlanProgram` names where the facts its docstring gave up stand, and `PlanConstraints` holds the one that stood
       nowhere else, a state over its supply cap.
+24. **The owner's answers to those 19 questions and 6 threads, 2026-12-26** ("Walk through them"), one at a time, all
+    applied on #239:
+    - **A planner without an api**: `StatePlanner`, public, holds the model of Terran and how a plan is laid out, and
+      plans from a `PlannerState` handed to it. `Planner` reads the game and hands the state to one. The tests'
+      `make_best_plan` and the benchmark call it, where each wrote `plan_now`'s body again, and `PlannedExpansion` is
+      exported for it.
+    - **Classes for bare pairs**: `MuleSchedule` and its `MiningWindow` take the MULE timing off `EconomyModel`, the
+      reader's counts are an `OwnUnitCounts`, what an expansion brings is a `PlannedExpansion`, and the income is two
+      methods. `_production_under_way` and `rate_tiers` stay tuples. `ProductionItem.product` is its field.
+      `PlanProgram` builds the `MuleIncome` and hands it to the constraints, so the import goes one way.
+    - **In the core, in this pull request** (the owner: "In this PR"): `Expansion.free_geysers`,
+      `InProduction.position`, `Resources.ZERO`, `Supply.LIMIT` and `GameTime.to_whole`.
+    - **Behavior**: a plan of no intervals is refused. A last segment's `end_count` ends the curve, where it was
+      ignored, and `WeightCurve.constant(weight, end_count=n)` is one segment. A mineral field that reads 0 is no
+      longer taken to never run out: of the corpus's 644,698 reports of a mineral field 602,468 read 0, all of them
+      snapshots in the fog, and none of the 42,230 in sight (corpus), and the reader takes only the fields at the
+      bot's own bases.
+    - **API**: `PlanItem.kind`, a `ProductionKind`, which the example bot picks its command by;
+      `Planner.has_production_not_shown`, the example's check, with counting such commands in the state left as a step
+      to plan (next-steps.md); `solver_display`, `gurobi_threads` and `gurobi_presolve_with_highs` on both planners,
+      the threads Gurobi's alone since SciPy's HiGHS takes no thread count; `max_ignored_overrun_fraction` for
+      `max_ignored_overrun`.
+    - **Names and returns**: four private methods and `_build_interval_weights` are named verb first.
+      `RowExpression.add_coefficients`, `add_expression` and `PlanVariables.add_starts_to` return nothing, so a row
+      is built in statements. The solvers' entry points are `MatrixForm`'s methods, and `_weights_to_weight_curve` a
+      `WeightCurve` classmethod, by the rule that a helper is a method.
+    - **Left as they are**, the owner's call on each: `half_life=None`; `interval_at` past the horizon, which stays
+      `None`; `time_limit` and `SolveReport.seconds` in float seconds, since they are wall-clock time and no game time;
+      `PlanMoment` beside `PlanDeviation`, and `BuildPlan`'s name; the `_milp` package's files.
+    - **A new worker pays the initial harvest delay in a plan, though the game charges it none** (in game): kept (the
+      owner: "I thought having new workers not pay the delay would add additional variables?"). It would: to tell a
+      new worker from a moved one takes 135 continuous variables and 45 rows on the default grid. #268 measured the
+      game collecting 4 and 21 minerals fewer than planned with the delay as it is. `initial_harvest_delay` says so.
+    - **Tests and benchmark**: the reward-term tests and the state reader's tests are in files of their own, nine
+      tests take one plan from a fixture, and `make_best_plan` has no `found_by`. The benchmark keeps `reference`,
+      `replans` and `items`, on the planner's default walks of 8 seconds to a new base and 3 to any other structure,
+      where they walked 25 and 6; its six toy cases are gone, the toy's results staying in "Measurements" above.
+    - **The programs**: the round left all 42 programs of the benchmark's nine cases what they were at d71fab27,
+      compared by a hash of each program's matrices, with the nine cases run on the changed planner before the six
+      were removed.
 
 ## Risks
 

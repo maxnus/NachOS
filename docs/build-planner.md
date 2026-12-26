@@ -66,9 +66,14 @@ commands, refineries and add-ons.
 - **In order, not to the second.** `plan.items` are in the order the planner expects them to start, and a bot starts
   each as soon as it can pay for it. The times are the model's, which starts everything at the beginning of an interval
   of its grid.
+- **By kind.** `item.kind` says how an item is made, a `ProductionKind`: trained, built by a worker, built as an
+  add-on, morphed into, or researched. It is the command that starts it.
 - **The near term only.** Far ahead the planner plans in fractions, which is far faster to solve. An item from there
   reads `is_fluid`: it is what the plan expects to follow, not what it settled on. A bot carries out a plan's first
   steps and plans again.
+- **Not right after a command.** A plan starts from what the game shows, and a command takes an observation or two to
+  show there. A plan made in between knows nothing of what was just commanded and makes it again. A bot plans once
+  `planner.has_production_not_shown()` is false.
 - **Workers.** `plan.interval_at(api.time)` is the interval the game is in, `None` once the plan has run out, and its
   `collectors` how many workers the plan has collecting vespene now. A bot keeps that many at its refineries and has
   every other worker mine.
@@ -80,9 +85,9 @@ commands, refineries and add-ons.
 [`examples/terran_planner_bot.py`](../examples/terran_planner_bot.py) is a whole bot that carries plans out so. Its
 reward values SCVs, marines, marauders and five upgrades. Marines and marauders are worth more in a mix, a term of two
 groups, more once Stimpack is done, a term with `requirements`, and more as the game goes on, a `time_factor`. It plans
-every 20 seconds and starts the items due in the plan's order, each as soon as a unit can make it, setting aside the
-cost of one it cannot pay for yet so that nothing after it spends that money first. It keeps as many SCVs at its
-refineries as the plan has collecting now.
+every 20 seconds and starts the items due in the plan's order, each by the command for its kind as soon as a unit can
+make it, setting aside the cost of one it cannot pay for yet so that nothing after it spends that money first. It keeps
+as many SCVs at its refineries as the plan has collecting now.
 
 ## What a plan rests on
 
@@ -99,30 +104,67 @@ the bot's to read and change:
 | `start_limits` | The most a plan may start of a type, for what the bot will not make. |
 | `time_limit`, `node_limit`, `relative_gap` | When the solve may stop. A node limit gives the same plan on every machine, for tests and recorded games. |
 
-The main's mineral fields alone, for a second base about to fall with the barracks beside it, one scan kept ready
-and half the orbital commands' energy for MULEs, no reactor on a starport and the natural to take:
+A plan for a natural about to fall, with its command center, its refineries and the barracks beside it. The state
+does not say which base a mineral field or a refinery belongs to, so the bot leaves it the main's alone, and names the
+units it loses:
 
 ```python
 planner = api.extensions.planner
-state = planner.read_state()
-fields_kept = main.mineral_fields.alive
+main = api.player.start_location
+fields = main.mineral_fields.alive
+refineries = api.units.own.of_type(UnitType.Refinery).complete
+kept = refineries.within(10, of=main.center).filter(lambda refinery: refinery.vespene_contents > 0)
 state = dataclasses.replace(
-    state,
-    mineral_fields=len(fields_kept),
-    mineral_field_contents=tuple(field.mineral_contents for field in fields_kept),
+    planner.read_state(),
+    mineral_fields=len(fields),
+    mineral_field_contents=tuple(sorted((field.mineral_contents for field in fields), reverse=True)),
+    free_geysers=len(main.free_geysers),
+    gas_buildings_with_vespene=len(kept),
+    vespene_collectors=sum(refinery.assigned_harvesters for refinery in kept),
 )
 plan = planner.plan_now(
     reward,
     state=state,
-    economy=EconomyModel(scans_kept=1, mule_energy_fraction=0.5),
-    expected_losses={UnitTypeId.BARRACKS: 1},
-    start_limits={UnitTypeId.REACTOR_STARPORT: 0},
-    expansions=[natural],
+    expected_losses={
+        UnitTypeId.COMMAND_CENTER: 1,
+        UnitTypeId.REFINERY: len(refineries.within(10, of=main.natural.center)),
+        UnitTypeId.BARRACKS: 1,
+    },
 )
 ```
 
 `Planner(api, ...)` takes how a plan is laid out in time: the grid of intervals, for how long each item is planned in
-whole numbers, and how the model rounds a start and a build to the grid. The defaults suit a normal game.
+whole numbers, and how the model rounds a start and a build to the grid. It also takes the solver and how it runs. The
+defaults suit a normal game.
+
+## Planning without a game
+
+`StatePlanner` is the planner without an api: it plans from a `PlannerState` made by hand, by the game's data alone,
+for a test, a benchmark, or a tool that works out a build order. It takes `Planner`'s arguments, and its `plan` those of
+`plan_now`, with a `PlannedExpansion` for each expansion to take, the mineral fields and the free geysers it brings:
+
+```python
+from sc2nachos import GameTime, Resources
+from sc2nachos.extensions.planner import PlannedExpansion, PlannerState, Reward, StatePlanner
+from sc2nachos.ids import UnitTypeId
+from sc2nachos.testing import load_game_data
+
+game_start = PlannerState(
+    time=GameTime.ZERO,
+    resources=Resources(50, 0),
+    supply_used=12,
+    supply_cap=15,
+    units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1},
+    mineral_fields=8,
+    free_geysers=2,
+)
+planner = StatePlanner(load_game_data())
+plan = planner.plan(
+    Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}),
+    game_start,
+    planned_expansions=[PlannedExpansion(mineral_fields=8, geysers=2)],
+)
+```
 
 ## Solving with Gurobi
 
@@ -135,7 +177,9 @@ from sc2nachos.extensions.planner import Planner, Solver
 self.planner = Planner(api, solver=Solver.GUROBI)
 ```
 
-Gurobi runs on one thread, on what HiGHS's presolve leaves of a plan's program, about half its rows.
+Gurobi runs on one thread, on what HiGHS's presolve leaves of a plan's program. `Planner`'s `gurobi_threads` gives it
+more, and `gurobi_presolve_with_highs=False` hands it the program as it is, for a license that takes it. With
+`solver_display=True` either solver prints its log of each solve.
 
 - **The license gurobipy comes with** is free, size-limited, for non-production, non-commercial use only, as
   [Gurobi says](https://support.gurobi.com/hc/en-us/articles/29682074018833), and expires with its release, gurobipy

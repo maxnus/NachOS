@@ -25,8 +25,8 @@ codebases read alike. A new rule of style goes here, with an example from the co
 - **A function names the kind of value it takes, where its name can**: `_expansion_is_free_to_take(expansion)` and
   `Budget.start_plan_item(item)` in the planner demo bot, never `_is_free_to_take(expansion)` or `start(item)` (the
   owner, review of #264).
-- **A function that turns one kind of value into another names both**: `_highs_lp_to_matrix_form`, never
-  `_matrix_form_of`, and a method `to_` what it makes, `LinearProgram.to_matrix_form` as `BuildPlan.to_string`; a
+- **A function that turns one kind of value into another names both**: `_semita_path_to_tile_path`, never
+  `_tile_path_of`, and a method `to_` what it makes, `LinearProgram.to_matrix_form` as `BuildPlan.to_string`; a
   classmethod of the kind it makes is `from_` the other, `PresolveOutcome.from_highs_status` (the owner, review of
   #262).
 - **A leading underscore marks what a bot must not use**, not what another NachOS module must not call.
@@ -52,9 +52,9 @@ codebases read alike. A new rule of style goes here, with an example from the co
   A `TYPE_CHECKING` guard around an import that would be circular is the last resort.
 - **A value derived from a data object is a property on that object**, not a lookup its callers repeat.
 - **A function that takes an instance of a NachOS class with plain values is a method of that class**, in whatever
-  module it is needed: `state.without_expected_losses(losses, model=model)`, not
-  `state_without_expected_losses(state, losses, model)`. Functions that all take the same two objects are the methods
-  of a class that holds both, as `PlannerStateReader` holds the api and the model (the owner, three times on #239).
+  module it is needed: `form.maximize_with_highs(time_limit=3.0)`, not `maximize_with_highs(form, time_limit=3.0)`.
+  Functions that all take the same two objects are the methods of a class that holds both, as `PlannerStateReader`
+  holds the api and the model (the owner, three times on #239).
 - **Short functions**: extract a named helper rather than growing the caller. A function in `src` holds at most 30
   statements, as ruff's `PLR0915` counts them, which `ruff check` enforces; `tests` and `tools` are exempt. In the hot
   loop, extract the rare path, so that the common one makes no extra call: `Unit._update` calls `_update_alliance`

@@ -427,7 +427,7 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
   and the ability, and comes in the observation in which the game gave up (tool `sweep_orders`).
 - When a build is about to go down, the game puts a move ahead of the orders of a unit of this player's standing on
   its site, so that they read `MOVE` and then its own, and the unit steps off. An order given to the unit then replaces
-  that move, as any order does, and if the unit is still on the site about 3.6 seconds later, the game gives the build
+  that move, as any order does, and if the unit is still on the site a few seconds later, the game gives the build
   up with `CantBuildLocationInvalid`. In the planner example bot's games, a marine or a marauder trained beside its
   barracks stood on a depot's or a tech lab's site while the bot gave it its attack every 4 steps: its orders went from
   `MOVE`, `ATTACK` to `ATTACK` each time, 5 times in 63 games, two depots and three tech labs. On PylonAIE_v4 a marine
