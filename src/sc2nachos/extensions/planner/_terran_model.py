@@ -6,8 +6,9 @@ import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Final, final
+from typing import TYPE_CHECKING, final
 
+from sc2nachos.extensions.planner._production_kind import ProductionKind
 from sc2nachos.gamedata import Cost, Tech
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.match import Race
@@ -16,19 +17,14 @@ from sc2nachos.units import UnitType
 if TYPE_CHECKING:
     from sc2nachos.gamedata import GameData, UnitTypeData
 
-# The game's supply limit.
-SUPPLY_LIMIT: Final = 200
-
 
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ProductionItem:
     """Something the planner can start: a unit, a structure, a townhall's morph, an add-on or an upgrade."""
 
-    unit_type: UnitTypeId | None
-    """What it makes, or `None` for an upgrade."""
-    upgrade: UpgradeId | None
-    """What it researches, or `None` for anything else."""
+    product: UnitTypeId | UpgradeId
+    """What it makes: the unit type, or the upgrade it researches."""
     cost: Cost
     """What it costs: the minerals and the vespene, paid as it starts, the supply it takes from its start, and the time
     it takes, never rounded to the plan's intervals."""
@@ -49,14 +45,33 @@ class ProductionItem:
     """Whether a worker builds it, away from its work from the walk there through the build to the walk back."""
 
     @property
-    def product(self) -> UnitTypeId | UpgradeId | None:
-        """What it makes or researches."""
-        return self.unit_type if self.unit_type is not None else self.upgrade
+    def unit_type(self) -> UnitTypeId | None:
+        """The unit type it makes, or `None` for an upgrade."""
+        return self.product if isinstance(self.product, UnitTypeId) else None
+
+    @property
+    def upgrade(self) -> UpgradeId | None:
+        """The upgrade it researches, or `None` for a unit type."""
+        return self.product if isinstance(self.product, UpgradeId) else None
 
     @property
     def name(self) -> str:
         """The name of what it makes or researches."""
-        return "" if self.product is None else self.product.name
+        return self.product.name
+
+    @property
+    def kind(self) -> ProductionKind:
+        """How it is made: researched, built by a worker, built by its host as an add-on, morphed into, or
+        trained."""
+        if isinstance(self.product, UpgradeId):
+            return ProductionKind.RESEARCH
+        if self.is_built_by_worker:
+            return ProductionKind.BUILD
+        if self.product in UnitType.AnyAddOn.type_ids:
+            return ProductionKind.ADD_ON
+        if self.morphed_from is not None:
+            return ProductionKind.MORPH
+        return ProductionKind.TRAIN
 
     @property
     def build_seconds(self) -> float:
@@ -91,8 +106,7 @@ class TerranModel:
             researchers = frozenset(self.unit_type_counted_as(researcher) for researcher in upgrade_row.researchers)
             if researchers and researchers <= unit_items.keys():
                 upgrade_items[upgrade] = ProductionItem(
-                    unit_type=None,
-                    upgrade=upgrade,
+                    product=upgrade,
                     cost=upgrade_row.cost,
                     supply_provided=0.0,
                     producers=researchers,
@@ -241,8 +255,7 @@ class TerranModel:
         morphed_from = None if row.morphed_from is None else self.unit_type_counted_as(row.morphed_from)
         provided_before = 0.0 if morphed_from is None else self._game_data.units[morphed_from].supply_provided
         return ProductionItem(
-            unit_type=row.id,
-            upgrade=None,
+            product=row.id,
             cost=Cost(row.cost.minerals, row.cost.vespene, max(row.cost.supply, 0.0), row.build_time),
             supply_provided=row.supply_provided - provided_before,
             producers=producers,

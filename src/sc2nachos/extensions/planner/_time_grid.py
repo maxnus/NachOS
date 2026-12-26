@@ -114,7 +114,7 @@ class TimeGrid:
 
         Raises `ValueError` for a horizon not longer than 0, or infinite.
         """
-        return tuple(on_a_whole_step(GameTime(seconds=seconds)) for seconds in self.edge_seconds(horizon))
+        return tuple(GameTime(seconds=seconds).to_whole() for seconds in self.edge_seconds(horizon))
 
     def edge_seconds(self, horizon: GameTime) -> tuple[float, ...]:
         """What `edges` gives, in seconds from the plan's start, 0 first and the horizon last, as the planner's program
@@ -139,10 +139,3 @@ class TimeGrid:
         else:
             edges[-1] = end_of_plan
         return tuple(edges)
-
-
-def on_a_whole_step(time: GameTime) -> GameTime:
-    """`time`, on a whole game step where it is within a millionth of one: a time counted in seconds lands a hair
-    beside the step it is meant for, 720.0000000000001 for 720."""
-    nearest_step = round(time.steps)
-    return GameTime(steps=nearest_step) if abs(time.steps - nearest_step) < 1e-6 else time

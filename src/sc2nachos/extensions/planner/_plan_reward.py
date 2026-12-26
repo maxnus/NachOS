@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, final
 
 import numpy as np
 
 from sc2nachos.extensions.planner._milp import FloatArray, RowExpression
-from sc2nachos.extensions.planner._terran_model import SUPPLY_LIMIT
+from sc2nachos.state import Supply
 
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._plan_variables import PlanVariables
@@ -39,17 +39,17 @@ class PlanReward:
             worth.add_expression(self._worth_per_second_of_term(term))
         for upgrade, weight in reward.upgrade_weights.items():
             worth.add_expression(variables.upgrade_done(upgrade, at_end=True), weight)
-        objective = worth.weighted_sum(self._discounted_seconds_of_each_interval())
+        objective = worth.weighted_sum(self._build_interval_weights())
         if reward.resource_weight:
             at_the_horizon = np.eye(1, intervals + 1, k=intervals) * reward.resource_weight
             objective.add_coefficients(variables.stocks.minerals, at_the_horizon)
             objective.add_coefficients(variables.stocks.vespene, at_the_horizon)
         return objective
 
-    def _discounted_seconds_of_each_interval(self) -> FloatArray:
-        """What each interval's seconds count for: discounted from the plan's start by the reward's half-life, the last
-        interval's with what the state at the horizon counts for after it, and each times the reward's time factor at
-        the interval's end."""
+    def _build_interval_weights(self) -> FloatArray:
+        """What each interval's worth a second is multiplied by in the reward: the interval's seconds, discounted from
+        the plan's start by the reward's half-life, the last interval's with what the state at the horizon counts for
+        after it, and each times the reward's time factor at the interval's end."""
         variables = self._variables
         reward = variables.inputs.reward
         edge_seconds = variables.edge_seconds
@@ -71,7 +71,8 @@ class PlanReward:
         """What `term` is worth a second at each interval's end: its curve of its count, times its time factor then,
         each segment ending at its count times the term's count factor then.
 
-        A term of one group and one segment, with no requirements, is its count times the weight. Any other gets a
+        A term of one group and one segment that ends at no count, with no requirements, is its count times the weight.
+        Any other gets a
         variable for each interval its time factor is above 0 in, held under each segment's line for each group's
         count. The reward raises the variable to the lowest of those lines, which is the curve of the smallest count,
         since no segment of a term of several groups falls."""
@@ -91,17 +92,20 @@ class PlanReward:
             ]
         )
         counts = [self._count_alive_of_group(group) for group in term.groups]
-        requirements_met = self._whether_each_requirement_of_term_is_met(term)
-        if len(counts) == 1 and len(term.weights.segments) == 1 and not requirements_met:
-            return worth.add_expression(counts[0], time_factors * term.weights.segments[0].weight)
+        requirements_met = self._build_requirement_met_expressions(term)
+        segments = term.weights.segments_over_every_count()
+        if len(counts) == 1 and len(segments) == 1 and not requirements_met:
+            worth.add_expression(counts[0], time_factors * segments[0].weight)
+            return worth
 
         worth_variables = variables.program.add_variables(int(is_counted.sum()), lower=-math.inf)
         worth.add_coefficients(worth_variables, np.eye(intervals)[:, is_counted])
         worth_before = np.zeros(intervals)
         count_before = np.zeros(intervals)
-        for segment in term.weights.segments:
+        for segment in segments:
             for count in counts:
-                under_line = RowExpression(intervals).add_expression(worth)
+                under_line = RowExpression(intervals)
+                under_line.add_expression(worth)
                 under_line.add_expression(count, -segment.weight * time_factors)
                 at_most = (worth_before - segment.weight * count_before) * time_factors
                 variables.program.add_constraints(under_line.selected_rows(is_counted), upper=at_most[is_counted])
@@ -110,20 +114,38 @@ class PlanReward:
                 worth_before = worth_before + segment.weight * (ends_at - count_before)
                 count_before = ends_at
         if requirements_met:
-            most_counted = self._highest_count_of_term(term)
-            most_worth = np.array(
-                [
-                    term.weights.worth_per_second_of_count(most_counted, count_factor=count_factor)
-                    for count_factor in count_factors.tolist()
-                ]
+            self._hold_worth_at_none_while_unmet(
+                worth, term, requirements_met, time_factors=time_factors, count_factors=count_factors
             )
-            for is_met in requirements_met:
-                while_unmet = RowExpression(intervals).add_expression(worth)
-                while_unmet.add_expression(is_met, -most_worth * time_factors)
-                variables.program.add_constraints(while_unmet.selected_rows(is_counted), upper=0.0)
         return worth
 
-    def _whether_each_requirement_of_term_is_met(self, term: RewardTerm) -> list[RowExpression]:
+    def _hold_worth_at_none_while_unmet(
+        self,
+        worth: RowExpression,
+        term: RewardTerm,
+        requirements_met: Sequence[RowExpression],
+        *,
+        time_factors: FloatArray,
+        count_factors: FloatArray,
+    ) -> None:
+        """Hold `worth`, what `term` is worth a second at each interval's end, at nothing while one of
+        `requirements_met` is 0 there: at no more than the most the term can be worth then, times each requirement, in
+        the intervals its time factor is above 0 in. `time_factors` and `count_factors` are the term's at each
+        interval's end."""
+        most_counted = self._highest_count_of_term(term)
+        most_worth = time_factors * np.array(
+            [
+                term.weights.worth_per_second_of_count(most_counted, count_factor=count_factor)
+                for count_factor in count_factors.tolist()
+            ]
+        )
+        for is_met in requirements_met:
+            while_unmet = RowExpression(worth.row_count)
+            while_unmet.add_expression(worth)
+            while_unmet.add_expression(is_met, -most_worth)
+            self._variables.program.add_constraints(while_unmet.selected_rows(time_factors > 0), upper=0.0)
+
+    def _build_requirement_met_expressions(self, term: RewardTerm) -> list[RowExpression]:
         """Whether each requirement of `term` is met at each interval's end, 0 or 1, an expression a requirement: each
         upgrade it requires done, and a unit of each type it requires alive, two types that count as one being one
         requirement."""
@@ -131,18 +153,18 @@ class PlanReward:
         model = variables.inputs.model
         required_unit_types = {model.unit_type_counted_as(unit_type) for unit_type in term.required_unit_types}
         upgrades_done = [variables.upgrade_done(upgrade, at_end=True) for upgrade in sorted(term.required_upgrades)]
-        return upgrades_done + [
-            self._whether_a_unit_of_type_is_alive(unit_type) for unit_type in sorted(required_unit_types)
-        ]
+        return upgrades_done + [self._add_unit_alive_variables(unit_type) for unit_type in sorted(required_unit_types)]
 
-    def _whether_a_unit_of_type_is_alive(self, unit_type: UnitTypeId) -> RowExpression:
+    def _add_unit_alive_variables(self, unit_type: UnitTypeId) -> RowExpression:
         """Whether a unit of `unit_type` is alive at each interval's end, 0 or 1: a whole variable an interval, held at
         no more than the units of the type alive then, which the reward raises to 1 where there is one."""
         variables = self._variables
         intervals = variables.interval_count
         is_alive = variables.program.add_variables(intervals, upper=1.0, integral=True)
-        whether_alive = RowExpression(intervals).add_coefficients(is_alive, np.eye(intervals))
-        more_than_alive = RowExpression(intervals).add_expression(whether_alive)
+        whether_alive = RowExpression(intervals)
+        whether_alive.add_coefficients(is_alive, np.eye(intervals))
+        more_than_alive = RowExpression(intervals)
+        more_than_alive.add_expression(whether_alive)
         more_than_alive.add_expression(variables.count_alive(unit_type, at_end=True), -1.0)
         variables.program.add_constraints(more_than_alive, upper=0.0)
         return whether_alive
@@ -164,7 +186,7 @@ class PlanReward:
         units = variables.inputs.state.units
         return min(
             sum(
-                counts_for * max(SUPPLY_LIMIT, units.get(model.unit_type_counted_as(unit_type), 0))
+                counts_for * max(Supply.LIMIT, units.get(model.unit_type_counted_as(unit_type), 0))
                 for unit_type, counts_for in group.items()
                 if counts_for > 0
             )

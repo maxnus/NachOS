@@ -7,12 +7,12 @@ import numpy as np
 import pytest
 from gurobipy import GRB
 
-from planner_support import make_best_plan, make_game_start_state
-from sc2nachos.extensions.planner import Reward, Solver
-from sc2nachos.extensions.planner._milp import LinearProgram, RowExpression, _gurobi
-from sc2nachos.extensions.planner._milp._highs import maximize_with_highs
+from planner_support import GAME_DATA, make_best_plan, make_game_start_state
+from sc2nachos import GameTime
+from sc2nachos.extensions.planner import Reward, Solver, StatePlanner
+from sc2nachos.extensions.planner._milp import LinearProgram, RowExpression
 from sc2nachos.extensions.planner._milp._highs_presolve import HighsPresolve, PresolveOutcome
-from sc2nachos.extensions.planner._milp._matrix_form import SolverResult
+from sc2nachos.extensions.planner._milp._matrix_form import MatrixForm, SolverResult
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 
@@ -22,9 +22,21 @@ def _dense_program(size: int) -> tuple[LinearProgram, RowExpression]:
     generator = np.random.default_rng(0)
     program = LinearProgram()
     variables = program.add_variables(size, upper=1.0)
-    constraints = RowExpression(20).add_coefficients(variables, generator.normal(size=(20, size)))
+    constraints = RowExpression(20)
+    constraints.add_coefficients(variables, generator.normal(size=(20, size)))
     program.add_constraints(constraints, upper=5.0)
-    return program, RowExpression(1).add_coefficients(variables, generator.uniform(size=(1, size)))
+    worth = RowExpression(1)
+    worth.add_coefficients(variables, generator.uniform(size=(1, size)))
+    return program, worth
+
+
+def _program_of_one_whole_number(*, lower: float, upper: float) -> MatrixForm:
+    """A program of one whole number between `lower` and `upper`, to make as large as it goes."""
+    program = LinearProgram()
+    count = program.add_variables(1, lower=lower, upper=upper, integral=True)
+    worth = RowExpression(1)
+    worth.add_coefficients(count, 1.0)
+    return program.to_matrix_form(worth)
 
 
 def _gurobis_license_is_size_limited() -> bool:
@@ -43,7 +55,8 @@ class TestRowExpression:
         """Rows of x + 1 and 2y + 3, weighted 1 and 1, then 0 and 2: x + 2y + 4 and 4y + 6, at x = 5 and y = 7."""
         program = LinearProgram()
         pair = program.add_variables(2)
-        expression = RowExpression(2).add_coefficients(pair, np.array([[1.0, 0.0], [0.0, 2.0]]))
+        expression = RowExpression(2)
+        expression.add_coefficients(pair, np.array([[1.0, 0.0], [0.0, 2.0]]))
         expression.constant = np.array([1.0, 3.0])
 
         sums = expression.weighted_sum(np.array([[1.0, 1.0], [0.0, 2.0]]))
@@ -64,18 +77,16 @@ class TestSolvers:
         assert presolve.outcome is PresolveOutcome.REDUCED
         assert presolve.presolved_matrix_form is not None
         assert len(presolve.presolved_matrix_form.objective_coefficients) == 50
-        left = maximize_with_highs(presolve.presolved_matrix_form, time_limit=None, node_limit=None, relative_gap=1e-9)
+        left = presolve.presolved_matrix_form.maximize_with_highs(time_limit=None, node_limit=None, relative_gap=1e-9)
         assert left.values is not None
         values = presolve.postsolved(left.values)
-        whole = maximize_with_highs(form, time_limit=None, node_limit=None, relative_gap=1e-9)
+        whole = form.maximize_with_highs(time_limit=None, node_limit=None, relative_gap=1e-9)
 
         assert values is not None
         assert float(form.objective_coefficients @ values) + form.objective_constant == pytest.approx(whole.objective)
 
     def test_highs_presolve_that_fixes_every_variable_leaves_a_program_of_none(self) -> None:
-        program = LinearProgram()
-        count = program.add_variables(1, upper=3.5, integral=True)
-        form = program.to_matrix_form(RowExpression(1).add_coefficients(count, 1.0))
+        form = _program_of_one_whole_number(lower=0.0, upper=3.5)
 
         presolve = HighsPresolve.presolve_matrix_form(form, time_limit=None)
 
@@ -85,9 +96,7 @@ class TestSolvers:
         assert presolve.postsolved(np.zeros(0)) == pytest.approx([3.0])
 
     def test_highs_presolve_of_a_program_no_values_satisfy_leaves_none(self) -> None:
-        program = LinearProgram()
-        count = program.add_variables(1, lower=0.2, upper=0.8, integral=True)
-        form = program.to_matrix_form(RowExpression(1).add_coefficients(count, 1.0))
+        form = _program_of_one_whole_number(lower=0.2, upper=0.8)
 
         presolve = HighsPresolve.presolve_matrix_form(form, time_limit=None)
 
@@ -112,10 +121,10 @@ class TestSolvers:
         program, worth = _dense_program(100)
         form = program.to_matrix_form(worth)
 
-        by_gurobi = _gurobi.maximize_with_gurobi(
-            form, time_limit=None, node_limit=None, relative_gap=1e-6, presolve_with_highs=False
+        by_gurobi = form.maximize_with_gurobi(
+            time_limit=None, node_limit=None, relative_gap=1e-6, presolve_with_highs=False
         )
-        by_highs = maximize_with_highs(form, time_limit=None, node_limit=None, relative_gap=1e-6)
+        by_highs = form.maximize_with_highs(time_limit=None, node_limit=None, relative_gap=1e-6)
 
         assert by_gurobi is not None
         assert by_gurobi.solver is Solver.GUROBI
@@ -127,18 +136,63 @@ class TestSolvers:
             raise gurobipy.GurobiError(GRB.Error.SIZE_LIMIT_EXCEEDED, "model too large for size-limited license")
 
         program, worth = _dense_program(10)
-        monkeypatch.setattr(_gurobi, "_maximize_matrix_form", refuse)
+        monkeypatch.setattr(MatrixForm, "maximize_with_gurobi_as_it_is", refuse)
+        form = program.to_matrix_form(worth)
 
-        assert (
-            _gurobi.maximize_with_gurobi(
-                program.to_matrix_form(worth),
-                time_limit=None,
-                node_limit=None,
-                relative_gap=1e-6,
-                presolve_with_highs=False,
-            )
-            is None
+        refused = form.maximize_with_gurobi(
+            time_limit=None, node_limit=None, relative_gap=1e-6, presolve_with_highs=False
         )
+
+        assert refused is None
+
+    def test_highs_prints_its_log_of_a_solve_only_where_asked_to_display_it(
+        self, capfd: pytest.CaptureFixture[str]
+    ) -> None:
+        form = _program_of_one_whole_number(lower=0.0, upper=3.5)
+
+        form.maximize_with_highs(time_limit=None, node_limit=None, relative_gap=1e-6)
+        quiet = capfd.readouterr().out
+        form.maximize_with_highs(time_limit=None, node_limit=None, relative_gap=1e-6, display=True)
+        displayed = capfd.readouterr().out
+
+        assert quiet == ""
+        assert "HiGHS" in displayed
+
+    def test_a_planners_solver_arguments_reach_the_solvers(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Gurobi refusing the program, so that HiGHS is asked too."""
+        handed: list[dict[str, object]] = []
+
+        def refuse(_: MatrixForm, **arguments: object) -> None:
+            handed.append(arguments)
+
+        def find_no_values(_: MatrixForm, **arguments: object) -> SolverResult:
+            handed.append(arguments)
+            return SolverResult.not_found(seconds=0.0, message="not solved", solver=Solver.HIGHS)
+
+        monkeypatch.setattr(MatrixForm, "maximize_with_gurobi", refuse)
+        monkeypatch.setattr(MatrixForm, "maximize_with_highs", find_no_values)
+        planner = StatePlanner(
+            GAME_DATA, solver=Solver.GUROBI, solver_display=True, gurobi_threads=2, gurobi_presolve_with_highs=False
+        )
+
+        plan = planner.plan(Reward(half_life=None), make_game_start_state(), horizon=GameTime(seconds=60))
+
+        assert plan is None
+        by_gurobi, by_highs = handed
+        assert (by_gurobi["display"], by_gurobi["threads"], by_gurobi["presolve_with_highs"]) == (True, 2, False)
+        assert by_highs["display"] is True
+
+    def test_gurobi_solves_on_the_threads_it_is_handed(self) -> None:
+        program, worth = _dense_program(100)
+        form = program.to_matrix_form(worth)
+
+        on_one = form.maximize_with_gurobi(time_limit=None, node_limit=None, relative_gap=1e-6)
+        on_two = form.maximize_with_gurobi(time_limit=None, node_limit=None, relative_gap=1e-6, threads=2)
+
+        assert on_one is not None
+        assert on_two is not None
+        assert on_two.is_optimal
+        assert on_two.objective == pytest.approx(on_one.objective, rel=1e-6)
 
     def test_a_program_too_large_for_the_size_limited_license_is_solved_by_highs(self) -> None:
         if not _gurobis_license_is_size_limited():
@@ -165,11 +219,11 @@ class TestSolvers:
         stimpack_alone = Reward(upgrade_weights={UpgradeId.STIMPACK: 1.0}, half_life=None)
 
         by_highs = make_best_plan(ready_for_stimpack, stimpack_alone, horizon_seconds=120)
-        monkeypatch.setattr(_gurobi, "_maximize_matrix_form", refuse)
-        refused = make_best_plan(
-            ready_for_stimpack, stimpack_alone, horizon_seconds=120, solver=Solver.GUROBI, found_by=Solver.HIGHS
-        )
+        monkeypatch.setattr(MatrixForm, "maximize_with_gurobi_as_it_is", refuse)
+        refused = make_best_plan(ready_for_stimpack, stimpack_alone, horizon_seconds=120, solver=Solver.GUROBI)
 
+        assert by_highs.solve_report.solver is Solver.HIGHS
+        assert refused.solve_report.solver is Solver.HIGHS
         assert refused.items == by_highs.items
         assert refused.reward == pytest.approx(by_highs.reward)
 
@@ -181,7 +235,7 @@ class TestSolvers:
         def refuse_late(*_: object, **__: object) -> None:
             time.sleep(0.02)
 
-        monkeypatch.setattr("sc2nachos.extensions.planner._milp._linear_program.maximize_with_gurobi", refuse_late)
+        monkeypatch.setattr(MatrixForm, "maximize_with_gurobi", refuse_late)
         program, worth = _dense_program(10)
         solution = program.maximize(worth, solver=Solver.GUROBI, time_limit=0.01, node_limit=None, relative_gap=1e-4)
 

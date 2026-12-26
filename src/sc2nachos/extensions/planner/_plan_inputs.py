@@ -69,7 +69,7 @@ class PlanInputs:
     fluid_after_seconds: Sequence[float]
     """The seconds from the plan's start after which each item's starts are fluid, whole until then: one for each of
     `items`, in their order."""
-    max_ignored_overrun: float
+    max_ignored_overrun_fraction: float
     """The fraction of an interval that a whole start, or a build under way, may run into it by and leave it
     free."""
     unlock_fraction: float

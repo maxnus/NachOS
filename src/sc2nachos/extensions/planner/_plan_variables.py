@@ -12,11 +12,10 @@ import numpy as np
 from sc2nachos.extensions.planner._builder_walks import BuilderWalks
 from sc2nachos.extensions.planner._economy_model import rate_tiers
 from sc2nachos.extensions.planner._milp import BoolArray, FloatArray, LinearProgram, RowExpression, VariableBlock
-from sc2nachos.extensions.planner._mule_income import MuleIncome
-from sc2nachos.extensions.planner._terran_model import SUPPLY_LIMIT
-from sc2nachos.extensions.planner._time_grid import SECONDS_TOLERANCE, on_a_whole_step
+from sc2nachos.extensions.planner._time_grid import SECONDS_TOLERANCE
 from sc2nachos.gametime import GameTime
 from sc2nachos.ids import UnitTypeId, UpgradeId
+from sc2nachos.state import Supply
 
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._plan_inputs import PlanInputs
@@ -81,10 +80,10 @@ class WorkerVariables:
 @final
 class PlanVariables:
     """The variables of the program of one plan from `inputs`, and what is counted from them. The variables are each
-    item's starts so far by each interval's end, each resource's stock at each edge, the workers in each tier of the
-    economy's rates in each interval, and the scans kept. What is counted from them are expressions for the constraints
-    and the reward to use: the starts in an interval, those done by one, the units alive, the upgrades done, the income,
-    and how long a start keeps its producer busy.
+    item's starts so far by each interval's end, each resource's stock at each edge, and the workers in each tier of
+    the economy's rates in each interval. What is counted from them are expressions for the constraints and the reward
+    to use: the starts in an interval, those done by one, the units alive, the upgrades done, the income, and how long a
+    start keeps its producer busy.
 
     Raises `ValueError` for a negative walk from the economy's `builder_walk_time`, and for a unit in production in the
     state of a type that is no item of the model's.
@@ -99,7 +98,6 @@ class PlanVariables:
         "item_index_by_unit_type",
         "item_index_by_upgrade",
         "item_starts",
-        "mule_income",
         "program",
         "stocks",
         "unit_completion_seconds",
@@ -133,8 +131,6 @@ class PlanVariables:
     """The stock of minerals and of vespene at each edge."""
     workers: WorkerVariables
     """The workers at mineral fields and at refineries in each interval."""
-    mule_income: MuleIncome
-    """What the orbital commands' MULEs mine, with the variables of the scans kept."""
 
     def __init__(self, inputs: PlanInputs) -> None:
         self.inputs = inputs
@@ -144,10 +140,10 @@ class PlanVariables:
         self.builder_walks = BuilderWalks(inputs.model, inputs.economy)
         self.unit_completion_seconds, self.builders_free_after = self._completions_and_builders()
         self.item_index_by_unit_type = {
-            item.unit_type: index for index, item in enumerate(inputs.items) if item.unit_type is not None
+            item.product: index for index, item in enumerate(inputs.items) if isinstance(item.product, UnitTypeId)
         }
         self.item_index_by_upgrade = {
-            item.upgrade: index for index, item in enumerate(inputs.items) if item.upgrade is not None
+            item.product: index for index, item in enumerate(inputs.items) if isinstance(item.product, UpgradeId)
         }
         self._start_limits = inputs.model.start_limits_by_counted_type(inputs.start_limits)
         self.item_starts = []
@@ -158,7 +154,6 @@ class PlanVariables:
             minerals=self._add_stock(resources.minerals), vespene=self._add_stock(resources.vespene)
         )
         self.workers = self._add_workers()
-        self.mule_income = MuleIncome(self)
 
     @property
     def interval_count(self) -> int:
@@ -172,7 +167,7 @@ class PlanVariables:
 
     def time_after(self, seconds: float) -> GameTime:
         """The game time `seconds` after the plan's start, on a whole game step where it is meant for one."""
-        return on_a_whole_step(self.inputs.state.time + GameTime(seconds=seconds))
+        return (self.inputs.state.time + GameTime(seconds=seconds)).to_whole()
 
     def _completions_and_builders(self) -> tuple[tuple[tuple[UnitTypeId, float], ...], tuple[float, ...]]:
         """What `unit_completion_seconds` and `builders_free_after` hold.
@@ -279,13 +274,16 @@ class PlanVariables:
             working.add_coefficients(tier.variables, np.eye(self.interval_count))
         return working
 
-    def incomes_per_second(self) -> tuple[RowExpression, RowExpression]:
-        """The minerals and the vespene that come in a second in each interval: what the workers bring in, and for
-        minerals what the orbital commands' MULEs mine."""
-        workers = self.workers
-        mineral_income = self._income_of(workers.mining, workers.started_mining)
-        mineral_income.add_expression(self.mule_income.per_second)
-        return mineral_income, self._income_of(workers.collecting, workers.started_collecting)
+    def mineral_income_per_second(self, mule_income_per_second: RowExpression) -> RowExpression:
+        """The minerals that come in a second in each interval: what the miners bring in, and
+        `mule_income_per_second`, what the orbital commands' MULEs mine."""
+        mineral_income = self._income_of(self.workers.mining, self.workers.started_mining)
+        mineral_income.add_expression(mule_income_per_second)
+        return mineral_income
+
+    def vespene_income_per_second(self) -> RowExpression:
+        """The vespene that comes in a second in each interval: what the collectors bring in."""
+        return self._income_of(self.workers.collecting, self.workers.started_collecting)
 
     def _income_of(self, tiers: Sequence[WorkerTier], started: Sequence[VariableBlock]) -> RowExpression:
         """What the workers in `tiers` bring in a second in each interval, less what those `started` in a tier do not
@@ -327,7 +325,7 @@ class PlanVariables:
             townhalls_coming = len(planned_expansions) + command_centers_under_way
             most = float(state.units.get(item.morphed_from, 0) + townhalls_coming)
         elif item.cost.supply > 0:
-            most = float(math.floor(SUPPLY_LIMIT / item.cost.supply))
+            most = float(math.floor(Supply.LIMIT / item.cost.supply))
         else:
             # No tighter bound: more than any plan starts of one item in one interval.
             most = 100.0
@@ -335,7 +333,7 @@ class PlanVariables:
 
     def start_limit_of(self, item: ProductionItem) -> float:
         """The most of `item` that start over the plan by the inputs' `start_limits`, infinite with none."""
-        return math.inf if item.product is None else self._start_limits.get(item.product, math.inf)
+        return self._start_limits.get(item.product, math.inf)
 
     def edge_index(self, seconds: FloatArray) -> FloatArray:
         """The index of the first edge at or after each of `seconds`, past the last edge's index if after it."""
@@ -345,33 +343,35 @@ class PlanVariables:
         """The index of the edge each interval's row counts at: its start, or its end."""
         return np.arange(self.interval_count, dtype=float) + (1.0 if at_end else 0.0)
 
-    def add_starts_to(
-        self, expression: RowExpression, index: int, per_start_in_interval: FloatArray | float
-    ) -> RowExpression:
+    def add_starts_to(self, expression: RowExpression, index: int, per_start_in_interval: FloatArray | float) -> None:
         """Add to `expression` the starts of item `index` in each interval, each times `per_start_in_interval`: a matrix
-        of a row to each of the expression's rows and a column to each interval, or one number for every one of them;
-        returns `expression`. An interval's starts being those so far less those of the interval before, the starts so
-        far by an interval's end take the interval's column less the next one's."""
+        of a row to each of the expression's rows and a column to each interval, or one number for every one of them.
+        An interval's starts being those so far less those of the interval before, the starts so far by an interval's
+        end take the interval's column less the next one's."""
         per_start = np.broadcast_to(
             np.asarray(per_start_in_interval, dtype=float), (expression.row_count, self.interval_count)
         )
         per_start_so_far = per_start.copy()
         per_start_so_far[:, :-1] -= per_start[:, 1:]
-        return expression.add_coefficients(self.item_starts[index].so_far, per_start_so_far)
+        expression.add_coefficients(self.item_starts[index].so_far, per_start_so_far)
 
     def started_so_far(self, index: int) -> RowExpression:
         """The starts of item `index` in each interval and the intervals before."""
-        return RowExpression(self.interval_count).add_coefficients(
-            self.item_starts[index].so_far, np.eye(self.interval_count)
-        )
+        started = RowExpression(self.interval_count)
+        started.add_coefficients(self.item_starts[index].so_far, np.eye(self.interval_count))
+        return started
 
     def starts_in_interval(self, index: int) -> RowExpression:
         """The starts of item `index` in each interval."""
-        return self.add_starts_to(RowExpression(self.interval_count), index, np.eye(self.interval_count))
+        starts = RowExpression(self.interval_count)
+        self.add_starts_to(starts, index, np.eye(self.interval_count))
+        return starts
 
     def starts_over_the_plan(self, index: int) -> RowExpression:
         """One row: the starts of item `index` over the whole plan."""
-        return self.add_starts_to(RowExpression(1), index, 1.0)
+        starts = RowExpression(1)
+        self.add_starts_to(starts, index, 1.0)
+        return starts
 
     def starts_done(self, index: int, *, at_end: bool, later_by: float = 0.0) -> RowExpression:
         """The starts of item `index` done by each interval's start, or its end; with `later_by`, those done that many
@@ -382,8 +382,10 @@ class PlanVariables:
             if not later_by
             else self.edge_index(self.edge_seconds[:-1] + self.inputs.items[index].build_seconds + later_by)
         )
-        done = (completion_edges[None, :] <= rows[:, None]).astype(float)
-        return self.add_starts_to(RowExpression(len(rows)), index, done)
+        is_done = (completion_edges[None, :] <= rows[:, None]).astype(float)
+        done = RowExpression(len(rows))
+        self.add_starts_to(done, index, is_done)
+        return done
 
     def done_by(self, seconds: float, *, at_end: bool) -> FloatArray:
         """For each interval's start, or its end, whether something done after `seconds` is done."""
@@ -458,8 +460,9 @@ class PlanVariables:
 
     def _is_overrun_ignored(self, busy: FloatArray, interval_seconds: FloatArray, began_before: BoolArray) -> BoolArray:
         """Whether the `busy` seconds of each interval, `interval_seconds` long, are an overrun to ignore: of what
-        `began_before` the interval and ends in it, less than the inputs' `max_ignored_overrun` of the interval."""
-        most_ignored = self.inputs.max_ignored_overrun * interval_seconds - SECONDS_TOLERANCE
+        `began_before` the interval and ends in it, less than the inputs' `max_ignored_overrun_fraction` of the
+        interval."""
+        most_ignored = self.inputs.max_ignored_overrun_fraction * interval_seconds - SECONDS_TOLERANCE
         return began_before & (busy > SECONDS_TOLERANCE) & (busy < most_ignored)
 
     def shorter_than_every_build_and_whole(self, indices: Sequence[int]) -> BoolArray:

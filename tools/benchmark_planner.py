@@ -49,20 +49,19 @@ from sc2nachos.extensions.planner import (
     BuildPlan,
     EconomyModel,
     GridSegment,
+    PlannedExpansion,
     PlannerState,
     ProducerActivity,
     Reward,
     RewardTerm,
     Solver,
+    StatePlanner,
     TimeGrid,
     UnitCompletion,
     WeightCurve,
     WeightSegment,
     WorkerBuild,
 )
-from sc2nachos.extensions.planner._plan_inputs import PlanInputs, PlannedExpansion
-from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._planner import fluid_after_seconds_of
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.testing import load_game_data
@@ -313,27 +312,21 @@ def _solve_and_print(
         state = _make_game_start_state()
     if economy is None:
         economy = _create_economy_model_from_walks(_NO_WALKS)
+    planner = StatePlanner(model.game_data, grid=grid, fluid_after=fluid_after, solver=solver)
     started = time.perf_counter()
-    inputs = PlanInputs(
-        items=items,
-        model=model,
-        edge_seconds=grid.edge_seconds(horizon),
-        state=state,
-        reward=reward,
+    program = planner._build_program(
+        reward,
+        state,
+        horizon=horizon,
         economy=economy,
+        expected_losses={},
         start_limits={},
         # The expansions a plan may take: three full bases.
         planned_expansions=(PlannedExpansion(mineral_fields=8, geysers=2),) * 3,
-        fluid_after_seconds=fluid_after_seconds_of(items, fluid_after=fluid_after, state=state, economy=economy),
-        # The planner's defaults.
-        max_ignored_overrun=0.25,
-        unlock_fraction=1.0,
-        spendable_income_fraction=0.5,
     )
-    program = PlanProgram(inputs)
     built = time.perf_counter() - started
     plan = program.solve(time_limit=time_limit, solver=solver, node_limit=None, relative_gap=1e-4)
-    intervals = len(inputs.edge_seconds) - 1
+    intervals = len(grid.edge_seconds(horizon)) - 1
     size = (
         f"{len(items)} items, {intervals} intervals, {program.linear_program.integral_count} integers, "
         f"built in {built * 1000:.0f} ms"

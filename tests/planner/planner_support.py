@@ -1,5 +1,5 @@
-"""What the build planner's tests share: its model of Terran, the state a game starts in, the best plan of a tiny
-game, and a made-up main base."""
+"""What the build planner's tests share: the game's data and its model of Terran, the state a game starts in, the best
+plan of a tiny game, and a made-up main base."""
 
 import dataclasses
 from collections.abc import Callable, Sequence
@@ -8,10 +8,16 @@ from typing import Any
 from s2clientprotocol import raw_pb2, sc2api_pb2
 
 from sc2nachos import GameTime, Resources
-from sc2nachos.extensions.planner import BuildPlan, EconomyModel, PlannerState, Reward, Solver, TimeGrid
-from sc2nachos.extensions.planner._plan_inputs import PlanInputs, PlannedExpansion
-from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._planner import fluid_after_seconds_of
+from sc2nachos.extensions.planner import (
+    BuildPlan,
+    EconomyModel,
+    PlannedExpansion,
+    PlannerState,
+    Reward,
+    Solver,
+    StatePlanner,
+    TimeGrid,
+)
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.ids.raw import RawAbilityId
@@ -19,7 +25,10 @@ from sc2nachos.testing import load_game_data
 from sc2nachos.units import Alliance
 from support import ScriptedGame, make_game_info, make_observation, make_order, make_unit, shipped_game_data
 
-TERRAN_MODEL = TerranModel(load_game_data())
+GAME_DATA = load_game_data()
+
+
+TERRAN_MODEL = TerranModel(GAME_DATA)
 
 
 UNIFORM_2_SECOND_TIME_GRID = TimeGrid.uniform(GameTime(seconds=2))
@@ -57,6 +66,11 @@ def make_game_start_state(*, minerals: float = 50.0, vespene: float = 0.0, **cha
     return dataclasses.replace(state, **changes)
 
 
+def without_expected_losses(state: PlannerState, expected_losses: dict[UnitTypeId, int]) -> PlannerState:
+    """`state` as a plan with `expected_losses` starts from it."""
+    return StatePlanner(GAME_DATA)._state_without_expected_losses(state, expected_losses)
+
+
 def make_best_plan(
     state: PlannerState,
     reward: Reward,
@@ -67,36 +81,61 @@ def make_best_plan(
     economy: EconomyModel = WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
     start_limits: dict[UnitTypeId | UpgradeId, int] | None = None,
     planned_expansions: Sequence[PlannedExpansion] = (),
-    max_ignored_overrun: float = 0.25,
+    max_ignored_overrun_fraction: float = 0.25,
     unlock_fraction: float = 1.0,
     spendable_income_fraction: float = 0.5,
     solver: Solver = Solver.HIGHS,
-    found_by: Solver | None = None,
 ) -> BuildPlan:
     """The best plan for `reward` from `state`, over `horizon_seconds` on `grid`, each item whole for what `fluid_after`
-    gives, by `economy`, with `start_limits`, `max_ignored_overrun` and `unlock_fraction`, solved by `solver` and proven
-    best by `found_by`, `solver` unless given."""
-    items = TERRAN_MODEL.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
-    inputs = PlanInputs(
-        items=items,
-        model=TERRAN_MODEL,
-        edge_seconds=grid.edge_seconds(GameTime(seconds=horizon_seconds)),
-        state=state,
-        reward=reward,
+    gives, by `economy`, with `start_limits`, `planned_expansions`, `max_ignored_overrun_fraction`, `unlock_fraction`
+    and `spendable_income_fraction`, which `solver` proves the best."""
+    planner = StatePlanner(
+        GAME_DATA,
+        grid=grid,
+        fluid_after=fluid_after,
+        max_ignored_overrun_fraction=max_ignored_overrun_fraction,
+        unlock_fraction=unlock_fraction,
+        spendable_income_fraction=spendable_income_fraction,
+        solver=solver,
+    )
+    plan = planner.plan(
+        reward,
+        state,
+        horizon=GameTime(seconds=horizon_seconds),
         economy=economy,
         start_limits=start_limits or {},
         planned_expansions=planned_expansions,
-        fluid_after_seconds=fluid_after_seconds_of(items, fluid_after=fluid_after, state=state, economy=economy),
-        max_ignored_overrun=max_ignored_overrun,
-        unlock_fraction=unlock_fraction,
-        spendable_income_fraction=spendable_income_fraction,
+        time_limit=None,
+        node_limit=NODE_LIMIT,
     )
-    program = PlanProgram(inputs)
-    plan = program.solve(solver=solver, time_limit=None, node_limit=NODE_LIMIT, relative_gap=1e-4)
     assert plan is not None
     assert plan.solve_report.is_optimal
-    assert plan.solve_report.solver is (solver if found_by is None else found_by)
     return plan
+
+
+def count_whole_numbers(
+    state: PlannerState,
+    reward: Reward,
+    *,
+    horizon_seconds: float,
+    grid: TimeGrid = UNIFORM_2_SECOND_TIME_GRID,
+    fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
+    economy: EconomyModel = EconomyModel(),
+    unlock_fraction: float = 1.0,
+) -> int:
+    """How many whole numbers the program of a plan for `reward` from `state` holds, over `horizon_seconds` on `grid`,
+    each item whole for what `fluid_after` gives, by `economy` and with `unlock_fraction`."""
+    planner = StatePlanner(GAME_DATA, grid=grid, fluid_after=fluid_after, unlock_fraction=unlock_fraction)
+    program = planner._build_program(
+        reward,
+        state,
+        horizon=GameTime(seconds=horizon_seconds),
+        economy=economy,
+        expected_losses={},
+        start_limits={},
+        planned_expansions=(),
+    )
+    return program.linear_program.integral_count
 
 
 # What a townhall at a full base brings.

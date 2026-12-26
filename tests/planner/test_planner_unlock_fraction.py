@@ -1,20 +1,17 @@
 """The build planner's unlock fraction: how much of a requirement must be done before what needs it starts."""
 
-import math
-
 import pytest
 
 from planner_support import (
     TERRAN_MODEL,
     WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
+    count_whole_numbers,
     make_best_plan,
     make_game_start_state,
     start_seconds,
 )
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import BuildPlan, Reward, TimeGrid
-from sc2nachos.extensions.planner._plan_inputs import PlanInputs
-from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 
@@ -97,28 +94,18 @@ class TestUnlockFraction:
         """A starport needs a factory: whether one is done is a whole number in each interval a fluid factory can be
         done by, and none where every factory starts whole."""
         reward = Reward.from_unit_weights({UnitTypeId.MEDIVAC: 1.0}, half_life=None)
-        items = TERRAN_MODEL.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
         state = make_game_start_state(units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.BARRACKS: 1})
 
         def whole_numbers(factory_fluid_after: GameTime, *, unlock_fraction: float) -> int:
-            inputs = PlanInputs(
-                items=items,
-                model=TERRAN_MODEL,
-                edge_seconds=TimeGrid.uniform(GameTime(seconds=10)).edge_seconds(GameTime(seconds=100)),
-                state=state,
-                reward=reward,
+            return count_whole_numbers(
+                state,
+                reward,
+                horizon_seconds=100,
+                grid=TimeGrid.uniform(GameTime(seconds=10)),
+                fluid_after=lambda item: factory_fluid_after if item is UnitTypeId.FACTORY else GameTime.INFINITE,
                 economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
-                start_limits={},
-                planned_expansions=(),
-                fluid_after_seconds=[
-                    factory_fluid_after.seconds if item.unit_type is UnitTypeId.FACTORY else math.inf for item in items
-                ],
-                max_ignored_overrun=0.25,
                 unlock_fraction=unlock_fraction,
-                spendable_income_fraction=0.5,
             )
-            program = PlanProgram(inputs)
-            return program.linear_program.integral_count
 
         every_start_whole = whole_numbers(GameTime.INFINITE, unlock_fraction=0.0)
         assert whole_numbers(GameTime.INFINITE, unlock_fraction=1.0) == every_start_whole

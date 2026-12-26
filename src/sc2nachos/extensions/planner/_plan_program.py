@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, final
 import numpy as np
 
 from sc2nachos.extensions.planner._build_plan import BuildPlan, PlanInterval, PlanItem, PlanMoment, SolveReport
+from sc2nachos.extensions.planner._mule_income import MuleIncome
 from sc2nachos.extensions.planner._plan_constraints import PlanConstraints
 from sc2nachos.extensions.planner._plan_reward import PlanReward
 from sc2nachos.extensions.planner._plan_variables import PlanVariables
@@ -20,8 +21,9 @@ if TYPE_CHECKING:
 @final
 class PlanProgram:
     """The mixed-integer linear program of one plan from `inputs`, over the intervals between their `edge_seconds`. It
-    is put together of three parts: the variables, which `PlanVariables` adds, the constraints on them, which
-    `PlanConstraints` adds, and the reward, which `PlanReward` builds for `solve` to make the most of.
+    is put together of four parts: the variables, which `PlanVariables` adds, what the MULEs mine, which `MuleIncome`
+    counts from them, the constraints on them, which `PlanConstraints` adds, and the reward, which `PlanReward` builds
+    for `solve` to make the most of.
 
     What the program takes of the game is in `Planner`'s docstring. What that leaves out is beside its code: what
     workers bring in and when in `EconomyModel`, the MULEs and the scans kept in `MuleIncome`, and what a state that is
@@ -31,11 +33,12 @@ class PlanProgram:
     state of a type that is no item of the model's.
     """
 
-    __slots__ = ("_objective", "_variables")
+    __slots__ = ("_mule_income", "_objective", "_variables")
 
     def __init__(self, inputs: PlanInputs) -> None:
         self._variables = PlanVariables(inputs)
-        PlanConstraints(self._variables).add_to_program()
+        self._mule_income = MuleIncome(self._variables)
+        PlanConstraints(self._variables, self._mule_income).add_to_program()
         self._objective = PlanReward(self._variables).build_expression()
 
     @property
@@ -44,12 +47,29 @@ class PlanProgram:
         return self._variables.program
 
     def solve(
-        self, *, solver: Solver, time_limit: float | None, node_limit: int | None, relative_gap: float
+        self,
+        *,
+        solver: Solver,
+        time_limit: float | None,
+        node_limit: int | None,
+        relative_gap: float,
+        display: bool = False,
+        gurobi_threads: int = 1,
+        gurobi_presolve_with_highs: bool = True,
     ) -> BuildPlan | None:
         """The best plan `solver` finds within `time_limit` seconds and `node_limit` nodes, proven within
-        `relative_gap` of the best where it gets that far, or `None` if it finds none."""
+        `relative_gap` of the best where it gets that far, or `None` if it finds none. With `display` the solver prints
+        its log; Gurobi solves on `gurobi_threads` threads, and with `gurobi_presolve_with_highs` what HiGHS's presolve
+        leaves of the program."""
         solver_result = self._variables.program.maximize(
-            self._objective, solver=solver, time_limit=time_limit, node_limit=node_limit, relative_gap=relative_gap
+            self._objective,
+            solver=solver,
+            time_limit=time_limit,
+            node_limit=node_limit,
+            relative_gap=relative_gap,
+            display=display,
+            gurobi_threads=gurobi_threads,
+            gurobi_presolve_with_highs=gurobi_presolve_with_highs,
         )
         if solver_result.values is None:
             return None
@@ -73,15 +93,14 @@ class PlanProgram:
         variables = self._variables
         planned: list[tuple[int, int, PlanItem]] = []
         for index, item in enumerate(variables.inputs.items):
-            made = item.product
-            if made is None:
-                continue
             starts = variables.item_starts[index]
             whole = np.floor(values[starts.so_far.to_slice()] + 0.5)
             for interval, count in enumerate(np.diff(whole, prepend=0.0)):
                 start = variables.time_after(float(variables.edge_seconds[interval]))
                 is_fluid = not starts.is_whole[interval]
-                entry = PlanItem(product=made, start=start, duration=item.cost.time, is_fluid=is_fluid)
+                entry = PlanItem(
+                    product=item.product, kind=item.kind, start=start, duration=item.cost.time, is_fluid=is_fluid
+                )
                 planned += [(interval, index, entry)] * int(count)
         return tuple(entry for _, _, entry in sorted(planned, key=lambda entry: (entry[0], entry[1])))
 
@@ -110,9 +129,13 @@ class PlanProgram:
         minerals = values[variables.stocks.minerals.to_slice()]
         vespene = values[variables.stocks.vespene.to_slice()]
         # What is collected by each edge: nothing more at the first, then each interval's income over its length.
+        incomes = (
+            variables.mineral_income_per_second(self._mule_income.per_second),
+            variables.vespene_income_per_second(),
+        )
         minerals_collected, vespene_collected = (
             np.concatenate([[0.0], np.cumsum(income.values_at(values) * variables.interval_seconds)])
-            for income in variables.incomes_per_second()
+            for income in incomes
         )
         types_in_production = {completion_type for completion_type, _ in variables.unit_completion_seconds}
         unit_types = sorted(variables.item_index_by_unit_type.keys() | state.units.keys() | types_in_production)

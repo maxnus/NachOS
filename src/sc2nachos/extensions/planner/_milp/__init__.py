@@ -1,5 +1,5 @@
 """A mixed-integer linear program, built a run of rows at a time, and the solvers that solve it: HiGHS through SciPy,
-and Gurobi on what HiGHS's presolve leaves of it."""
+and Gurobi, by default on what HiGHS's presolve leaves of it."""
 
 from sc2nachos.extensions.planner._milp._gurobi import check_gurobi_starts
 from sc2nachos.extensions.planner._milp._linear_program import LinearProgram, RowExpression, VariableBlock

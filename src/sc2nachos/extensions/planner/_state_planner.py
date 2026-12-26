@@ -1,0 +1,285 @@
+"""The build planner without an api: what to make and when, from a state handed to it."""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Callable, Mapping, Sequence
+from types import MappingProxyType
+from typing import TYPE_CHECKING, final
+
+from sc2nachos.extensions.planner._economy_model import EconomyModel
+from sc2nachos.extensions.planner._milp import Solver, check_gurobi_starts
+from sc2nachos.extensions.planner._plan_inputs import PlanInputs, PlannedExpansion
+from sc2nachos.extensions.planner._plan_program import PlanProgram
+from sc2nachos.extensions.planner._terran_model import TerranModel
+from sc2nachos.extensions.planner._time_grid import TimeGrid
+from sc2nachos.gametime import GameTime
+from sc2nachos.ids import UnitTypeId
+
+if TYPE_CHECKING:
+    from sc2nachos.extensions.planner._build_plan import BuildPlan
+    from sc2nachos.extensions.planner._planner_state import PlannerState
+    from sc2nachos.extensions.planner._reward import Reward
+    from sc2nachos.extensions.planner._terran_model import ProductionItem
+    from sc2nachos.gamedata import GameData
+    from sc2nachos.ids import UpgradeId
+
+_NO_LOSSES: Mapping[UnitTypeId, int] = MappingProxyType({})
+_NO_LIMITS: Mapping[UnitTypeId | UpgradeId, int] = MappingProxyType({})
+
+
+@final
+class StatePlanner:
+    """The build planner without an api, for Terran: it plans from a `PlannerState` handed to it, by the game's data
+    alone. `Planner` reads the state of the game an api plays and hands it to one of these. Use it where there is no
+    game: to plan from a state made by hand, in a test, a benchmark, or a tool that works out a build order.
+
+    ```python
+    from sc2nachos.extensions.planner import StatePlanner
+    from sc2nachos.testing import load_game_data
+
+    planner = StatePlanner(load_game_data())
+    plan = planner.plan(reward, state)
+    ```
+
+    `game_data` is the game's data, an api's `data`, from which what Terran makes is read. Every other argument is
+    `Planner`'s, which says what each does and what the planner assumes of the game.
+
+    Raises `ValueError` for a `max_ignored_overrun_fraction`, an `unlock_fraction` or a `spendable_income_fraction`
+    outside 0 to 1, or a `gurobi_threads` below 1; and, for `Solver.GUROBI`, `ImportError` without gurobipy and highspy
+    installed and `RuntimeError` where Gurobi cannot start, as without a license.
+    """
+
+    __slots__ = (
+        "_fluid_after",
+        "_grid",
+        "_gurobi_presolve_with_highs",
+        "_gurobi_threads",
+        "_max_ignored_overrun_fraction",
+        "_model",
+        "_solver",
+        "_solver_display",
+        "_spendable_income_fraction",
+        "_unlock_fraction",
+    )
+
+    def __init__(
+        self,
+        game_data: GameData,
+        *,
+        grid: TimeGrid | None = None,
+        fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
+        max_ignored_overrun_fraction: float = 0.25,
+        unlock_fraction: float = 1.0,
+        spendable_income_fraction: float = 0.5,
+        solver: Solver = Solver.HIGHS,
+        solver_display: bool = False,
+        gurobi_threads: int = 1,
+        gurobi_presolve_with_highs: bool = True,
+    ) -> None:
+        if not 0 <= max_ignored_overrun_fraction <= 1:
+            raise ValueError(
+                f"the overrun ignored must be a fraction of an interval, 0 to 1, not {max_ignored_overrun_fraction}"
+            )
+        if not 0 <= unlock_fraction <= 1:
+            raise ValueError(f"the unlock fraction must be 0 to 1, not {unlock_fraction}")
+        if not 0 <= spendable_income_fraction <= 1:
+            raise ValueError(f"the spendable income fraction must be 0 to 1, not {spendable_income_fraction}")
+        if gurobi_threads < 1:
+            raise ValueError(f"Gurobi must run on a thread at least, not {gurobi_threads}")
+        if solver is Solver.GUROBI:
+            check_gurobi_starts()
+        self._grid = TimeGrid.doubling() if grid is None else grid
+        self._fluid_after = fluid_after
+        self._max_ignored_overrun_fraction = max_ignored_overrun_fraction
+        self._unlock_fraction = unlock_fraction
+        self._spendable_income_fraction = spendable_income_fraction
+        self._solver = solver
+        self._solver_display = solver_display
+        self._gurobi_threads = gurobi_threads
+        self._gurobi_presolve_with_highs = gurobi_presolve_with_highs
+        self._model = TerranModel(game_data)
+
+    @property
+    def grid(self) -> TimeGrid:
+        """The grid of time intervals plans start on."""
+        return self._grid
+
+    def plan(
+        self,
+        reward: Reward,
+        state: PlannerState,
+        *,
+        horizon: GameTime = GameTime(minutes=5),
+        economy: EconomyModel = EconomyModel(),
+        expected_losses: Mapping[UnitTypeId, int] = _NO_LOSSES,
+        start_limits: Mapping[UnitTypeId | UpgradeId, int] = _NO_LIMITS,
+        planned_expansions: Sequence[PlannedExpansion] = (),
+        time_limit: float | None = 3.0,
+        node_limit: int | None = None,
+        relative_gap: float = 1e-4,
+    ) -> BuildPlan | None:
+        """The plan worth the most by `reward` from `state`, or `None` if the solver finds no plan within its limits.
+
+        `planned_expansions` is what each expansion the bot means to take next brings, in the order it means to take
+        them: the mineral fields and the free geysers of each. A plan starts at most that many command centers, and
+        none by default. It stands for the `expansions` of `Planner.plan_now`, which reads these counts off the game.
+
+        Every other argument is that of `Planner.plan_now`, which says what each does.
+
+        Raises `ValueError` for what `Planner.plan_now` does.
+        """
+        if time_limit is not None and time_limit <= 0:
+            raise ValueError(f"a time limit must be above 0 seconds, not {time_limit}")
+        if node_limit is not None and node_limit <= 0:
+            raise ValueError(f"a node limit must be above 0, not {node_limit}")
+        if relative_gap < 0:
+            raise ValueError(f"the relative gap must not be negative, not {relative_gap}")
+        program = self._build_program(
+            reward,
+            state,
+            horizon=horizon,
+            economy=economy,
+            expected_losses=expected_losses,
+            start_limits=start_limits,
+            planned_expansions=planned_expansions,
+        )
+        return program.solve(
+            solver=self._solver,
+            time_limit=time_limit,
+            node_limit=node_limit,
+            relative_gap=relative_gap,
+            display=self._solver_display,
+            gurobi_threads=self._gurobi_threads,
+            gurobi_presolve_with_highs=self._gurobi_presolve_with_highs,
+        )
+
+    def _build_program(
+        self,
+        reward: Reward,
+        state: PlannerState,
+        *,
+        horizon: GameTime,
+        economy: EconomyModel,
+        expected_losses: Mapping[UnitTypeId, int],
+        start_limits: Mapping[UnitTypeId | UpgradeId, int],
+        planned_expansions: Sequence[PlannedExpansion],
+    ) -> PlanProgram:
+        """The program of the plan `plan` solves for the same arguments, not yet solved.
+
+        Raises `ValueError` for what `plan` does, but for a solve's limits.
+        """
+        if any(limit < 0 for limit in start_limits.values()):
+            raise ValueError(f"start limits must not be negative: {dict(start_limits)}")
+        items = self._model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
+        state = self._state_without_expected_losses(state, expected_losses)
+        inputs = PlanInputs(
+            items=items,
+            model=self._model,
+            edge_seconds=self._grid.edge_seconds(horizon),
+            state=state,
+            reward=reward,
+            economy=economy,
+            start_limits=start_limits,
+            planned_expansions=planned_expansions,
+            fluid_after_seconds=self._fluid_after_seconds_of(items, state=state, economy=economy),
+            max_ignored_overrun_fraction=self._max_ignored_overrun_fraction,
+            unlock_fraction=self._unlock_fraction,
+            spendable_income_fraction=self._spendable_income_fraction,
+        )
+        return PlanProgram(inputs)
+
+    def _state_without_expected_losses(
+        self, state: PlannerState, expected_losses: Mapping[UnitTypeId, int]
+    ) -> PlannerState:
+        """`state` without the units of `expected_losses`: how many of each type the bot expects to lose, each as the
+        type it counts as. Their supply is given back, the cap is lowered to what the units left provide, and no more
+        workers collect vespene than SCVs are left.
+
+        All else is the state's: what is in production, and the mineral fields and gas buildings, of which the state
+        does not say whose they are. An orbital command lost takes the least of the `orbital_command_energies` with it,
+        and a MULE lost the shortest of the `mule_times_left`.
+
+        Raises `ValueError` for a negative number, and for more of a type than the state has alive.
+        """
+        lost: dict[UnitTypeId, int] = {}
+        for unit_type, count in expected_losses.items():
+            if count < 0:
+                raise ValueError(f"expected losses must not be negative: {dict(expected_losses)}")
+            if count:
+                counted = self._model.unit_type_counted_as(unit_type)
+                lost[counted] = lost.get(counted, 0) + count
+        if not lost:
+            return state
+
+        units = dict(state.units)
+        unit_data = self._model.game_data.units
+        supply_used = state.supply_used
+        for unit_type, count in lost.items():
+            if count > units.get(unit_type, 0):
+                raise ValueError(
+                    f"the state has {units.get(unit_type, 0)} {unit_type.name} alive, fewer than the {count} expected "
+                    f"lost"
+                )
+            units[unit_type] -= count
+            supply_used -= unit_data[unit_type].supply_used * count
+        supply_cap = state.supply_cap
+        if any(unit_data[unit_type].supply_provided for unit_type in lost):
+            supply_provided = sum(unit_data[unit_type].supply_provided * count for unit_type, count in units.items())
+            supply_cap = min(supply_cap, supply_provided)
+        energies = state.orbital_command_energies
+        if energies is not None and (orbital_commands_lost := lost.get(UnitTypeId.ORBITAL_COMMAND, 0)):
+            energies = tuple(sorted(energies, reverse=True)[: len(energies) - orbital_commands_lost])
+        mules_left = max(len(state.mule_times_left) - lost.get(UnitTypeId.MULE, 0), 0)
+        return dataclasses.replace(
+            state,
+            units=units,
+            supply_used=max(supply_used, 0.0),
+            supply_cap=supply_cap,
+            vespene_collectors=min(state.vespene_collectors, units.get(UnitTypeId.SCV, 0)),
+            orbital_command_energies=energies,
+            mule_times_left=tuple(sorted(state.mule_times_left, reverse=True)[:mules_left]),
+        )
+
+    def _fluid_after_seconds_of(
+        self,
+        items: Sequence[ProductionItem],
+        *,
+        state: PlannerState,
+        economy: EconomyModel,
+        default_seconds_per_hundred_resources: float = 60.0,
+        min_default_seconds: float = 30.0,
+    ) -> tuple[float, ...]:
+        """The seconds from the plan's start after which each of `items` is fluid, starting in whole numbers until then:
+        what the planner's `fluid_after` returns for what it makes or researches, or where that is `None`, its default
+        for a plan from `state` by `economy`, as `Planner` says.
+
+        By default an item starts whole for `default_seconds_per_hundred_resources` for each 100 minerals and vespene it
+        costs at the income a game starts with, less in proportion at a higher income, but for `min_default_seconds` at
+        least. The income a game starts with is that of twelve workers on eight mineral fields, and the state's what
+        its SCVs mine if every one mines, with its orbital commands' MULEs, each by `economy`. A state that brings in
+        nothing counts as a game's start.
+
+        Raises `ValueError` for a negative time from `fluid_after`.
+        """
+        start_income = economy.minerals_mined_per_second(workers=12, mineral_fields=8, orbital_commands=0)
+        income = economy.minerals_mined_per_second(
+            workers=state.units.get(UnitTypeId.SCV, 0),
+            mineral_fields=state.mineral_fields,
+            orbital_commands=state.units.get(UnitTypeId.ORBITAL_COMMAND, 0),
+        )
+        start_income_fraction = min(1.0, start_income / income) if income > 0 else 1.0
+        seconds_per_hundred_resources = default_seconds_per_hundred_resources * start_income_fraction
+        seconds: list[float] = []
+        for item in items:
+            returned = None if self._fluid_after is None else self._fluid_after(item.product)
+            if returned is None:
+                by_cost = seconds_per_hundred_resources * (item.cost.minerals + item.cost.vespene) / 100
+                seconds.append(max(min_default_seconds, by_cost))
+            elif returned < GameTime.ZERO:
+                raise ValueError(
+                    f"fluid_after must not return a negative time, but returned {returned} for {item.name}"
+                )
+            else:
+                seconds.append(returned.seconds)
+        return tuple(seconds)

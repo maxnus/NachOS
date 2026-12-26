@@ -25,8 +25,8 @@ class WeightSegment:
     weight: float
     """What each unit of the segment is worth a second."""
     end_count: float = math.inf
-    """The count the segment ends at, where the next begins: above 0 and finite for every segment but the last, which
-    runs on, whatever it says."""
+    """The count the segment ends at, where the next begins: above 0. By default it ends at none, which only a curve's
+    last segment may. A last segment that ends at a count leaves each unit past it worth nothing."""
 
 
 @final
@@ -35,14 +35,16 @@ class WeightCurve:
     """What each further unit of a count is worth a second, less the more of them there are. It is made of segments,
     each a weight for every unit up to the count the segment ends at:
     `WeightCurve((WeightSegment(weight=1.0, end_count=30), WeightSegment(weight=0.3)))` makes each of the first 30 units
-    worth 1.0 a second and each one after worth 0.3. `constant` builds the usual ones.
+    worth 1.0 a second and each one after worth 0.3. With an `end_count` on the last segment too, each unit past that
+    count is worth nothing. `constant` builds the usual ones.
 
-    Raises `ValueError` for no segments, a weight above the one before it, a count not above the one before it, or a
-    segment but the last that ends at no count above 0.
+    Raises `ValueError` for no segments, a weight above the one before it, a count not above the one before it, a
+    segment that ends at no count above 0, one but the last that ends at none, or a last segment of a negative weight
+    that ends at a count, since the nothing past it is more.
     """
 
     segments: tuple[WeightSegment, ...]
-    """Its segments in order, the first from a count of none. The last runs on, whatever count it says it ends at."""
+    """Its segments in order, the first from a count of none."""
 
     def __post_init__(self) -> None:
         self._validate()
@@ -52,38 +54,58 @@ class WeightCurve:
         segments = self.segments
         if not segments:
             raise ValueError("a weight curve has no segments")
-        for segment in segments[:-1]:
-            if not 0 < segment.end_count < math.inf:
-                raise ValueError(
-                    f"every segment of a weight curve but the last must end at a count above 0, not {segment.end_count}"
-                )
-        for position, (earlier, later) in enumerate(itertools.pairwise(segments), start=1):
+        if not all(segment.end_count > 0 for segment in segments):
+            raise ValueError(f"every segment of a weight curve must end at a count above 0: {segments}")
+        if any(math.isinf(segment.end_count) for segment in segments[:-1]):
+            raise ValueError(f"every segment of a weight curve but the last must end at a count: {segments}")
+        for earlier, later in itertools.pairwise(segments):
             if later.weight > earlier.weight:
                 raise ValueError(f"a weight curve's weights must not rise: {later.weight} after {earlier.weight}")
-            if position < len(segments) - 1 and later.end_count <= earlier.end_count:
+            if later.end_count <= earlier.end_count:
                 raise ValueError(f"a weight curve's counts must rise: {later.end_count} after {earlier.end_count}")
+        last = segments[-1]
+        if last.weight < 0 and math.isfinite(last.end_count):
+            raise ValueError(
+                f"a weight curve's weights must not rise: nothing past {last.end_count} after {last.weight}"
+            )
 
     @classmethod
     def constant(cls, weight: float, *, end_count: float = math.inf) -> Self:
         """Every unit worth `weight` a second, however many there are. With an `end_count`, only each unit up to that
         count is, and none past it is worth anything: a count the bot wants, which a plan may fall short of."""
-        if math.isinf(end_count):
-            return cls((WeightSegment(weight=weight),))
+        return cls((WeightSegment(weight=weight, end_count=end_count),))
 
-        return cls((WeightSegment(weight=weight, end_count=end_count), WeightSegment(weight=0.0)))
+    @classmethod
+    def from_weights(cls, weights: float | WeightCurve) -> WeightCurve:
+        """`weights` as a curve, as a reward takes what units are worth: itself, or for a number, every unit worth that
+        much.
+
+        Raises `TypeError` for anything else, a list of segments among it."""
+        if isinstance(weights, WeightCurve):
+            return weights
+
+        if not isinstance(weights, (int, float, numbers.Real)):
+            raise TypeError(f"what units are worth is a number or a WeightCurve, not {weights!r}")
+        return cls.constant(float(weights))
 
     def worth_per_second_of_count(self, count: float, *, count_factor: float = 1.0) -> float:
         """What the curve makes `count` units worth a second, together. With a `count_factor`, each segment ends at
         its count times that: what a term's `count_factor` does to its curve."""
         worth = 0.0
         count_before = 0.0
-        for position, segment in enumerate(self.segments):
-            is_last = position == len(self.segments) - 1
+        for segment in self.segments:
             ends_at = segment.end_count * count_factor if math.isfinite(segment.end_count) else math.inf
-            count_within = count if is_last else min(count, ends_at)
+            count_within = min(count, ends_at)
             worth += segment.weight * max(count_within - count_before, 0.0)
             count_before = max(count_before, count_within)
         return worth
+
+    def segments_over_every_count(self) -> tuple[WeightSegment, ...]:
+        """Its segments, and after a last one that ends at a count, one that makes each unit past it worth nothing."""
+        if math.isinf(self.segments[-1].end_count):
+            return self.segments
+
+        return (*self.segments, WeightSegment(weight=0.0))
 
 
 @final
@@ -122,7 +144,7 @@ class RewardTerm:
     count_factor: Callable[[GameTime], float] | None = None
     """What every `end_count` of the curve is multiplied by at a game time between `start` and `end`, never negative,
     each unit's weight staying what it is; `None` for 1 throughout: it makes the term want more or fewer units as the
-    game goes on. It changes nothing in a curve of one segment, which ends at no count. A plan asks it as it does
+    game goes on. It changes nothing in a curve of one segment that ends at no count. A plan asks it as it does
     `time_factor`."""
     requirements: frozenset[UnitTypeId | UpgradeId] = frozenset()
     """What the term needs to be worth anything: each upgrade among them done, and of each unit type among them a
@@ -181,7 +203,7 @@ class RewardTerm:
             groups = units
         return cls(
             groups=groups,
-            weights=_weights_to_weight_curve(weights),
+            weights=WeightCurve.from_weights(weights),
             start=start,
             end=end,
             time_factor=time_factor,
@@ -316,18 +338,6 @@ class Reward:
 
         Raises `ValueError` for a factor that is negative or not finite."""
         return _factor_at(self.time_factor, time, "a reward's time factor")
-
-
-def _weights_to_weight_curve(weights: float | WeightCurve) -> WeightCurve:
-    """`weights` as a curve: itself, or for a number, every unit worth that much.
-
-    Raises `TypeError` for anything else, a list of segments among it."""
-    if isinstance(weights, WeightCurve):
-        return weights
-
-    if not isinstance(weights, (int, float, numbers.Real)):
-        raise TypeError(f"what units are worth is a number or a WeightCurve, not {weights!r}")
-    return WeightCurve.constant(float(weights))
 
 
 def _factor_at(factor_of: Callable[[GameTime], float] | None, time: GameTime, name: str) -> float:

@@ -14,6 +14,7 @@ from sc2nachos.ids import UnitTypeId, UpgradeId
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._milp import Solver
     from sc2nachos.extensions.planner._planner_state import PlannerState
+    from sc2nachos.extensions.planner._production_kind import ProductionKind
 
 
 @final
@@ -23,6 +24,9 @@ class PlanItem:
 
     product: UnitTypeId | UpgradeId
     """What to make: the unit type, or the upgrade to research."""
+    kind: ProductionKind
+    """How it is made, which says what a bot commands to start it: a unit a structure trains, a structure a worker
+    builds, an add-on, a structure's morph, or an upgrade to research."""
     start: GameTime
     """The game time the planner expects it to start at: the start of an interval of its grid."""
     duration: GameTime
@@ -147,6 +151,8 @@ class BuildPlan:
     Of plans worth the same to within the solver's gap, which one it is is the solver's choice. So it may start an item
     worth nothing to the reward, a unit that would not be done by the horizon, say, where nothing else needs what it
     costs.
+
+    Raises `ValueError` for no intervals: a plan runs from its `time` to a horizon after it.
     """
 
     time: GameTime
@@ -160,6 +166,14 @@ class BuildPlan:
     """What the plan is worth by the `Reward` it was planned for: what the solver made as large as it could."""
     solve_report: SolveReport
     """What the solver says of the solve: how near the best the plan is proven, and how long it took."""
+
+    def __post_init__(self) -> None:
+        self._validate()
+
+    def _validate(self) -> None:
+        """Raise `ValueError` for an invalid field."""
+        if not self.intervals:
+            raise ValueError("a plan has no intervals")
 
     def to_string(self) -> str:
         """The plan as text, for a log: a line that says from when to when it runs, what it is worth and how the solve
@@ -182,9 +196,6 @@ class BuildPlan:
             if report.is_optimal
             else f"within {report.gap:.1%} of the best after {report.seconds:.2f} s"
         )
-        if not self.intervals:
-            return f"plan from {self.time.to_string(0)}, reward {self.reward:.1f}, {solve}"
-
         horizon = self.intervals[-1].end
         units = ", ".join(f"{count:.3g} {unit_type.name}" for unit_type, count in self.units_at_horizon().items())
         return "\n".join(
@@ -197,10 +208,7 @@ class BuildPlan:
 
     def units_at_horizon(self, *, min_count: float = 0.05) -> dict[UnitTypeId, float]:
         """How many finished units of each type the plan expects alive at its horizon, without the types it expects
-        fewer than `min_count` of: by default 0.05, which leaves out those of none. Empty for a plan of no intervals."""
-        if not self.intervals:
-            return {}
-
+        fewer than `min_count` of: by default 0.05, which leaves out those of none."""
         units = self.intervals[-1].end.units
         return {unit_type: count for unit_type, count in units.items() if count >= min_count}
 
@@ -229,7 +237,7 @@ class BuildPlan:
         its interval, the planner's `spendable_income_fraction` of it, which has not come in yet at the interval's
         start. A bot's stock does not go below zero: it starts the item a little later in the interval, once it can
         pay."""
-        if not self.intervals or time > self.intervals[-1].end.time:
+        if time > self.intervals[-1].end.time:
             return None
 
         interval = self.interval_at(time)

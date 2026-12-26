@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import itertools
-import math
 import numbers
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -22,9 +21,9 @@ _VESPENE_PER_THIRD_COLLECTOR_SECOND: Final = 0.5666666666666667
 # An orbital command's MULEs (stated): a MULE costs 50 energy and mines 225 minerals, and an orbital command gains
 # 0.7875 energy a second, the energy of a MULE in 63.5 seconds.
 _MINERALS_MINED_BY_A_MULE: Final = 225
-_ENERGY_COST_OF_A_MULE: Final = 50
-_ENERGY_GAINED_PER_SECOND: Final = 0.7875
-MULE_MINING_SECONDS: Final = _ENERGY_COST_OF_A_MULE / _ENERGY_GAINED_PER_SECOND
+ENERGY_COST_OF_A_MULE: Final = 50
+ENERGY_GAINED_PER_SECOND: Final = 0.7875
+MULE_MINING_SECONDS: Final = ENERGY_COST_OF_A_MULE / ENERGY_GAINED_PER_SECOND
 """How long a MULE is counted as mining: the 63.5 seconds its energy takes to gain, a second less than it lives, so
 that MULEs called as soon as their energy is there mine without a pause."""
 MULE_MINERALS_PER_MINING_SECOND: Final = _MINERALS_MINED_BY_A_MULE / MULE_MINING_SECONDS
@@ -74,8 +73,10 @@ class EconomyModel:
     energy it has at most (stated)."""
     initial_harvest_delay: GameTime = GameTime(seconds=3)
     """How long a worker brings in nothing when it starts to mine or to collect: by default 3 seconds, about what a
-    worker moved between minerals and vespene loses (in game). A new worker pays it, a worker moved between minerals
-    and vespene, and a builder back from its structure."""
+    worker moved between minerals and vespene loses (in game). A worker moved between the two pays it, a builder back
+    from its structure, and a new worker too. A new worker at its own base loses nothing (in game); the plan charges
+    it all the same, since telling a new worker from a moved one takes a variable for each tier of workers in each
+    interval."""
     builder_walk_time: Callable[[UnitTypeId], GameTime | None] | None = None
     """How long a worker walks to build a structure, and as long back: a function that takes the structure's unit type
     and returns the time, or `None` for the default, which is `new_base_walk_time` to a townhall and 3 seconds to any
@@ -149,37 +150,6 @@ class EconomyModel:
             )
 
         return returned
-
-    def seconds_until_each_mule(self, *, energy: float, until_seconds: float) -> tuple[float, ...]:
-        """The seconds from now at which an orbital command that has `energy` now has the energy of each further MULE
-        or scan: of its first at 50 energy, of its second at 100, and so on, for those before `until_seconds`. It
-        gains `mule_energy_fraction` of 0.7875 energy a second for them (stated). None with a fraction of 0."""
-        gained_per_second = self.mule_energy_fraction * _ENERGY_GAINED_PER_SECOND
-        if gained_per_second <= 0:
-            return ()
-
-        seconds = (
-            max(number * _ENERGY_COST_OF_A_MULE - energy, 0.0) / gained_per_second for number in itertools.count(1)
-        )
-        return tuple(itertools.takewhile(lambda second: second < until_seconds, seconds))
-
-    def mule_mining_windows(self, *, energy: float, until_seconds: float) -> tuple[tuple[float, float], ...]:
-        """When the MULEs of an orbital command that has `energy` now mine, if it keeps no scan: each stretch of
-        mining as its start and its end, in seconds from now, for the stretches that start before `until_seconds`.
-
-        It calls a MULE each time `seconds_until_each_mule` gives, and the MULE mines for `MULE_MINING_SECONDS`. With
-        all the energy for MULEs, those called as their energy is gained mine one after another, and are one stretch
-        without an end.
-        """
-        calls = self.seconds_until_each_mule(energy=energy, until_seconds=until_seconds)
-        if self.mule_energy_fraction < 1:
-            return tuple((call, call + MULE_MINING_SECONDS) for call in calls)
-
-        called_from_energy_it_has = max(math.ceil(energy / _ENERGY_COST_OF_A_MULE), 1) - 1
-        windows = [(call, call + MULE_MINING_SECONDS) for call in calls[:called_from_energy_it_has]]
-        if len(calls) > called_from_energy_it_has:
-            windows.append((calls[called_from_energy_it_has], math.inf))
-        return tuple(windows)
 
 
 def rate_tiers(rates: Sequence[float]) -> tuple[tuple[int, float], ...]:

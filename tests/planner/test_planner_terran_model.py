@@ -3,6 +3,7 @@
 import pytest
 
 from planner_support import TERRAN_MODEL
+from sc2nachos.extensions.planner import ProductionKind
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.match import Race
 
@@ -91,6 +92,24 @@ class TestTerranModel:
         assert orbital.producers == {UnitTypeId.COMMAND_CENTER}
         assert orbital.supply_provided == 0.0
         assert (orbital.cost.minerals, orbital.build_seconds) == (150.0, 25.0)
+
+    def test_an_item_is_of_the_kind_its_product_is_made_by(self) -> None:
+        items = TERRAN_MODEL.items_for(
+            unit_types=[UnitTypeId.MARINE, UnitTypeId.ORBITAL_COMMAND], upgrades=[UpgradeId.STIMPACK]
+        )
+        kinds = {item.product: item.kind for item in items}
+        assert kinds == {
+            UnitTypeId.SCV: ProductionKind.TRAIN,
+            UnitTypeId.MARINE: ProductionKind.TRAIN,
+            UnitTypeId.COMMAND_CENTER: ProductionKind.BUILD,
+            UnitTypeId.SUPPLY_DEPOT: ProductionKind.BUILD,
+            UnitTypeId.REFINERY: ProductionKind.BUILD,
+            UnitTypeId.BARRACKS: ProductionKind.BUILD,
+            UnitTypeId.TECH_LAB_BARRACKS: ProductionKind.ADD_ON,
+            UnitTypeId.REACTOR_BARRACKS: ProductionKind.ADD_ON,
+            UnitTypeId.ORBITAL_COMMAND: ProductionKind.MORPH,
+            UpgradeId.STIMPACK: ProductionKind.RESEARCH,
+        }
 
     @pytest.mark.parametrize("unit_type", [UnitTypeId.ZERGLING, UnitTypeId.MULE, UnitTypeId.AUTO_TURRET])
     def test_a_type_terran_does_not_make_raises(self, unit_type: UnitTypeId) -> None:

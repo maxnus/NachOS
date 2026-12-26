@@ -36,7 +36,7 @@ from sc2nachos import (
     run_from_command_line,
 )
 from sc2nachos.events import EventPriority, OwnConstructionFinishedEvent, TurnEvent
-from sc2nachos.extensions.planner import Planner, Reward, RewardTerm, WeightCurve
+from sc2nachos.extensions.planner import Planner, ProductionKind, Reward, RewardTerm, WeightCurve
 from sc2nachos.extensions.speed_mining import SpeedMining
 from sc2nachos.gametime import TimeCurve
 
@@ -113,21 +113,20 @@ class Budget:
         self.left = api.budget
 
     def start_plan_item(self, item: PlanItem) -> bool:
-        """Start `item`, by whichever command makes its product."""
+        """Start `item`, by the command for its kind."""
         product = item.product
         if isinstance(product, UpgradeId):
             return self.research(product)
 
-        if product is UnitTypeId.ORBITAL_COMMAND:
-            return self.morph_to_orbital_command()
-
-        if product in UnitType.AnyAddOn.type_ids:
-            return self.build_add_on(product)
-
-        if UnitTypeId.SCV in api.data.units[product].producers:
-            return self.build_structure(product)
-
-        return self.train(product)
+        match item.kind:
+            case ProductionKind.BUILD:
+                return self.build_structure(product)
+            case ProductionKind.ADD_ON:
+                return self.build_add_on(product)
+            case ProductionKind.MORPH:
+                return self.morph(product)
+            case _:
+                return self.train(product)
 
     def train(self, unit_type: UnitTypeId) -> bool:
         """Train a `unit_type` at a finished structure with room in its queue, one with a tech lab for a unit that
@@ -148,14 +147,18 @@ class Budget:
         min(producers, key=lambda producer: producer.has_tech_lab).train(unit_type)
         return True
 
-    def morph_to_orbital_command(self) -> bool:
-        """Morph an idle command center into an orbital command."""
-        row = api.data.units[UnitTypeId.ORBITAL_COMMAND]
-        command_centers = api.units.own.of_type(UnitType.CommandCenter).complete.idle.filter(_unit_is_free)
-        if not command_centers or not api.is_unlocked(UnitTypeId.ORBITAL_COMMAND) or not self._try_pay_for(row.cost):
+    def morph(self, unit_type: UnitTypeId) -> bool:
+        """Morph an idle structure into a `unit_type`, as a command center into an orbital command."""
+        row = api.data.units[unit_type]
+        morph_ability = row.creation_ability
+        structures = api.units.own.of_type(row.producers).complete.idle.filter(_unit_is_free)
+        if morph_ability is None or not structures or not api.is_unlocked(unit_type):
             return False
 
-        command_centers[0].command(AbilityId.COMMAND_CENTER_MORPH_ORBITAL_COMMAND)
+        if not self._try_pay_for(row.cost):
+            return False
+
+        structures[0].command(morph_ability)
         return True
 
     def build_add_on(self, add_on_type: UnitTypeId) -> bool:
@@ -218,7 +221,7 @@ class PlanFollower:
     def follow_plan(self, _: TurnEvent) -> None:
         """Plan again if it is time to, then start what is due of the plan: the items planned to start by
         `START_EARLY_BY` from now, which come first, since a plan lists its items in the order they start."""
-        if api.time >= self.next_plan_time and not _production_ordered_but_not_shown():
+        if api.time >= self.next_plan_time and not api.extensions.planner.has_production_not_shown():
             self._plan()
         due_by = api.time + START_EARLY_BY
         due = list(itertools.takewhile(lambda item: item.start <= due_by, self.items_left))
@@ -238,17 +241,6 @@ class PlanFollower:
 
         logger.info("{}", plan.to_string())
         self.items_left = list(plan.items)
-
-
-def _production_ordered_but_not_shown() -> bool:
-    """Whether a command that costs something went out to a unit of this player's lately and the observation may not
-    show it yet, so that the planner's state would leave it out and a new plan make it again."""
-    abilities = api.data.abilities
-    return any(
-        (row := abilities.get(command.ability)) is not None and (row.cost.minerals or row.cost.vespene)
-        for unit in api.units.own
-        for command in unit.pending_commands
-    )
 
 
 def _expansions_to_take() -> list[Expansion]:
@@ -311,13 +303,13 @@ def _site_for_structure(unit_type: UnitTypeId) -> Point | Unit[Any] | None:
 def _free_geyser() -> Unit[Any] | None:
     """A geyser with vespene left at a base with a finished townhall of this player's, with no gas building on it and
     none ordered."""
-    taken = {building.position for building in api.units.gas_buildings} | _geysers_ordered_built_on()
+    ordered_built_on = _geysers_ordered_built_on()
     for expansion in api.expansions:
         townhall = expansion.townhall
         if townhall is None or not townhall.is_own or not townhall.is_complete:
             continue
-        for geyser in expansion.geysers:
-            if geyser.position not in taken and geyser.vespene_contents > 0:
+        for geyser in expansion.free_geysers:
+            if geyser.position not in ordered_built_on and geyser.vespene_contents > 0:
                 return geyser
 
     return None
@@ -402,7 +394,7 @@ def _has_attack_aimed_near(unit: OwnUnit[Any], target: Point) -> bool:
     """Whether an attack among `unit`'s orders, queued ones included, is aimed within `SAME_TARGET_WITHIN` of `target`.
     Such a unit is not commanded again: to clear the site of a structure about to go up, the game puts a move ahead of
     the orders of a unit standing on it, which a new command replaces, and the game gives the build up once the unit has
-    stood there about 3.6 seconds (in game)."""
+    stood there a few seconds (in game)."""
     for order in unit.orders:
         aimed_at = order.known_target
         if isinstance(aimed_at, Unit):

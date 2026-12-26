@@ -23,17 +23,21 @@ class TestReward:
                 WeightSegment(weight=0.5, end_count=5),
                 WeightSegment(weight=0.0),
             ],
+            [WeightSegment(weight=1.0, end_count=10), WeightSegment(weight=0.5, end_count=10)],
+            [WeightSegment(weight=1.0, end_count=10), WeightSegment(weight=-0.5, end_count=20)],
         ],
-        ids=["no segments", "a weight rising", "a count falling"],
+        ids=["no segments", "a weight rising", "a count falling", "the last count not rising", "nothing after less"],
     )
     def test_a_curve_that_is_not_concave_raises(self, segments: list[WeightSegment]) -> None:
         with pytest.raises(ValueError, match="weight curve"):
             WeightCurve(tuple(segments))
 
-    def test_the_last_segments_count_is_ignored(self) -> None:
-        curve = WeightCurve((WeightSegment(weight=1.0, end_count=30), WeightSegment(weight=0.5, end_count=0)))
+    def test_each_unit_past_the_count_the_last_segment_ends_at_is_worth_nothing(self) -> None:
+        curve = WeightCurve((WeightSegment(weight=1.0, end_count=30), WeightSegment(weight=0.5, end_count=40)))
 
-        assert curve.worth_per_second_of_count(40) == pytest.approx(30.0 + 0.5 * 10)
+        assert curve.worth_per_second_of_count(35) == pytest.approx(30.0 + 0.5 * 5)
+        assert curve.worth_per_second_of_count(50) == pytest.approx(30.0 + 0.5 * 10)
+        assert curve.worth_per_second_of_count(50, count_factor=0.5) == pytest.approx(15.0 + 0.5 * 5)
 
     def test_two_curves_of_the_same_segments_are_equal_and_hash_alike(self) -> None:
         segments = (WeightSegment(weight=1.0, end_count=3), WeightSegment(weight=0.5))
@@ -48,9 +52,7 @@ class TestReward:
 
     def test_a_constant_curve_is_one_weight_and_one_up_to_a_count_nothing_past_it(self) -> None:
         assert WeightCurve.constant(2.0) == WeightCurve((WeightSegment(weight=2.0),))
-        assert WeightCurve.constant(2.0, end_count=8) == WeightCurve(
-            (WeightSegment(weight=2.0, end_count=8), WeightSegment(weight=0.0))
-        )
+        assert WeightCurve.constant(2.0, end_count=8) == WeightCurve((WeightSegment(weight=2.0, end_count=8),))
         assert WeightCurve.constant(2.0, end_count=math.inf) == WeightCurve.constant(2.0)
 
     def test_a_curve_makes_each_unit_of_a_count_worth_its_segments_weight(self) -> None:
@@ -59,7 +61,7 @@ class TestReward:
             (
                 WeightSegment(weight=1.0, end_count=30),
                 WeightSegment(weight=0.3, end_count=50),
-                WeightSegment(weight=0.1, end_count=60),
+                WeightSegment(weight=0.1),
             )
         )
         assert curve.worth_per_second_of_count(0) == 0.0
@@ -74,11 +76,16 @@ class TestReward:
         assert curve.worth_per_second_of_count(40, count_factor=0.5) == pytest.approx(15.0 + 0.3 * 25)
         assert curve.worth_per_second_of_count(40, count_factor=2.0) == pytest.approx(40.0)
 
-    @pytest.mark.parametrize("end_count", [math.inf, 0.0, -1.0], ids=["none", "0", "below 0"])
+    @pytest.mark.parametrize("end_count", [math.inf, 0.0, -1.0, math.nan], ids=["none", "0", "below 0", "no number"])
     def test_a_segment_but_the_last_that_ends_at_no_count_above_0_raises(self, end_count: float) -> None:
         segments = (WeightSegment(weight=1.0, end_count=end_count), WeightSegment(weight=0.5))
-        with pytest.raises(ValueError, match="must end at a count above 0"):
+        with pytest.raises(ValueError, match="must end at a count"):
             WeightCurve(segments)
+
+    @pytest.mark.parametrize("end_count", [0.0, -1.0, math.nan], ids=["0", "below 0", "no number"])
+    def test_a_last_segment_that_ends_at_a_count_not_above_0_raises(self, end_count: float) -> None:
+        with pytest.raises(ValueError, match="must end at a count above 0"):
+            WeightCurve((WeightSegment(weight=1.0, end_count=end_count),))
 
     @pytest.mark.parametrize(
         "weight", [np.float64(2.0), np.float32(2.0), np.int64(2)], ids=["float64", "float32", "int64"]

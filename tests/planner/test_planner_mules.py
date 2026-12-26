@@ -8,9 +8,8 @@ import pytest
 
 from planner_support import (
     START_LIMITS_OF_NO_ECONOMY_STRUCTURES,
-    TERRAN_MODEL,
-    UNIFORM_2_SECOND_TIME_GRID,
     WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
+    count_whole_numbers,
     make_best_plan,
     make_game_start_state,
     minerals_collected_by,
@@ -20,8 +19,7 @@ from planner_support import (
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import BuildPlan, EconomyModel, PlannerState, Reward, UnitCompletion
 from sc2nachos.extensions.planner._economy_model import MULE_MINING_SECONDS
-from sc2nachos.extensions.planner._plan_inputs import PlanInputs
-from sc2nachos.extensions.planner._plan_program import PlanProgram
+from sc2nachos.extensions.planner._mule_schedule import MuleSchedule
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 _ONE_FOR_EACH_ORBITAL_COMMAND = Reward.from_unit_weights({UnitTypeId.ORBITAL_COMMAND: 1.0}, half_life=None)
@@ -62,43 +60,53 @@ def _plan_over_220_seconds(
     )
 
 
+def _mining_window_seconds(economy: EconomyModel, *, energy: float) -> list[tuple[float, float]]:
+    """When the MULEs of an orbital command with `energy` mine by `economy`, of those that start within 300 seconds:
+    each stretch as the seconds it starts and ends at."""
+    windows = MuleSchedule(economy).mule_mining_windows(energy=energy, until_seconds=300)
+    return [(window.start_seconds, window.end_seconds) for window in windows]
+
+
 class TestMuleEnergy:
     def test_a_new_orbital_command_has_the_energy_of_a_mule_at_once_and_of_the_next_63_seconds_later(self) -> None:
-        assert EconomyModel().seconds_until_each_mule(energy=50, until_seconds=200) == pytest.approx(
+        assert MuleSchedule(EconomyModel()).seconds_until_each_mule(energy=50, until_seconds=200) == pytest.approx(
             [0.0, MULE_MINING_SECONDS, 2 * MULE_MINING_SECONDS, 3 * MULE_MINING_SECONDS]
         )
 
     def test_with_half_the_energy_for_mules_the_next_takes_twice_as_long(self) -> None:
         half = EconomyModel(mule_energy_fraction=0.5)
-        assert half.seconds_until_each_mule(energy=50, until_seconds=300) == pytest.approx(
+        assert MuleSchedule(half).seconds_until_each_mule(energy=50, until_seconds=300) == pytest.approx(
             [0.0, 2 * MULE_MINING_SECONDS, 4 * MULE_MINING_SECONDS]
         )
 
     def test_energy_an_orbital_command_has_counts_in_full_whatever_the_fraction_for_mules(self) -> None:
         """120 energy is two MULEs at once, and the 30 the third lacks takes 38 seconds, or 76 at half the share."""
-        assert EconomyModel().seconds_until_each_mule(energy=120, until_seconds=100) == pytest.approx(
+        assert MuleSchedule(EconomyModel()).seconds_until_each_mule(energy=120, until_seconds=100) == pytest.approx(
             [0.0, 0.0, 30 / 0.7875]
         )
         half = EconomyModel(mule_energy_fraction=0.5)
-        assert half.seconds_until_each_mule(energy=120, until_seconds=100) == pytest.approx([0.0, 0.0, 60 / 0.7875])
+        assert MuleSchedule(half).seconds_until_each_mule(energy=120, until_seconds=100) == pytest.approx(
+            [0.0, 0.0, 60 / 0.7875]
+        )
 
     def test_with_no_energy_for_mules_an_orbital_command_never_has_that_of_one(self) -> None:
-        assert EconomyModel(mule_energy_fraction=0.0).seconds_until_each_mule(energy=200, until_seconds=300) == ()
+        assert (
+            MuleSchedule(EconomyModel(mule_energy_fraction=0.0)).seconds_until_each_mule(energy=200, until_seconds=300)
+            == ()
+        )
 
     def test_with_all_the_energy_for_mules_those_called_as_it_is_gained_mine_without_a_pause(self) -> None:
         """One stretch without an end, after a stretch each for the MULEs called at once with energy it has."""
-        assert EconomyModel().mule_mining_windows(energy=50, until_seconds=300) == ((0.0, math.inf),)
-        assert EconomyModel().mule_mining_windows(energy=25, until_seconds=300) == (
-            (pytest.approx(25 / 0.7875), math.inf),
-        )
-        assert EconomyModel().mule_mining_windows(energy=120, until_seconds=300) == (
+        assert _mining_window_seconds(EconomyModel(), energy=50) == [(0.0, math.inf)]
+        assert _mining_window_seconds(EconomyModel(), energy=25) == [(pytest.approx(25 / 0.7875), math.inf)]
+        assert _mining_window_seconds(EconomyModel(), energy=120) == [
             (0.0, pytest.approx(MULE_MINING_SECONDS)),
             (0.0, pytest.approx(MULE_MINING_SECONDS)),
             (pytest.approx(30 / 0.7875), math.inf),
-        )
+        ]
 
     def test_with_a_fraction_of_the_energy_for_mules_each_mines_for_63_seconds_and_the_next_comes_later(self) -> None:
-        windows = EconomyModel(mule_energy_fraction=0.5).mule_mining_windows(energy=50, until_seconds=300)
+        windows = _mining_window_seconds(EconomyModel(mule_energy_fraction=0.5), energy=50)
         assert [second for window in windows for second in window] == pytest.approx(
             [
                 0.0,
@@ -111,7 +119,7 @@ class TestMuleEnergy:
         )
 
     def test_with_no_energy_for_mules_none_mines(self) -> None:
-        assert EconomyModel(mule_energy_fraction=0.0).mule_mining_windows(energy=200, until_seconds=300) == ()
+        assert _mining_window_seconds(EconomyModel(mule_energy_fraction=0.0), energy=200) == []
 
 
 class TestMulesInAPlan:
@@ -289,27 +297,19 @@ class TestMulesInAPlan:
         """Over 120 seconds of 2-second intervals, an orbital command the plan starts is done 26 seconds in at the
         earliest: one whole number for each edge from there at which it could be done before the state has kept every
         scan, 13 edges up to 50 seconds and 19 up to 62."""
-        reward = _ONE_FOR_EACH_ORBITAL_COMMAND
-        items = TERRAN_MODEL.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
+        state = _make_state_without_scvs(
+            units={UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.ORBITAL_COMMAND: 1, UnitTypeId.BARRACKS: 1},
+            orbital_command_energies=energies,
+        )
 
         def whole_numbers(economy: EconomyModel) -> int:
-            inputs = PlanInputs(
-                items=items,
-                model=TERRAN_MODEL,
-                edge_seconds=UNIFORM_2_SECOND_TIME_GRID.edge_seconds(GameTime(seconds=120)),
-                state=_make_state_without_scvs(
-                    units={UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.ORBITAL_COMMAND: 1, UnitTypeId.BARRACKS: 1},
-                    orbital_command_energies=energies,
-                ),
-                reward=reward,
+            return count_whole_numbers(
+                state,
+                _ONE_FOR_EACH_ORBITAL_COMMAND,
+                horizon_seconds=120,
+                fluid_after=lambda _: GameTime.ZERO,
                 economy=economy,
-                start_limits={},
-                planned_expansions=(),
-                fluid_after_seconds=[0.0] * len(items),
-                max_ignored_overrun=0.25,
                 unlock_fraction=0.0,
-                spendable_income_fraction=0.5,
             )
-            return PlanProgram(inputs).linear_program.integral_count
 
         assert whole_numbers(EconomyModel(scans_kept=scans_kept)) - whole_numbers(EconomyModel()) == whole_numbers_added

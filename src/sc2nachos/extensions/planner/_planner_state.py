@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, final
+from typing import final
 
 from sc2nachos.gamedata import Resources
 from sc2nachos.gametime import GameTime
 from sc2nachos.ids import UnitTypeId, UpgradeId
-
-if TYPE_CHECKING:
-    from sc2nachos.extensions.planner._terran_model import TerranModel
 
 
 @final
@@ -78,15 +74,15 @@ class PlannerState:
     """The game time it was taken at, from which the plan's times count."""
     resources: Resources
     """The minerals and vespene in stock."""
-    collected_resources: Resources = Resources(0.0, 0.0)
+    collected_resources: Resources = Resources.ZERO
     """The minerals and vespene collected in the game so far, as its score counts them. A plan adds what it expects to
     collect to it, for `BuildPlan.measure_deviation` to hold a later state's against: nothing by default, which serves a
     state made by hand as long as the later one's counts from there too."""
     supply_used: float
     """The supply taken, by units alive and in production."""
     supply_cap: float
-    """The supply cap, up to the game's limit. Where it is below `supply_used`, after a supply depot was lost, say, a
-    plan starts nothing that takes supply until it has raised the cap to what is taken with it."""
+    """The supply cap, up to the game's limit, `Supply.LIMIT`. Where it is below `supply_used`, after a supply depot
+    was lost, say, a plan starts nothing that takes supply until it has raised the cap to what is taken with it."""
     units: Mapping[UnitTypeId, int]
     """The number of this player's finished units alive counted as each type, those inside a gas building or a
     transport included, which the observation leaves out."""
@@ -103,10 +99,9 @@ class PlannerState:
     mineral_fields: int = 0
     """The mineral fields left at bases with a finished townhall of this player's."""
     mineral_field_contents: tuple[float, ...] | None = None
-    """The minerals left in each of the `mineral_fields`, the most first, infinite for a field the game reports no
-    minerals of. A plan takes each field to run out once that much is mined from it, with every worker it takes
-    mining it from the plan's start. `None` for a state that does not say, as one made by hand: its fields then never
-    run out."""
+    """The minerals left in each of the `mineral_fields`, the most first. A plan takes each field to run out once that
+    much is mined from it, with every worker it takes mining it from the plan's start. `None` for a state that does
+    not say, as one made by hand: its fields then never run out."""
     gas_buildings_with_vespene: int = 0
     """This player's finished gas buildings with vespene left."""
     vespene_collectors: int = 0
@@ -141,53 +136,3 @@ class PlannerState:
                 f"mineral_field_contents holds the minerals of {len(contents)} fields, but mineral_fields is "
                 f"{self.mineral_fields}"
             )
-
-    def without_expected_losses(self, expected_losses: Mapping[UnitTypeId, int], *, model: TerranModel) -> PlannerState:
-        """This state without the units of `expected_losses`: how many of each type the bot expects to lose, each as
-        the type it counts as by `model`. Their supply is given back, the cap is lowered to what the units left
-        provide, and no more workers collect vespene than SCVs are left.
-
-        All else is this state's: what is in production, and the mineral fields and gas buildings, of which the state
-        does not say whose they are. An orbital command lost takes the least of the `orbital_command_energies` with it,
-        and a MULE lost the shortest of the `mule_times_left`. `Planner.plan_now` calls it for its `expected_losses`,
-        with the planner's own model.
-
-        Raises `ValueError` for a negative number, and for more of a type than the state has alive."""
-        lost: dict[UnitTypeId, int] = {}
-        for unit_type, count in expected_losses.items():
-            if count < 0:
-                raise ValueError(f"expected losses must not be negative: {dict(expected_losses)}")
-            if count:
-                counted = model.unit_type_counted_as(unit_type)
-                lost[counted] = lost.get(counted, 0) + count
-        if not lost:
-            return self
-
-        units = dict(self.units)
-        unit_data = model.game_data.units
-        supply_used = self.supply_used
-        for unit_type, count in lost.items():
-            if count > units.get(unit_type, 0):
-                raise ValueError(
-                    f"the state has {units.get(unit_type, 0)} {unit_type.name} alive, fewer than the {count} expected "
-                    f"lost"
-                )
-            units[unit_type] -= count
-            supply_used -= unit_data[unit_type].supply_used * count
-        supply_cap = self.supply_cap
-        if any(unit_data[unit_type].supply_provided for unit_type in lost):
-            supply_provided = sum(unit_data[unit_type].supply_provided * count for unit_type, count in units.items())
-            supply_cap = min(supply_cap, supply_provided)
-        energies = self.orbital_command_energies
-        if energies is not None and (orbital_commands_lost := lost.get(UnitTypeId.ORBITAL_COMMAND, 0)):
-            energies = tuple(sorted(energies, reverse=True)[: len(energies) - orbital_commands_lost])
-        mules_left = max(len(self.mule_times_left) - lost.get(UnitTypeId.MULE, 0), 0)
-        return dataclasses.replace(
-            self,
-            units=units,
-            supply_used=max(supply_used, 0.0),
-            supply_cap=supply_cap,
-            vespene_collectors=min(self.vespene_collectors, units.get(UnitTypeId.SCV, 0)),
-            orbital_command_energies=energies,
-            mule_times_left=tuple(sorted(self.mule_times_left, reverse=True)[:mules_left]),
-        )

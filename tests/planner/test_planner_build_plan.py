@@ -8,46 +8,59 @@ import pytest
 
 from planner_support import TERRAN_MODEL, make_best_plan, make_game_start_state, start_seconds, whole_over_any_horizon
 from sc2nachos import GameTime, Resources
-from sc2nachos.extensions.planner import BuildPlan, PlanInterval, PlanItem, PlanMoment, Reward, Solver, SolveReport
+from sc2nachos.extensions.planner import (
+    BuildPlan,
+    PlanInterval,
+    PlanItem,
+    PlanMoment,
+    ProductionKind,
+    Reward,
+    Solver,
+    SolveReport,
+)
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
-# A plan that starts one barracks, 30 seconds after it was made at the game's start.
-_A_PLAN_OF_ONE_BARRACKS = BuildPlan(
-    time=GameTime.ZERO,
-    items=(
-        PlanItem(
-            product=UnitTypeId.BARRACKS, start=GameTime(seconds=30), duration=GameTime(steps=1040), is_fluid=False
-        ),
-    ),
-    intervals=(),
-    reward=0.0,
-    solve_report=SolveReport(gap=0.0, is_optimal=True, seconds=0.0, solver=Solver.HIGHS),
+# A game 30 seconds in that has collected 600 minerals and 50 vespene, with ten marines and Stimpack.
+_STATE_AT_30_SECONDS = make_game_start_state(
+    time=GameTime(seconds=30),
+    collected_resources=Resources(600.0, 50.0),
+    units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.MARINE: 10},
+    upgrades=frozenset({UpgradeId.STIMPACK}),
 )
 
 
-class TestPlan:
-    def test_the_interval_at_a_time_is_the_one_from_its_start_to_before_its_end(self) -> None:
-        state = make_game_start_state(time=GameTime(seconds=30))
-        plan = make_best_plan(
-            state, Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14
-        )
+@pytest.fixture(scope="module")
+def plan_of_scvs_from_30_seconds() -> BuildPlan:
+    """The best plan for SCVs over the 14 seconds from `_STATE_AT_30_SECONDS`."""
+    reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
+    return make_best_plan(_STATE_AT_30_SECONDS, reward, horizon_seconds=14)
 
+
+class TestPlan:
+    def test_a_plan_of_no_intervals_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="no intervals"):
+            BuildPlan(
+                time=GameTime.ZERO,
+                items=(),
+                intervals=(),
+                reward=0.0,
+                solve_report=SolveReport(gap=0.0, is_optimal=True, seconds=0.0, solver=Solver.HIGHS),
+            )
+
+    def test_the_interval_at_a_time_is_the_one_from_its_start_to_before_its_end(
+        self, plan_of_scvs_from_30_seconds: BuildPlan
+    ) -> None:
+        plan = plan_of_scvs_from_30_seconds
         assert plan.interval_at(GameTime(seconds=30)) is plan.intervals[0]
         assert plan.interval_at(GameTime(seconds=31.9)) is plan.intervals[0]
         assert plan.interval_at(GameTime(seconds=32)) is plan.intervals[1]
         assert plan.interval_at(GameTime(seconds=43.9)) is plan.intervals[-1]
 
     @pytest.mark.parametrize("seconds", [29.9, 44.0, 50.0], ids=["before it was made", "the horizon", "after it"])
-    def test_no_interval_is_at_a_time_outside_the_plan(self, seconds: float) -> None:
-        state = make_game_start_state(time=GameTime(seconds=30))
-        plan = make_best_plan(
-            state, Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14
-        )
-
-        assert plan.interval_at(GameTime(seconds=seconds)) is None
-
-    def test_no_interval_is_at_any_time_of_a_plan_with_none(self) -> None:
-        assert _A_PLAN_OF_ONE_BARRACKS.interval_at(GameTime.ZERO) is None
+    def test_no_interval_is_at_a_time_outside_the_plan(
+        self, seconds: float, plan_of_scvs_from_30_seconds: BuildPlan
+    ) -> None:
+        assert plan_of_scvs_from_30_seconds.interval_at(GameTime(seconds=seconds)) is None
 
     @pytest.mark.parametrize(
         ("is_fluid", "text"),
@@ -57,6 +70,7 @@ class TestPlan:
     def test_an_item_reads_as_its_start_and_what_it_makes(self, is_fluid: bool, text: str) -> None:
         item = PlanItem(
             product=UnitTypeId.SUPPLY_DEPOT,
+            kind=ProductionKind.BUILD,
             start=GameTime(seconds=192.9),
             duration=GameTime(steps=480),
             is_fluid=is_fluid,
@@ -81,7 +95,7 @@ class TestPlan:
         """A unit type the plan expects none of at its horizon is left out of the last line."""
 
         def make_plan_moment(seconds: float, units: dict[UnitTypeId, float]) -> PlanMoment:
-            none = Resources(0.0, 0.0)
+            none = Resources.ZERO
             return PlanMoment(
                 time=GameTime(seconds=seconds), resources=none, collected_resources=none, units=units, upgrades={}
             )
@@ -91,9 +105,16 @@ class TestPlan:
         plan = BuildPlan(
             time=start.time,
             items=(
-                PlanItem(product=UnitTypeId.SCV, start=start.time, duration=GameTime(steps=272), is_fluid=False),
+                PlanItem(
+                    product=UnitTypeId.SCV,
+                    kind=ProductionKind.TRAIN,
+                    start=start.time,
+                    duration=GameTime(steps=272),
+                    is_fluid=False,
+                ),
                 PlanItem(
                     product=UpgradeId.STIMPACK,
+                    kind=ProductionKind.RESEARCH,
                     start=GameTime(seconds=278),
                     duration=GameTime(steps=2240),
                     is_fluid=True,
@@ -111,11 +132,8 @@ class TestPlan:
             "at 5:30: 31.4 SCV, 22.5 MARINE",
         ]
 
-    def test_a_plan_with_no_intervals_reads_as_its_first_line_alone(self) -> None:
-        assert _A_PLAN_OF_ONE_BARRACKS.to_string() == "plan from 0:00, reward 0.0, proven the best in 0.00 s"
-
     def test_the_units_at_its_horizon_are_those_it_expects_at_least_the_count_asked_for_of(self) -> None:
-        none = Resources(0.0, 0.0)
+        none = Resources.ZERO
         start = PlanMoment(
             time=GameTime.ZERO, resources=none, collected_resources=none, units={UnitTypeId.SCV: 12}, upgrades={}
         )
@@ -126,27 +144,23 @@ class TestPlan:
             units={UnitTypeId.SCV: 31.4, UnitTypeId.MARINE: 0.3, UnitTypeId.REAPER: 0.0},
             upgrades={},
         )
-        plan = dataclasses.replace(
-            _A_PLAN_OF_ONE_BARRACKS, intervals=(PlanInterval(start=start, end=end, miners=12.0, collectors=0.0),)
+        plan = BuildPlan(
+            time=GameTime.ZERO,
+            items=(),
+            intervals=(PlanInterval(start=start, end=end, miners=12.0, collectors=0.0),),
+            reward=0.0,
+            solve_report=SolveReport(gap=0.0, is_optimal=True, seconds=0.0, solver=Solver.HIGHS),
         )
 
         assert plan.units_at_horizon() == {UnitTypeId.SCV: 31.4, UnitTypeId.MARINE: 0.3}
         assert plan.units_at_horizon(min_count=1.0) == {UnitTypeId.SCV: 31.4}
         assert plan.units_at_horizon(min_count=0.0) == end.units
-        assert _A_PLAN_OF_ONE_BARRACKS.units_at_horizon() == {}
 
-    def test_its_first_moment_is_the_state_and_each_intervals_end_is_the_next_ones_start(self) -> None:
+    def test_its_first_moment_is_the_state_and_each_intervals_end_is_the_next_ones_start(
+        self, plan_of_scvs_from_30_seconds: BuildPlan
+    ) -> None:
         """Ten marines the plan cannot make more of count in every moment, as the state's own."""
-        state = make_game_start_state(
-            time=GameTime(seconds=30),
-            minerals=70.0,
-            vespene=5.0,
-            units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.MARINE: 10},
-            upgrades=frozenset({UpgradeId.STIMPACK}),
-        )
-        plan = make_best_plan(
-            state, Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14
-        )
+        state, plan = _STATE_AT_30_SECONDS, plan_of_scvs_from_30_seconds
 
         first = plan.intervals[0].start
         assert first.time == state.time
@@ -157,12 +171,11 @@ class TestPlan:
         assert plan.intervals[-1].end.time == GameTime(seconds=44)
         assert plan.intervals[-1].end.units[UnitTypeId.MARINE] == 10.0
 
-    def test_a_moment_holds_what_is_collected_by_it_from_what_the_state_had(self) -> None:
+    def test_a_moment_holds_what_is_collected_by_it_from_what_the_state_had(
+        self, plan_of_scvs_from_30_seconds: BuildPlan
+    ) -> None:
         """What a plan collects is what it has more in stock and what it spent: here on SCVs, 50 minerals each."""
-        state = make_game_start_state(time=GameTime(seconds=30), collected_resources=Resources(600.0, 50.0))
-        plan = make_best_plan(
-            state, Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14
-        )
+        state, plan = _STATE_AT_30_SECONDS, plan_of_scvs_from_30_seconds
 
         first, last = plan.intervals[0].start, plan.intervals[-1].end
         spent = 50.0 * len(plan.items)
@@ -172,27 +185,19 @@ class TestPlan:
         assert last.collected_resources.minerals > 600.0
         assert last.collected_resources.vespene == 50.0
 
-    def test_the_moment_at_an_edge_of_the_grid_is_that_intervals(self) -> None:
-        state = make_game_start_state(time=GameTime(seconds=30))
-        plan = make_best_plan(
-            state, Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14
-        )
+    def test_the_moment_at_an_edge_of_the_grid_is_that_intervals(self, plan_of_scvs_from_30_seconds: BuildPlan) -> None:
+        plan = plan_of_scvs_from_30_seconds
 
         assert plan.moment_at(GameTime(seconds=30)) is plan.intervals[0].start
         assert plan.moment_at(GameTime(seconds=32)) is plan.intervals[1].start
         assert plan.moment_at(GameTime(seconds=44)) is plan.intervals[-1].end
 
-    def test_the_moment_within_an_interval_is_what_the_model_has_there(self) -> None:
+    def test_the_moment_within_an_interval_is_what_the_model_has_there(
+        self, plan_of_scvs_from_30_seconds: BuildPlan
+    ) -> None:
         """A quarter into the interval the first SCV starts in: the SCV paid at the interval's start, a quarter of
         the interval's income collected since, and the units and upgrades of its start, the SCV not yet one."""
-        state = make_game_start_state(
-            time=GameTime(seconds=30),
-            collected_resources=Resources(600.0, 50.0),
-            upgrades=frozenset({UpgradeId.STIMPACK}),
-        )
-        plan = make_best_plan(
-            state, Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14
-        )
+        plan = plan_of_scvs_from_30_seconds
 
         interval = plan.interval_at(plan.items[0].start)
         assert interval is not None
@@ -236,23 +241,21 @@ class TestPlan:
             assert moment.resources.vespene == 0.0
 
     @pytest.mark.parametrize("seconds", [29.9, 44.1], ids=["before it was made", "after the horizon"])
-    def test_no_moment_is_at_a_time_outside_the_plan(self, seconds: float) -> None:
-        state = make_game_start_state(time=GameTime(seconds=30))
-        plan = make_best_plan(
-            state, Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14
-        )
+    def test_no_moment_is_at_a_time_outside_the_plan(
+        self, seconds: float, plan_of_scvs_from_30_seconds: BuildPlan
+    ) -> None:
+        state, plan = _STATE_AT_30_SECONDS, plan_of_scvs_from_30_seconds
 
         assert plan.moment_at(GameTime(seconds=seconds)) is None
         assert plan.measure_deviation(dataclasses.replace(state, time=GameTime(seconds=seconds))) is None
-        assert _A_PLAN_OF_ONE_BARRACKS.moment_at(GameTime.ZERO) is None
 
-    def test_a_state_deviates_by_what_it_has_more_than_the_plan_expected_at_its_time(self) -> None:
+    def test_a_state_deviates_by_what_it_has_more_than_the_plan_expected_at_its_time(
+        self, plan_of_scvs_from_30_seconds: BuildPlan
+    ) -> None:
         """A game that collected 30 minerals less than planned by 32 seconds, holds 20 more, has an SCV fewer, and a
-        medivac the plan knows nothing of; every other type the plan counts differs by nothing."""
-        state = make_game_start_state(time=GameTime(seconds=30), collected_resources=Resources(600.0, 50.0))
-        plan = make_best_plan(
-            state, Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14
-        )
+        medivac the plan knows nothing of; every other type the plan counts differs by nothing, and so does its
+        Stimpack."""
+        state, plan = _STATE_AT_30_SECONDS, plan_of_scvs_from_30_seconds
         expected = plan.intervals[0].end
         later = dataclasses.replace(
             state,
@@ -260,8 +263,8 @@ class TestPlan:
             collected_resources=expected.collected_resources - Resources(30.0, 0.0),
             resources=expected.resources + Resources(20.0, 0.0),
             units={
+                **state.units,
                 UnitTypeId.SCV: int(expected.units[UnitTypeId.SCV]) - 1,
-                UnitTypeId.COMMAND_CENTER: 1,
                 UnitTypeId.MEDIVAC: 1,
             },
         )
@@ -276,17 +279,14 @@ class TestPlan:
         differing = {unit_type: by for unit_type, by in deviation.units.items() if abs(by) > 1e-9}
         assert differing == pytest.approx({UnitTypeId.SCV: -1.0, UnitTypeId.MEDIVAC: 1.0})
         assert deviation.units[UnitTypeId.COMMAND_CENTER] == pytest.approx(0.0)
-        assert deviation.upgrades == {}
+        assert deviation.upgrades == {UpgradeId.STIMPACK: 0.0}
 
-    def test_the_state_a_plan_was_made_from_deviates_by_nothing(self) -> None:
-        state = make_game_start_state(time=GameTime(seconds=30), collected_resources=Resources(600.0, 50.0))
-        plan = make_best_plan(
-            state, Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None), horizon_seconds=14
-        )
+    def test_the_state_a_plan_was_made_from_deviates_by_nothing(self, plan_of_scvs_from_30_seconds: BuildPlan) -> None:
+        state, plan = _STATE_AT_30_SECONDS, plan_of_scvs_from_30_seconds
 
         deviation = plan.measure_deviation(state)
         assert deviation is not None
-        assert (deviation.collected_resources, deviation.resources) == (Resources(0.0, 0.0), Resources(0.0, 0.0))
+        assert (deviation.collected_resources, deviation.resources) == (Resources.ZERO, Resources.ZERO)
         assert set(deviation.units.values()) == {0.0}
 
     def test_a_deviation_holds_how_much_less_of_each_upgrade_is_done_than_the_plan_expected(self) -> None:

@@ -14,8 +14,6 @@ import numpy as np
 from loguru import logger
 from scipy.sparse import coo_array, csr_array
 
-from sc2nachos.extensions.planner._milp._gurobi import maximize_with_gurobi
-from sc2nachos.extensions.planner._milp._highs import maximize_with_highs
 from sc2nachos.extensions.planner._milp._matrix_form import (
     BoolArray,
     FloatArray,
@@ -46,8 +44,8 @@ class RowExpression:
     """A linear expression in each of a run of rows: a matrix of coefficients on each block of variables it involves,
     one row of it to each row, and a constant for each row.
 
-    `add_coefficients` and `add_expression` change the expression they are called on and return it, so that calls
-    chain; `selected_rows` and `weighted_sum` make a new one.
+    `add_coefficients` and `add_expression` change the expression they are called on; `selected_rows` and
+    `weighted_sum` make a new one.
     """
 
     __slots__ = ("constant", "row_count", "_coefficients")
@@ -62,25 +60,22 @@ class RowExpression:
         """The matrix of coefficients on each block of variables it involves, a row to each of its rows."""
         return MappingProxyType(self._coefficients)
 
-    def add_coefficients(self, block: VariableBlock, coefficients: FloatArray | float) -> RowExpression:
+    def add_coefficients(self, block: VariableBlock, coefficients: FloatArray | float) -> None:
         """Add to this expression `coefficients` times the variables of `block`: a matrix of a row to each of this
-        expression's rows and a column to each of the block's variables, or one number for every one of them. Returns
-        this expression."""
+        expression's rows and a column to each of the block's variables, or one number for every one of them."""
         matrix = np.broadcast_to(np.asarray(coefficients, dtype=float), (self.row_count, block.size))
         if block in self._coefficients:
             self._coefficients[block] = self._coefficients[block] + matrix
         else:
             self._coefficients[block] = matrix.copy()
-        return self
 
-    def add_expression(self, other: RowExpression, factor: FloatArray | float = 1.0) -> RowExpression:
+    def add_expression(self, other: RowExpression, factor: FloatArray | float = 1.0) -> None:
         """Add to this expression another one of as many rows, `other`, row by row: its coefficients and its constant,
-        each row times `factor`, one number or one a row. Returns this expression."""
+        each row times `factor`, one number or one a row."""
         scale = np.broadcast_to(np.asarray(factor, dtype=float), (self.row_count,))
         for block, matrix in other.coefficients.items():
             self.add_coefficients(block, matrix * scale[:, None])
         self.constant = self.constant + other.constant * scale
-        return self
 
     def selected_rows(self, row_mask: BoolArray) -> RowExpression:
         """A new expression of the rows of this one that `row_mask` marks."""
@@ -202,17 +197,27 @@ class LinearProgram:
         time_limit: float | None,
         node_limit: int | None,
         relative_gap: float,
+        display: bool = False,
+        gurobi_threads: int = 1,
+        gurobi_presolve_with_highs: bool = True,
     ) -> SolverResult:
         """Solve for the greatest `objective`, a single row, with `solver`, HiGHS by default, within `time_limit`
         seconds of wall-clock time and `node_limit` nodes of branching, each unlimited if `None`. The solver stops once
-        it has proven its values within `relative_gap` of the best, relative to the objective. A program Gurobi
-        refuses, as one larger than its license allows, HiGHS solves within what is left of `time_limit`."""
+        it has proven its values within `relative_gap` of the best, relative to the objective, and prints its log of
+        the solve with `display`. Gurobi solves on `gurobi_threads` threads, and with `gurobi_presolve_with_highs`
+        what HiGHS's presolve leaves of the program. A program Gurobi refuses, as one larger than its license allows,
+        HiGHS solves within what is left of `time_limit`."""
         form = self.to_matrix_form(objective)
         started = time.perf_counter()
         match solver:
             case Solver.GUROBI:
-                result = maximize_with_gurobi(
-                    form, time_limit=time_limit, node_limit=node_limit, relative_gap=relative_gap
+                result = form.maximize_with_gurobi(
+                    time_limit=time_limit,
+                    node_limit=node_limit,
+                    relative_gap=relative_gap,
+                    presolve_with_highs=gurobi_presolve_with_highs,
+                    threads=gurobi_threads,
+                    display=display,
                 )
                 if result is not None:
                     return result
@@ -227,7 +232,9 @@ class LinearProgram:
             message = "the time limit was reached before HiGHS could start"
             return SolverResult.not_found(seconds=time.perf_counter() - started, message=message, solver=Solver.HIGHS)
 
-        result = maximize_with_highs(form, time_limit=remaining, node_limit=node_limit, relative_gap=relative_gap)
+        result = form.maximize_with_highs(
+            time_limit=remaining, node_limit=node_limit, relative_gap=relative_gap, display=display
+        )
         return dataclasses.replace(result, seconds=time.perf_counter() - started)
 
     def to_matrix_form(self, objective: RowExpression) -> MatrixForm:

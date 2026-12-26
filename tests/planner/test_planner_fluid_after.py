@@ -4,12 +4,9 @@ import math
 
 import pytest
 
-from planner_support import TERRAN_MODEL, UNIFORM_2_SECOND_TIME_GRID, make_best_plan, make_game_start_state
+from planner_support import GAME_DATA, TERRAN_MODEL, count_whole_numbers, make_best_plan, make_game_start_state
 from sc2nachos import GameTime
-from sc2nachos.extensions.planner import EconomyModel, PlannerState, Reward
-from sc2nachos.extensions.planner._plan_inputs import PlanInputs
-from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._planner import fluid_after_seconds_of
+from sc2nachos.extensions.planner import EconomyModel, PlannerState, Reward, StatePlanner
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 
@@ -17,7 +14,7 @@ def _default_whole_seconds_by_name(state: PlannerState, economy: EconomyModel) -
     """The default seconds each item of a plan for marines and stimpack starts whole for, from `state` by `economy`, by
     the item's name, but those of add-ons, barracks and refineries."""
     items = TERRAN_MODEL.items_for(unit_types=[UnitTypeId.MARINE, UnitTypeId.FACTORY], upgrades=[UpgradeId.STIMPACK])
-    seconds = fluid_after_seconds_of(items, fluid_after=None, state=state, economy=economy)
+    seconds = StatePlanner(GAME_DATA)._fluid_after_seconds_of(items, state=state, economy=economy)
     named = ("COMMAND_CENTER", "FACTORY", "STIMPACK", "ORBITAL_COMMAND", "SUPPLY_DEPOT", "SCV", "MARINE")
     return {item.name: fluid_after for item, fluid_after in zip(items, seconds, strict=True) if item.name in named}
 
@@ -34,9 +31,8 @@ class TestFluidAfter:
 
             return GameTime(seconds=20) if item is UnitTypeId.SUPPLY_DEPOT else None
 
-        seconds = fluid_after_seconds_of(
-            items, fluid_after=fluid_after, state=make_game_start_state(), economy=EconomyModel()
-        )
+        planner = StatePlanner(GAME_DATA, fluid_after=fluid_after)
+        seconds = planner._fluid_after_seconds_of(items, state=make_game_start_state(), economy=EconomyModel())
 
         seconds_by_name = {item.name: fluid_after for item, fluid_after in zip(items, seconds, strict=True)}
         assert seconds_by_name["SUPPLY_DEPOT"] == 20.0
@@ -125,35 +121,24 @@ class TestFluidAfter:
 
     def test_a_negative_time_raises(self) -> None:
         items = TERRAN_MODEL.items_for(unit_types=[UnitTypeId.MARINE], upgrades=[])
+        planner = StatePlanner(
+            GAME_DATA, fluid_after=lambda item: GameTime(seconds=-1) if item is UnitTypeId.SCV else None
+        )
         with pytest.raises(ValueError, match="SCV"):
-            fluid_after_seconds_of(
-                items,
-                fluid_after=lambda item: GameTime(seconds=-1) if item is UnitTypeId.SCV else None,
-                state=make_game_start_state(),
-                economy=EconomyModel(),
-            )
+            planner._fluid_after_seconds_of(items, state=make_game_start_state(), economy=EconomyModel())
 
     def test_starts_are_whole_in_the_intervals_that_start_before_their_items_time(self) -> None:
         reward = Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None)
         items = TERRAN_MODEL.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
 
         def whole_numbers(fluid_after: GameTime) -> int:
-            inputs = PlanInputs(
-                items=items,
-                model=TERRAN_MODEL,
-                edge_seconds=UNIFORM_2_SECOND_TIME_GRID.edge_seconds(GameTime(seconds=60)),
-                state=make_game_start_state(),
-                reward=reward,
-                economy=EconomyModel(),
-                start_limits={},
-                planned_expansions=(),
-                fluid_after_seconds=[fluid_after.seconds] * len(items),
-                max_ignored_overrun=0.25,
+            return count_whole_numbers(
+                make_game_start_state(),
+                reward,
+                horizon_seconds=60,
+                fluid_after=lambda _: fluid_after,
                 unlock_fraction=0.0,
-                spendable_income_fraction=0.5,
             )
-            program = PlanProgram(inputs)
-            return program.linear_program.integral_count
 
         assert whole_numbers(GameTime.ZERO) == 0
         assert whole_numbers(GameTime(seconds=10)) == 5 * len(items)

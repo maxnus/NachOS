@@ -18,7 +18,7 @@ from planner_support import (
     make_main_base_observation,
     start_seconds,
 )
-from sc2nachos import Api, GameTime
+from sc2nachos import AbilityId, Api, GameTime, UnitType
 from sc2nachos.events import TurnEvent
 from sc2nachos.extensions.planner import BuildPlan, EconomyModel, Planner, Reward, Solver
 from sc2nachos.extensions.planner._plan_inputs import PlannedExpansion
@@ -116,6 +116,7 @@ class TestPlanner:
             time_limit: float | None,
             node_limit: int | None,
             relative_gap: float,
+            **_solver_arguments: object,
         ) -> None:
             return None
 
@@ -136,6 +137,26 @@ class TestPlanner:
         assert found is not None
         assert not_found is None
         assert api.extensions.plan is found
+
+    def test_it_has_production_not_shown_once_a_command_that_costs_something_went_out(self) -> None:
+        game = make_main_base_game()
+        api = Api(extensions=Planner)
+        not_shown: list[bool] = []
+
+        @api.on(TurnEvent)
+        def command_a_move_then_a_marine(_: TurnEvent) -> None:
+            if not_shown:
+                return
+
+            not_shown.append(api.extensions.has_production_not_shown())
+            api.units.own.workers[0].command(AbilityId.MOVE, target=NATURAL_CENTER)
+            not_shown.append(api.extensions.has_production_not_shown())
+            api.units.own.of_type(UnitType.Barracks)[0].train(UnitTypeId.MARINE)
+            not_shown.append(api.extensions.has_production_not_shown())
+
+        api.play(game.joined())
+
+        assert not_shown == [False, False, True]
 
     def test_it_starts_a_command_center_only_for_an_expansion_it_is_handed(self) -> None:
         """A command center worth something once done, 200 minerals and twelve SCVs mining: over two minutes a plan
@@ -193,6 +214,7 @@ class TestPlanner:
             time_limit: float | None,
             node_limit: int | None,
             relative_gap: float,
+            **_solver_arguments: object,
         ) -> None:
             gaps.append(relative_gap)
 
@@ -242,12 +264,13 @@ class TestPlanner:
     @pytest.mark.parametrize(
         "arguments",
         [
-            {"max_ignored_overrun": -0.1},
-            {"max_ignored_overrun": 1.1},
+            {"max_ignored_overrun_fraction": -0.1},
+            {"max_ignored_overrun_fraction": 1.1},
             {"unlock_fraction": -0.1},
             {"unlock_fraction": 1.1},
             {"spendable_income_fraction": -0.1},
             {"spendable_income_fraction": 1.1},
+            {"gurobi_threads": 0},
         ],
         ids=[
             "an overrun ignored below 0",
@@ -256,9 +279,10 @@ class TestPlanner:
             "an unlock fraction above 1",
             "a spendable income fraction below 0",
             "a spendable income fraction above 1",
+            "Gurobi on no thread",
         ],
     )
-    def test_a_fraction_outside_0_to_1_raises(self, arguments: dict[str, Any]) -> None:
+    def test_an_argument_out_of_its_range_raises(self, arguments: dict[str, Any]) -> None:
         game = ScriptedGame([make_observation(0), make_observation(1)])
         with pytest.raises(ValueError):
             Api(extensions=lambda api: Planner(api, **arguments)).play(game.joined())

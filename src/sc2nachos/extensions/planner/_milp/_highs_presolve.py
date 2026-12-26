@@ -7,7 +7,6 @@ from enum import Enum
 from typing import TYPE_CHECKING, final
 
 import numpy as np
-from scipy.sparse import csc_array, csr_array
 
 from sc2nachos.extensions.planner._milp._matrix_form import FloatArray, MatrixForm
 
@@ -70,11 +69,11 @@ class HighsPresolve:
         highs.setOptionValue("output_flag", False)
         if time_limit is not None:
             highs.setOptionValue("time_limit", float(time_limit))
-        highs.passModel(_matrix_form_to_highs_lp(form))
+        highs.passModel(form.to_highs_lp())
         highs.presolve()
         outcome = PresolveOutcome.from_highs_status(highs.getModelPresolveStatus())
         left_to_solve = outcome in (PresolveOutcome.REDUCED, PresolveOutcome.SOLVED)
-        presolved_matrix_form = _highs_lp_to_matrix_form(highs.getPresolvedLp()) if left_to_solve else None
+        presolved_matrix_form = MatrixForm.from_highs_lp(highs.getPresolvedLp()) if left_to_solve else None
         return cls(highs, outcome=outcome, presolved_matrix_form=presolved_matrix_form)
 
     @property
@@ -107,64 +106,3 @@ class HighsPresolve:
             return None
 
         return np.asarray(postsolved.col_value, dtype=float)
-
-
-def _matrix_form_to_highs_lp(form: MatrixForm) -> highspy.HighsLp:
-    """`form` as HiGHS takes a program, to minimize its objective's negative without its constant."""
-    import highspy
-
-    row_count = len(form.row_lower_bounds)
-    variable_count = len(form.objective_coefficients)
-    program = highspy.HighsLp()
-    program.num_row_ = row_count
-    program.num_col_ = variable_count
-    program.col_cost_ = -form.objective_coefficients
-    program.col_lower_ = form.variable_lower_bounds
-    program.col_upper_ = form.variable_upper_bounds
-    program.row_lower_ = form.row_lower_bounds
-    program.row_upper_ = form.row_upper_bounds
-    program.a_matrix_.format_ = highspy.MatrixFormat.kRowwise
-    program.a_matrix_.num_row_ = row_count
-    program.a_matrix_.num_col_ = variable_count
-    program.a_matrix_.start_ = form.matrix.indptr.astype(np.int32)
-    program.a_matrix_.index_ = form.matrix.indices.astype(np.int32)
-    program.a_matrix_.value_ = form.matrix.data
-    program.integrality_ = [
-        highspy.HighsVarType.kInteger if is_integral else highspy.HighsVarType.kContinuous
-        for is_integral in form.is_integral
-    ]
-    return program
-
-
-def _highs_lp_to_matrix_form(program: highspy.HighsLp) -> MatrixForm:
-    """`program`, which minimizes, as a `MatrixForm` to maximize the negative of its objective."""
-    import highspy
-
-    is_integral = [kind == highspy.HighsVarType.kInteger for kind in program.integrality_]
-    return MatrixForm(
-        objective_coefficients=-np.asarray(program.col_cost_, dtype=float),
-        objective_constant=-float(program.offset_),
-        matrix=_highs_lp_to_csr_matrix(program),
-        row_lower_bounds=np.asarray(program.row_lower_, dtype=float),
-        row_upper_bounds=np.asarray(program.row_upper_, dtype=float),
-        variable_lower_bounds=np.asarray(program.col_lower_, dtype=float),
-        variable_upper_bounds=np.asarray(program.col_upper_, dtype=float),
-        is_integral=np.asarray(is_integral, dtype=bool) if is_integral else np.zeros(program.num_col_, dtype=bool),
-    )
-
-
-def _highs_lp_to_csr_matrix(program: highspy.HighsLp) -> csr_array:
-    """`program`'s rows' coefficients, a column to each variable."""
-    import highspy
-
-    shape = (program.num_row_, program.num_col_)
-    if program.num_row_ == 0:
-        # A presolve that removes every row leaves the matrix it was handed in place.
-        return csr_array(shape)
-
-    stored = program.a_matrix_
-    parts = (np.asarray(stored.value_), np.asarray(stored.index_), np.asarray(stored.start_))
-    if stored.format_ == highspy.MatrixFormat.kColwise:
-        return csr_array(csc_array(parts, shape=shape))
-
-    return csr_array(parts, shape=shape)

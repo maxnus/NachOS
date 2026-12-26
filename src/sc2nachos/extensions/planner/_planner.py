@@ -7,13 +7,10 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, final
 
 from sc2nachos.extensions.planner._economy_model import EconomyModel
-from sc2nachos.extensions.planner._milp import Solver, check_gurobi_starts
-from sc2nachos.extensions.planner._plan_inputs import PlanInputs
-from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._planner_state import PlannerState
+from sc2nachos.extensions.planner._milp import Solver
 from sc2nachos.extensions.planner._planner_state_reader import PlannerStateReader
+from sc2nachos.extensions.planner._state_planner import StatePlanner
 from sc2nachos.extensions.planner._terran_model import TerranModel
-from sc2nachos.extensions.planner._time_grid import TimeGrid
 from sc2nachos.gametime import GameTime
 from sc2nachos.ids import UnitTypeId
 from sc2nachos.match import Race
@@ -21,8 +18,9 @@ from sc2nachos.match import Race
 if TYPE_CHECKING:
     from sc2nachos import Api, Expansion
     from sc2nachos.extensions.planner._build_plan import BuildPlan
+    from sc2nachos.extensions.planner._planner_state import PlannerState
     from sc2nachos.extensions.planner._reward import Reward
-    from sc2nachos.extensions.planner._terran_model import ProductionItem
+    from sc2nachos.extensions.planner._time_grid import TimeGrid
     from sc2nachos.ids import UpgradeId
 
 _NO_LOSSES: Mapping[UnitTypeId, int] = MappingProxyType({})
@@ -37,7 +35,8 @@ class Planner:
     worth the most and returns it as a `BuildPlan`: the things to make, in order, each with the time it is expected to
     start. A bot carries the plan out in that order, starting each thing as soon as it can pay for it, and asks for a
     new plan as the game goes on. The planner gives no commands and holds no unit: where a structure goes and which
-    worker builds it stay the bot's.
+    worker builds it stay the bot's. It plans with a `StatePlanner`, which a tool or a test with no game uses as it
+    is.
 
     Build it once the game has started, in the bot's own object an api is given as `extensions`:
 
@@ -71,11 +70,11 @@ class Planner:
     is a third of each, and it is never under 30 seconds. A longer time makes a plan exact further ahead, and the solve
     slower.
 
-    `max_ignored_overrun` is how far a build may run into the next interval and still leave that interval free for the
-    next build of the same producer, as a share of the interval: by default a quarter. It matters where a build time is
-    not a whole number of intervals. On the default grid, SCVs then follow each other every 272 game steps, as in the
-    game, marauders every 476 for their 480, and marines every 408 for their 400. With 0 no overrun is ignored, and with
-    1 every one is.
+    `max_ignored_overrun_fraction` is how far a build may run into the next interval and still leave that interval
+    free for the next build of the same producer, as a fraction of the interval: by default a quarter. It matters where
+    a build time is not a whole number of intervals. On the default grid, SCVs then follow each other every 272 game
+    steps, as in the game, marauders every 476 for their 480, and marines every 408 for their 400. With 0 no overrun is
+    ignored, and with 1 every one is.
 
     `unlock_fraction` is how much of a requirement must be done before what needs it may start, by default 1: no
     starport before a whole factory. It matters only far ahead, where structures are planned in fractions. A lower value
@@ -88,7 +87,11 @@ class Planner:
     at most half an interval early or late. With 0 every start waits until the bank alone pays for it, up to an interval
     late, and with 1 every start is as early as it could be. It matters most where intervals are long.
 
-    `solver` is the `Solver` that finds a plan, HiGHS by default.
+    `solver` is the `Solver` that finds a plan, HiGHS by default. With `solver_display` the solver prints its log of
+    each solve, which it does not by default. `gurobi_threads` is how many threads Gurobi solves on, one by default;
+    HiGHS takes no such number. `gurobi_presolve_with_highs` has Gurobi solve what HiGHS's presolve leaves of a plan's
+    program, which is what fits most plans into the size-limited license gurobipy comes with, and is the default;
+    without it Gurobi is handed the whole program, for a license that takes it.
 
     What the planner assumes of the game:
 
@@ -111,24 +114,13 @@ class Planner:
       `plan_now`, its fields from the `EconomyModel`'s `new_base_walk_time` after it is done. With none, a plan starts
       no command center.
 
-    Raises `ValueError` for a player of a race other than Terran, or a `max_ignored_overrun`, an `unlock_fraction` or a
-    `spendable_income_fraction` outside 0 to 1; `NotPlayingError` if built before the game starts; and, for
-    `Solver.GUROBI`, `ImportError` without gurobipy and highspy installed and `RuntimeError` where Gurobi cannot start,
-    as without a license.
+    Raises `ValueError` for a player of a race other than Terran, a `max_ignored_overrun_fraction`, an
+    `unlock_fraction` or a `spendable_income_fraction` outside 0 to 1, or a `gurobi_threads` below 1; `NotPlayingError`
+    if built before the game starts; and, for `Solver.GUROBI`, `ImportError` without gurobipy and highspy installed and
+    `RuntimeError` where Gurobi cannot start, as without a license.
     """
 
-    __slots__ = (
-        "_api",
-        "_fluid_after",
-        "_grid",
-        "_max_ignored_overrun",
-        "_model",
-        "_plan",
-        "_solver",
-        "_spendable_income_fraction",
-        "_state_reader",
-        "_unlock_fraction",
-    )
+    __slots__ = ("_api", "_plan", "_state_planner", "_state_reader")
 
     def __init__(
         self,
@@ -136,36 +128,36 @@ class Planner:
         *,
         grid: TimeGrid | None = None,
         fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
-        max_ignored_overrun: float = 0.25,
+        max_ignored_overrun_fraction: float = 0.25,
         unlock_fraction: float = 1.0,
         spendable_income_fraction: float = 0.5,
         solver: Solver = Solver.HIGHS,
+        solver_display: bool = False,
+        gurobi_threads: int = 1,
+        gurobi_presolve_with_highs: bool = True,
     ) -> None:
         if api.player.race is not Race.TERRAN:
             raise ValueError(f"the planner plans for Terran alone, and this player is {api.player.race.name}")
-        if not 0 <= max_ignored_overrun <= 1:
-            raise ValueError(f"the overrun ignored must be a share of an interval, 0 to 1, not {max_ignored_overrun}")
-        if not 0 <= unlock_fraction <= 1:
-            raise ValueError(f"the unlock fraction must be 0 to 1, not {unlock_fraction}")
-        if not 0 <= spendable_income_fraction <= 1:
-            raise ValueError(f"the spendable income fraction must be 0 to 1, not {spendable_income_fraction}")
-        if solver is Solver.GUROBI:
-            check_gurobi_starts()
         self._api = api
-        self._grid = TimeGrid.doubling() if grid is None else grid
-        self._fluid_after = fluid_after
-        self._max_ignored_overrun = max_ignored_overrun
-        self._unlock_fraction = unlock_fraction
-        self._spendable_income_fraction = spendable_income_fraction
-        self._solver = solver
-        self._model = TerranModel(api.data)
-        self._state_reader = PlannerStateReader(api, self._model)
+        self._state_planner = StatePlanner(
+            api.data,
+            grid=grid,
+            fluid_after=fluid_after,
+            max_ignored_overrun_fraction=max_ignored_overrun_fraction,
+            unlock_fraction=unlock_fraction,
+            spendable_income_fraction=spendable_income_fraction,
+            solver=solver,
+            solver_display=solver_display,
+            gurobi_threads=gurobi_threads,
+            gurobi_presolve_with_highs=gurobi_presolve_with_highs,
+        )
+        self._state_reader = PlannerStateReader(api, TerranModel(api.data))
         self._plan: BuildPlan | None = None
 
     @property
     def grid(self) -> TimeGrid:
         """The grid of time intervals plans start on."""
-        return self._grid
+        return self._state_planner.grid
 
     @property
     def plan(self) -> BuildPlan | None:
@@ -175,6 +167,18 @@ class Planner:
     def read_state(self) -> PlannerState:
         """The state of the game now, as the planner reads it: what `plan_now` plans from unless handed another."""
         return self._state_reader.read_state()
+
+    def has_production_not_shown(self) -> bool:
+        """Whether a command that costs minerals or vespene went out to one of this player's units lately and the
+        observation may not show it yet. `read_state` reads the observation, so it leaves out what such a command
+        makes, and a plan from it would make that again: a bot plans once this is false."""
+        abilities = self._api.data.abilities
+        return any(
+            (ability := abilities.get(command.ability)) is not None
+            and bool(ability.cost.minerals or ability.cost.vespene)
+            for unit in self._api.units.own
+            for command in unit.pending_commands
+        )
 
     def plan_now(
         self,
@@ -233,90 +237,18 @@ class Planner:
         `count_factor`, that is negative or not finite; or a `state` holding a unit in production that Terran does not
         make.
         """
-        if any(limit < 0 for limit in start_limits.values()):
-            raise ValueError(f"start limits must not be negative: {dict(start_limits)}")
-        _check_solve_limits(time_limit=time_limit, node_limit=node_limit, relative_gap=relative_gap)
-        items = self._model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
-        if state is None:
-            state = self.read_state()
-        state = state.without_expected_losses(expected_losses, model=self._model)
-        inputs = PlanInputs(
-            items=items,
-            model=self._model,
-            edge_seconds=self._grid.edge_seconds(horizon),
-            state=state,
-            reward=reward,
+        plan = self._state_planner.plan(
+            reward,
+            self.read_state() if state is None else state,
+            horizon=horizon,
             economy=economy,
+            expected_losses=expected_losses,
             start_limits=start_limits,
             planned_expansions=self._state_reader.planned_expansions_of(expansions),
-            fluid_after_seconds=fluid_after_seconds_of(
-                items, fluid_after=self._fluid_after, state=state, economy=economy
-            ),
-            max_ignored_overrun=self._max_ignored_overrun,
-            unlock_fraction=self._unlock_fraction,
-            spendable_income_fraction=self._spendable_income_fraction,
-        )
-        plan = PlanProgram(inputs).solve(
-            solver=self._solver, time_limit=time_limit, node_limit=node_limit, relative_gap=relative_gap
+            time_limit=time_limit,
+            node_limit=node_limit,
+            relative_gap=relative_gap,
         )
         if plan is not None:
             self._plan = plan
         return plan
-
-
-def _check_solve_limits(*, time_limit: float | None, node_limit: int | None, relative_gap: float) -> None:
-    """Raise `ValueError` for a `time_limit` or a `node_limit` not above 0, or a negative `relative_gap`."""
-    if time_limit is not None and time_limit <= 0:
-        raise ValueError(f"a time limit must be above 0 seconds, not {time_limit}")
-    if node_limit is not None and node_limit <= 0:
-        raise ValueError(f"a node limit must be above 0, not {node_limit}")
-    if relative_gap < 0:
-        raise ValueError(f"the relative gap must not be negative, not {relative_gap}")
-
-
-def fluid_after_seconds_of(
-    items: Sequence[ProductionItem],
-    *,
-    fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None,
-    state: PlannerState,
-    economy: EconomyModel,
-    default_seconds_per_hundred_resources: float = 60.0,
-    min_default_seconds: float = 30.0,
-) -> tuple[float, ...]:
-    """The seconds from the plan's start after which each of `items` is fluid, starting in whole numbers until then:
-    what `fluid_after` returns for what it makes or researches, or where that is `None`, its default for a plan from
-    `state` by `economy`, as `Planner` says.
-
-    By default an item starts whole for `default_seconds_per_hundred_resources` for each 100 minerals and vespene it
-    costs at the income a game starts with, less in proportion at a higher income, but for `min_default_seconds` at
-    least.
-
-    Raises `ValueError` for a negative time from `fluid_after`.
-    """
-    seconds_per_hundred_resources = default_seconds_per_hundred_resources * _start_income_as_a_fraction_of_the_income(
-        state, economy
-    )
-    seconds: list[float] = []
-    for item in items:
-        returned = None if fluid_after is None or item.product is None else fluid_after(item.product)
-        if returned is None:
-            by_cost = seconds_per_hundred_resources * (item.cost.minerals + item.cost.vespene) / 100
-            seconds.append(max(min_default_seconds, by_cost))
-        elif returned < GameTime.ZERO:
-            raise ValueError(f"fluid_after must not return a negative time, but returned {returned} for {item.name}")
-        else:
-            seconds.append(returned.seconds)
-    return tuple(seconds)
-
-
-def _start_income_as_a_fraction_of_the_income(state: PlannerState, economy: EconomyModel) -> float:
-    """The income a game starts with, that of twelve workers on eight mineral fields, as a fraction of that of `state`,
-    at most 1, each by `economy`: what the SCVs mine if every one mines, with the orbital commands' MULEs. It is 1
-    where the state brings in nothing."""
-    start_income = economy.minerals_mined_per_second(workers=12, mineral_fields=8, orbital_commands=0)
-    income = economy.minerals_mined_per_second(
-        workers=state.units.get(UnitTypeId.SCV, 0),
-        mineral_fields=state.mineral_fields,
-        orbital_commands=state.units.get(UnitTypeId.ORBITAL_COMMAND, 0),
-    )
-    return min(1.0, start_income / income) if income > 0 else 1.0
