@@ -20,7 +20,7 @@ from sc2nachos.ids import UnitTypeId, UpgradeId
 
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._plan_inputs import PlanInputs
-    from sc2nachos.extensions.planner._terran_model import ProductionItem, TerranModel
+    from sc2nachos.extensions.planner._terran_model import ProductionItem
 
 
 @final
@@ -149,7 +149,7 @@ class PlanVariables:
         self.index_of_upgrade = {
             item.upgrade: index for index, item in enumerate(inputs.items) if item.upgrade is not None
         }
-        self._start_limits = _limits_by_counted_type(inputs.start_limits, inputs.model)
+        self._start_limits = inputs.model.start_limits_by_counted_type(inputs.start_limits)
         self.item_starts = []
         for item, is_whole in zip(inputs.items, self._whole_intervals(), strict=True):
             self._add_starts_of(item, is_whole)
@@ -453,14 +453,3 @@ class PlanVariables:
         shortest = min(self.inputs.items[index].build_seconds for index in indices)
         is_whole = np.logical_and.reduce([self.item_starts[index].is_whole for index in indices])
         return (self.widths <= shortest + SECONDS_TOLERANCE) & is_whole
-
-
-def _limits_by_counted_type(
-    start_limits: Mapping[UnitTypeId | UpgradeId, int], model: TerranModel
-) -> dict[UnitTypeId | UpgradeId, float]:
-    """`start_limits`, each unit type's under the type it counts as by `model`, the lowest of those of one type."""
-    limits: dict[UnitTypeId | UpgradeId, float] = {}
-    for made, limit in start_limits.items():
-        counted = model.unit_type_counted_as(made) if isinstance(made, UnitTypeId) else made
-        limits[counted] = min(float(limit), limits.get(counted, math.inf))
-    return limits

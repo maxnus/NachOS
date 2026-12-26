@@ -149,6 +149,55 @@ class PlannerState:
                 f"{self.mineral_fields}"
             )
 
+    def without_expected_losses(self, expected_losses: Mapping[UnitTypeId, int], *, model: TerranModel) -> PlannerState:
+        """This state without the units of `expected_losses`, how many of each type the bot expects to lose, each as the
+        type it counts as by `model`: as many fewer units alive, the supply they take given back, and the supply cap at
+        most what the units left provide. At most as many workers collect vespene as SCVs are left. All else is this
+        state's: what is in production, and the mineral fields and gas buildings, of which the state does not say whose
+        they are. An orbital command lost takes the least of the `orbital_command_energies` with it, and a MULE lost the
+        shortest of the `mule_times_left`. `Planner.plan_now` calls it for its `expected_losses`, with the planner's own
+        model.
+
+        Raises `ValueError` for a negative number, and for more of a type than the state has alive."""
+        lost: dict[UnitTypeId, int] = {}
+        for unit_type, count in expected_losses.items():
+            if count < 0:
+                raise ValueError(f"expected losses must not be negative: {dict(expected_losses)}")
+            if count:
+                counted = model.unit_type_counted_as(unit_type)
+                lost[counted] = lost.get(counted, 0) + count
+        if not lost:
+            return self
+
+        units = dict(self.units)
+        unit_data = model.game_data.units
+        supply_used = self.supply_used
+        for unit_type, count in lost.items():
+            if count > units.get(unit_type, 0):
+                raise ValueError(
+                    f"the state has {units.get(unit_type, 0)} {unit_type.name} alive, fewer than the {count} expected "
+                    f"lost"
+                )
+            units[unit_type] -= count
+            supply_used -= unit_data[unit_type].supply_used * count
+        supply_cap = self.supply_cap
+        if any(unit_data[unit_type].supply_provided for unit_type in lost):
+            supply_provided = sum(unit_data[unit_type].supply_provided * count for unit_type, count in units.items())
+            supply_cap = min(supply_cap, supply_provided)
+        energies = self.orbital_command_energies
+        if energies is not None and (orbital_commands_lost := lost.get(UnitTypeId.ORBITAL_COMMAND, 0)):
+            energies = tuple(sorted(energies, reverse=True)[: len(energies) - orbital_commands_lost])
+        mules_left = max(len(self.mule_times_left) - lost.get(UnitTypeId.MULE, 0), 0)
+        return dataclasses.replace(
+            self,
+            units=units,
+            supply_used=max(supply_used, 0.0),
+            supply_cap=supply_cap,
+            vespene_collectors=min(self.vespene_collectors, units.get(UnitTypeId.SCV, 0)),
+            orbital_command_energies=energies,
+            mule_times_left=tuple(sorted(self.mule_times_left, reverse=True)[:mules_left]),
+        )
+
 
 def read_planner_state(api: Api[object], *, model: TerranModel) -> PlannerState:
     """The state of the game `api` plays now, its unit types read by `model`."""
@@ -178,56 +227,6 @@ def read_planner_state(api: Api[object], *, model: TerranModel) -> PlannerState:
         free_geysers=max(free_geysers - refineries_not_begun, 0),
         orbital_command_energies=_energies_of_orbital_commands(api, model),
         mule_times_left=_times_left_of_mules(api),
-    )
-
-
-def state_without_expected_losses(
-    state: PlannerState, expected_losses: Mapping[UnitTypeId, int], *, model: TerranModel
-) -> PlannerState:
-    """`state` without the units of `expected_losses`, how many of each type the bot expects to lose, each as the type
-    it counts as by `model`: as many fewer units alive, the supply they take given back, and the supply cap at most
-    what the units left provide. At most as many workers collect vespene as SCVs are left. All else is `state`'s: what
-    is in production, and the mineral fields and gas buildings, of which the state does not say whose they are. An
-    orbital command lost takes the least of the state's `orbital_command_energies` with it, and a MULE lost the
-    shortest of its `mule_times_left`.
-
-    Raises `ValueError` for a negative number, and for more of a type than `state` has alive."""
-    lost: dict[UnitTypeId, int] = {}
-    for unit_type, count in expected_losses.items():
-        if count < 0:
-            raise ValueError(f"expected losses must not be negative: {dict(expected_losses)}")
-        if count:
-            counted = model.unit_type_counted_as(unit_type)
-            lost[counted] = lost.get(counted, 0) + count
-    if not lost:
-        return state
-
-    units = dict(state.units)
-    unit_data = model.game_data.units
-    supply_used = state.supply_used
-    for unit_type, count in lost.items():
-        if count > units.get(unit_type, 0):
-            raise ValueError(
-                f"the state has {units.get(unit_type, 0)} {unit_type.name} alive, fewer than the {count} expected lost"
-            )
-        units[unit_type] -= count
-        supply_used -= unit_data[unit_type].supply_used * count
-    supply_cap = state.supply_cap
-    if any(unit_data[unit_type].supply_provided for unit_type in lost):
-        supply_provided = sum(unit_data[unit_type].supply_provided * count for unit_type, count in units.items())
-        supply_cap = min(supply_cap, supply_provided)
-    energies = state.orbital_command_energies
-    if energies is not None and (orbital_commands_lost := lost.get(UnitTypeId.ORBITAL_COMMAND, 0)):
-        energies = tuple(sorted(energies, reverse=True)[: len(energies) - orbital_commands_lost])
-    mules_left = max(len(state.mule_times_left) - lost.get(UnitTypeId.MULE, 0), 0)
-    return dataclasses.replace(
-        state,
-        units=units,
-        supply_used=max(supply_used, 0.0),
-        supply_cap=supply_cap,
-        vespene_collectors=min(state.vespene_collectors, units.get(UnitTypeId.SCV, 0)),
-        orbital_command_energies=energies,
-        mule_times_left=tuple(sorted(state.mule_times_left, reverse=True)[:mules_left]),
     )
 
 

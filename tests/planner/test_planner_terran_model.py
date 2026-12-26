@@ -65,6 +65,26 @@ class TestTerranModel:
         assert UnitTypeId.HELLION in unit_types
         assert UnitTypeId.ARMORY not in unit_types
 
+    def test_a_barracks_builds_its_tech_lab_and_its_reactor_and_an_scv_no_add_on(self) -> None:
+        assert TERRAN_MODEL.add_ons_of(UnitTypeId.BARRACKS) == {
+            UnitTypeId.TECH_LAB_BARRACKS,
+            UnitTypeId.REACTOR_BARRACKS,
+        }
+        assert TERRAN_MODEL.add_ons_of(UnitTypeId.SCV) == frozenset()
+
+    def test_a_command_center_morphs_into_an_orbital_command_or_a_planetary_fortress(self) -> None:
+        assert TERRAN_MODEL.types_morphed_from(UnitTypeId.COMMAND_CENTER) == {
+            UnitTypeId.ORBITAL_COMMAND,
+            UnitTypeId.PLANETARY_FORTRESS,
+        }
+        assert TERRAN_MODEL.types_morphed_from(UnitTypeId.MARINE) == frozenset()
+
+    def test_start_limits_of_two_types_that_count_as_one_come_to_the_lower(self) -> None:
+        limits = TERRAN_MODEL.start_limits_by_counted_type(
+            {UnitTypeId.HELLION: 4, UnitTypeId.HELLBAT: 2, UnitTypeId.MARINE: 0, UpgradeId.STIMPACK: 1}
+        )
+        assert limits == {UnitTypeId.HELLION: 2.0, UnitTypeId.MARINE: 0.0, UpgradeId.STIMPACK: 1.0}
+
     def test_an_orbital_command_is_a_morph_of_a_command_center_that_adds_no_supply(self) -> None:
         orbital = TERRAN_MODEL.unit_items[UnitTypeId.ORBITAL_COMMAND]
         assert orbital.morphed_from == UnitTypeId.COMMAND_CENTER

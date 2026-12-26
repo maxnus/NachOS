@@ -16,7 +16,6 @@ from sc2nachos.ids import UnitTypeId, UpgradeId
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._plan_inputs import PlannedExpansion
     from sc2nachos.extensions.planner._plan_variables import PlanVariables, WorkerTier
-    from sc2nachos.extensions.planner._terran_model import TerranModel
 
 
 def add_plan_constraints(variables: PlanVariables) -> None:
@@ -397,7 +396,7 @@ def _constrain_add_ons_and_morphs(variables: PlanVariables) -> None:
             sources.setdefault(item.morphed_from, []).append(index)
     for source, indices in sorted(sources.items()):
         is_host = inputs.items[indices[0]].morphed_from is None
-        taking_it = _add_ons_of(inputs.model, source) if is_host else _types_morphed_from(inputs.model, source)
+        taking_it = inputs.model.add_ons_of(source) if is_host else inputs.model.types_morphed_from(source)
         started = RowExpression(variables.interval_count)
         for index in indices:
             started.add_expression(variables.started_so_far(index))
@@ -407,17 +406,6 @@ def _constrain_add_ons_and_morphs(variables: PlanVariables) -> None:
         available = variables.made_since_start(source)
         available.constant += inputs.state.units.get(source, 0)
         _constrain_at_most(variables, started, available)
-
-
-def _add_ons_of(model: TerranModel, host: UnitTypeId) -> frozenset[UnitTypeId]:
-    """The add-on types `host` builds: its tech lab and its reactor."""
-    add_ons = (model.tech_lab_of(host), model.reactor_of(host))
-    return frozenset(add_on for add_on in add_ons if add_on is not None)
-
-
-def _types_morphed_from(model: TerranModel, unit_type: UnitTypeId) -> frozenset[UnitTypeId]:
-    """The types a unit of `unit_type` morphs into."""
-    return frozenset(morphed for morphed, item in model.unit_items.items() if item.morphed_from is unit_type)
 
 
 def _constrain_prerequisites(variables: PlanVariables) -> None:

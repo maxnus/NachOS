@@ -9,7 +9,6 @@ from planner_support import NATURAL_CENTER, TERRAN_MODEL, best_plan, game_start,
 from sc2nachos import Api, GameTime, Resources
 from sc2nachos.events import TurnEvent
 from sc2nachos.extensions.planner import Planner, PlannerState, ProducerActivity, Reward, UnitCompletion
-from sc2nachos.extensions.planner._planner_state import state_without_expected_losses
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.ids.raw import RawAbilityId
 from support import ScriptedGame, make_game_info, make_observation, make_unit, shipped_game_data
@@ -161,11 +160,11 @@ class TestGameState:
         state = game_start(
             units={UnitTypeId.SCV: 12, UnitTypeId.ORBITAL_COMMAND: 3}, orbital_command_energies=(20.0, 150.0, 75.0)
         )
-        without = state_without_expected_losses(state, {UnitTypeId.ORBITAL_COMMAND: 2}, model=TERRAN_MODEL)
+        without = state.without_expected_losses({UnitTypeId.ORBITAL_COMMAND: 2}, model=TERRAN_MODEL)
         assert without.units[UnitTypeId.ORBITAL_COMMAND] == 1
         assert without.orbital_command_energies == (150.0,)
         not_said = game_start(units={UnitTypeId.SCV: 12, UnitTypeId.ORBITAL_COMMAND: 3})
-        without = state_without_expected_losses(not_said, {UnitTypeId.ORBITAL_COMMAND: 2}, model=TERRAN_MODEL)
+        without = not_said.without_expected_losses({UnitTypeId.ORBITAL_COMMAND: 2}, model=TERRAN_MODEL)
         assert without.orbital_command_energies is None
 
     def test_it_reads_how_long_each_of_its_mules_has_left_the_longest_first(self) -> None:
@@ -191,9 +190,9 @@ class TestGameState:
             units={UnitTypeId.SCV: 12, UnitTypeId.MULE: 2},
             mule_times_left=(GameTime(seconds=10), GameTime(seconds=40)),
         )
-        without = state_without_expected_losses(state, {UnitTypeId.MULE: 1}, model=TERRAN_MODEL)
+        without = state.without_expected_losses({UnitTypeId.MULE: 1}, model=TERRAN_MODEL)
         assert without.mule_times_left == (GameTime(seconds=40),)
-        assert state_without_expected_losses(state, {UnitTypeId.SCV: 1}, model=TERRAN_MODEL).mule_times_left == (
+        assert state.without_expected_losses({UnitTypeId.SCV: 1}, model=TERRAN_MODEL).mule_times_left == (
             GameTime(seconds=40),
             GameTime(seconds=10),
         )
@@ -355,8 +354,8 @@ class TestGameState:
             units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.MARINE: 3, UnitTypeId.HELLION: 1},
             supply_used=17.0,
         )
-        without = state_without_expected_losses(
-            state, {UnitTypeId.MARINE: 2, UnitTypeId.HELLBAT: 1, UnitTypeId.BARRACKS: 0}, model=TERRAN_MODEL
+        without = state.without_expected_losses(
+            {UnitTypeId.MARINE: 2, UnitTypeId.HELLBAT: 1, UnitTypeId.BARRACKS: 0}, model=TERRAN_MODEL
         )
         assert without.units == {
             UnitTypeId.SCV: 12,
@@ -374,24 +373,24 @@ class TestGameState:
         state = game_start(
             units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.SUPPLY_DEPOT: 2}, supply_cap=31.0
         )
-        without = state_without_expected_losses(state, {UnitTypeId.SUPPLY_DEPOT_LOWERED: 1}, model=TERRAN_MODEL)
+        without = state.without_expected_losses({UnitTypeId.SUPPLY_DEPOT_LOWERED: 1}, model=TERRAN_MODEL)
         assert without.supply_cap == 23.0
         at_the_limit = game_start(
             units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.SUPPLY_DEPOT: 30}, supply_cap=200.0
         )
-        without = state_without_expected_losses(at_the_limit, {UnitTypeId.SUPPLY_DEPOT: 1}, model=TERRAN_MODEL)
+        without = at_the_limit.without_expected_losses({UnitTypeId.SUPPLY_DEPOT: 1}, model=TERRAN_MODEL)
         assert without.supply_cap == 200.0
 
     def test_a_state_without_scvs_expected_lost_has_no_more_collecting_than_are_left(self) -> None:
         state = game_start(vespene_collectors=6, gas_buildings_with_vespene=2)
-        without = state_without_expected_losses(state, {UnitTypeId.SCV: 8}, model=TERRAN_MODEL)
+        without = state.without_expected_losses({UnitTypeId.SCV: 8}, model=TERRAN_MODEL)
         assert without.vespene_collectors == 4
         assert without.supply_used == 4.0
 
     def test_a_state_with_no_expected_losses_is_the_state(self) -> None:
         state = game_start()
-        assert state_without_expected_losses(state, {}, model=TERRAN_MODEL) is state
-        assert state_without_expected_losses(state, {UnitTypeId.MARINE: 0}, model=TERRAN_MODEL) is state
+        assert state.without_expected_losses({}, model=TERRAN_MODEL) is state
+        assert state.without_expected_losses({UnitTypeId.MARINE: 0}, model=TERRAN_MODEL) is state
 
     @pytest.mark.parametrize(
         ("expected_losses", "said"),
@@ -406,4 +405,4 @@ class TestGameState:
         self, expected_losses: dict[UnitTypeId, int], said: str
     ) -> None:
         with pytest.raises(ValueError, match=said):
-            state_without_expected_losses(game_start(), expected_losses, model=TERRAN_MODEL)
+            game_start().without_expected_losses(expected_losses, model=TERRAN_MODEL)

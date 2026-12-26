@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -144,6 +145,25 @@ class TerranModel:
     def is_add_on(self, unit_type: UnitTypeId) -> bool:
         """Whether `unit_type` is a tech lab or a reactor."""
         return unit_type in UnitType.AnyTechLab.type_ids or unit_type in UnitType.AnyReactor.type_ids
+
+    def add_ons_of(self, host: UnitTypeId) -> frozenset[UnitTypeId]:
+        """The add-on types `host` builds: its tech lab and its reactor."""
+        add_ons = (self.tech_lab_of(host), self.reactor_of(host))
+        return frozenset(add_on for add_on in add_ons if add_on is not None)
+
+    def types_morphed_from(self, unit_type: UnitTypeId) -> frozenset[UnitTypeId]:
+        """The types a unit of `unit_type` morphs into."""
+        return frozenset(morphed for morphed, item in self._items_by_type.items() if item.morphed_from is unit_type)
+
+    def start_limits_by_counted_type(
+        self, start_limits: Mapping[UnitTypeId | UpgradeId, int]
+    ) -> dict[UnitTypeId | UpgradeId, float]:
+        """`start_limits`, each unit type's under the type it counts as, the lowest of those of one type."""
+        limits: dict[UnitTypeId | UpgradeId, float] = {}
+        for made, limit in start_limits.items():
+            counted = self.unit_type_counted_as(made) if isinstance(made, UnitTypeId) else made
+            limits[counted] = min(float(limit), limits.get(counted, math.inf))
+        return limits
 
     def items_for(
         self, *, unit_types: Iterable[UnitTypeId], upgrades: Iterable[UpgradeId]

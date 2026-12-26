@@ -14,7 +14,6 @@ from sc2nachos.extensions.planner._planner_state import (
     PlannerState,
     fields_and_free_geysers_of,
     read_planner_state,
-    state_without_expected_losses,
 )
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.extensions.planner._time_grid import TimeGrid
@@ -240,7 +239,7 @@ class Planner:
         items = self._model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
         if state is None:
             state = self.read_state()
-        state = state_without_expected_losses(state, expected_losses, model=self._model)
+        state = state.without_expected_losses(expected_losses, model=self._model)
         inputs = PlanInputs(
             items=items,
             model=self._model,

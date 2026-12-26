@@ -71,6 +71,19 @@ class WeightCurve:
 
         return cls((WeightSegment(weight=weight, end_count=end_count), WeightSegment(weight=0.0)))
 
+    def worth_a_second_of_count(self, count: float, *, count_factor: float = 1.0) -> float:
+        """What the curve makes `count` units worth a second, together. With a `count_factor`, each piece ends at its
+        count times that: what a term's `count_factor` does to its curve."""
+        worth = 0.0
+        count_before = 0.0
+        for position, segment in enumerate(self.segments):
+            is_last = position == len(self.segments) - 1
+            ends_at = segment.end_count * count_factor if math.isfinite(segment.end_count) else math.inf
+            count_within = count if is_last else min(count, ends_at)
+            worth += segment.weight * max(count_within - count_before, 0.0)
+            count_before = max(count_before, count_within)
+        return worth
+
 
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
