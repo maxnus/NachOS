@@ -675,6 +675,11 @@ file as it was at `807304c`.
       read the api by the model; his choice: "New PlannerStateReader"). The model says what Terran can make and
       holds no api, so the nine functions are methods of a class that holds both, in `_planner_state_reader.py`.
       It reverses "`read_planner_state` stays a function" of the earlier reviews.
+    - **`PlanReward` and `PlanConstraints`**. Every helper of `_plan_reward.py` and `_plan_constraints.py` took the
+      `PlanVariables` first, which I pointed out and recommended making classes of, as `MuleIncome` is; the owner,
+      2026-12-26: "Yes, make the two classes". Each holds the variables, and `PlanProgram` calls
+      `PlanConstraints(variables).add_to_program()` and `PlanReward(variables).build_expression()`. It reverses
+      "the constraints are functions over a `PlanVariables`" of decision 21. No benchmark program changed.
 
 ## Risks
 

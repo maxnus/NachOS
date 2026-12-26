@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, final
 import numpy as np
 
 from sc2nachos.extensions.planner._build_plan import BuildPlan, PlanInterval, PlanItem, PlanMoment, SolveReport
-from sc2nachos.extensions.planner._plan_constraints import add_plan_constraints
-from sc2nachos.extensions.planner._plan_reward import build_reward_expression
+from sc2nachos.extensions.planner._plan_constraints import PlanConstraints
+from sc2nachos.extensions.planner._plan_reward import PlanReward
 from sc2nachos.extensions.planner._plan_variables import PlanVariables
 from sc2nachos.extensions.planner._time_grid import on_a_whole_step
 from sc2nachos.gamedata import Resources
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 class PlanProgram:
     """The mixed-integer linear program of one plan from `inputs`, over the intervals between their `edges`. It is put
     together of three parts: the variables, which `PlanVariables` adds, the constraints on them, which
-    `add_plan_constraints` adds, and the reward, which `build_reward_expression` builds for `solve` to make the most of.
+    `PlanConstraints` adds, and the reward, which `PlanReward` builds for `solve` to make the most of.
 
     Each item's starts so far by each interval's end are a variable, and an interval's starts those so far less those of
     the interval before; both are whole where the interval starts before the item's time in `fluid_after_seconds`, and
@@ -49,8 +49,8 @@ class PlanProgram:
 
     def __init__(self, inputs: PlanInputs) -> None:
         self._variables = PlanVariables(inputs)
-        add_plan_constraints(self._variables)
-        self._objective = build_reward_expression(self._variables)
+        PlanConstraints(self._variables).add_to_program()
+        self._objective = PlanReward(self._variables).build_expression()
 
     @property
     def linear_program(self) -> LinearProgram:

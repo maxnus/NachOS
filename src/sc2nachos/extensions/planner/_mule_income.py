@@ -52,7 +52,7 @@ class MuleIncome:
     `MULE_SECONDS_ALIVE_PAST_ITS_MINING`, whatever the economy says.
 
     Where what the plan starts decides which of the times keep a scan, this adds variables to the program,
-    `scans_kept`, which `add_plan_constraints` holds to what they mean.
+    `scans_kept`, which `PlanConstraints` holds to what they mean.
     """
 
     __slots__ = ("a_second", "scans_kept", "_variables")
