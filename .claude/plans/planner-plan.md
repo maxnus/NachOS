@@ -595,6 +595,29 @@ file as it was at `807304c`.
       the next step, offered and not built. Measured before it was built, on the default grid: half the energy
       spent on MULEs costs 1.8% of the reward from the game's start over 5 minutes and 3.5% from 3:00, and over 10
       minutes from the start the plan at 0.5 builds no orbital command, which the model values for its MULEs alone.
+    - **The reserve is whole scans over all orbital commands, the fraction a slower gain, and the energy is read**
+      (the owner, 2026-12-26, of the entry above, which this replaces in part: "I think we need the energy read.
+      separately, I think I would prefer to set a energy reserve globally (over all orbitals) instead of a separate
+      reserve for each orbital. And ideally it should be in units of 50, such that having 25 at two separate orbitals
+      does not count as one unit of 50 (it cannot be used to scan)"; then "maybe scanning should be modeled as a
+      reduction in the energy generation rate. E.g. 0.5 means that the energy only generates half as fast [...] it
+      might impact the time until the scan reservation is reached (which is probably realistic, since scans will be
+      used even while a player is trying to reserve)"; then "Yes, build all three").
+      - `EconomyModel.scans_kept`, a whole number, 0 by default, in place of `mule_energy_reserve`. Every orbital
+        command has the energy of a MULE or a scan at times of its own, each a whole 50 on that orbital command; the
+        first of those times over all of them, as many as `scans_kept`, keep a scan, and every other calls a MULE.
+      - `mule_energy_fraction` is the share of 0.7875 energy a second that an orbital command gains for MULEs and
+        kept scans, so a kept scan takes 127 seconds to gain at 0.5, not 63.5. Energy it already has counts in full.
+        Without a scan kept the plans are those of the entry above.
+      - `PlannerState.orbital_command_energies`, read by `read_state`: an orbital command that stands calls its MULEs
+        from the energy it has, two at once from 100, none for 51 seconds from 10. `None`, for a state made by hand,
+        takes each at 50, which is the steady income of before at a fraction of 1.
+      - Which times keep a scan is known when the program is built wherever the state's orbital commands decide it. It
+        takes variables only for the times an orbital command the plan starts could keep one before the state's have
+        kept them all: the scans kept so far, and a whole 0 or 1 for whether all are kept, one of each a time.
+      - Mine, open to him: the scans are kept before any MULE is called, the earliest energy first; a kept scan is
+        never spent in the plan; an orbital command is not held to 200 energy; an orbital command expected lost takes
+        the least energy with it; a MULE already mining when the plan starts is still not read.
 
 ## Risks
 

@@ -22,13 +22,15 @@ if TYPE_CHECKING:
 def add_plan_constraints(variables: PlanVariables) -> None:
     """Add to the program of `variables` every constraint the game's rules hold them to: what starts is paid for,
     workers mine, collect or build, supply is there for what takes it, a producer makes one thing at a time, an add-on
-    has its host and a morph its townhall, and nothing starts before what it needs."""
+    has its host and a morph its townhall, nothing starts before what it needs, and each scan the economy keeps is
+    kept as soon as an orbital command has the energy."""
     _constrain_resources(variables)
     _constrain_workers(variables)
     _constrain_supply(variables)
     _constrain_producers(variables)
     _constrain_counts(variables)
     _constrain_prerequisites(variables)
+    _constrain_scans_kept(variables)
 
 
 def _constrain_at_most(
@@ -77,6 +79,28 @@ def _constrain_resources(variables: PlanVariables) -> None:
         paid = RowExpression(intervals).add_coefficients(stock, np.eye(intervals, intervals + 1))
         paid.add_expression(income, spendable_seconds).add_expression(spent, -1.0)
         variables.program.add_constraints(paid, lower=0.0)
+
+
+def _constrain_scans_kept(variables: PlanVariables) -> None:
+    """Hold the scans kept by each moment at the fewer of the economy's `scans_kept` and the times an orbital command
+    has had the energy of one by then: no more than those times, and no fewer unless all are kept, which they are only
+    with as many kept as the economy says."""
+    scans_kept = variables.mule_income.scans_kept
+    if scans_kept is None:
+        return
+
+    most_kept = float(variables.inputs.economy.scans_kept)
+    one_a_moment = np.eye(scans_kept.so_far.size)
+    program = variables.program
+    not_kept = RowExpression(scans_kept.so_far.size).add_expression(scans_kept.energies_so_far)
+    not_kept.add_coefficients(scans_kept.so_far, -one_a_moment)
+    program.add_constraints(not_kept, lower=0.0)
+    most_not_kept = np.maximum(scans_kept.most_energies_so_far - most_kept, 0.0)
+    not_kept.add_coefficients(scans_kept.are_all_kept, -np.diag(most_not_kept))
+    program.add_constraints(not_kept, upper=0.0)
+    kept_if_all_are = RowExpression(scans_kept.so_far.size).add_coefficients(scans_kept.so_far, one_a_moment)
+    kept_if_all_are.add_coefficients(scans_kept.are_all_kept, -most_kept * one_a_moment)
+    program.add_constraints(kept_if_all_are, lower=0.0)
 
 
 def _constrain_workers(variables: PlanVariables) -> None:

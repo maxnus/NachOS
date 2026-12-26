@@ -41,7 +41,7 @@ class RowExpression:
     one row of it to each row, and a constant for each row.
 
     `add_coefficients` and `add_expression` change the expression they are called on and return it, so that calls
-    chain; `selected_rows` and `summed` make a new one.
+    chain; `selected_rows`, `summed` and `weighted_sums` make a new one.
     """
 
     __slots__ = ("constant", "rows", "_coefficients")
@@ -91,6 +91,15 @@ class RowExpression:
             total.add_coefficients(block, weights @ matrix)
         total.constant = np.array([weights @ self.constant])
         return total
+
+    def weighted_sums(self, weights: FloatArray) -> RowExpression:
+        """A new expression of a row to each row of `weights`: this expression's rows, each times its weight in that
+        row, summed."""
+        sums = RowExpression(weights.shape[0])
+        for block, matrix in self._coefficients.items():
+            sums.add_coefficients(block, weights @ matrix)
+        sums.constant = weights @ self.constant
+        return sums
 
     def values_at(self, variable_values: FloatArray) -> FloatArray:
         """Each row's value with the program's variables at `variable_values`."""

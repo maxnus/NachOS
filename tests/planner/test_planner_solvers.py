@@ -48,6 +48,21 @@ _READY_FOR_STIMPACK = game_start(
 _STIMPACK_ALONE = Reward(upgrade_weights={UpgradeId.STIMPACK: 1.0}, half_life=None)
 
 
+class TestRowExpression:
+    def test_its_weighted_sums_are_a_row_to_each_row_of_weights(self) -> None:
+        """Rows of x + 1 and 2y + 3, weighted 1 and 1, then 0 and 2: x + 2y + 4 and 4y + 6, at x = 5 and y = 7."""
+        program = LinearProgram()
+        pair = program.add_variables(2)
+        expression = RowExpression(2).add_coefficients(pair, np.array([[1.0, 0.0], [0.0, 2.0]]))
+        expression.constant = np.array([1.0, 3.0])
+
+        sums = expression.weighted_sums(np.array([[1.0, 1.0], [0.0, 2.0]]))
+
+        assert sums.rows == 2
+        assert sums.values_at(np.array([5.0, 7.0])).tolist() == [23.0, 34.0]
+        assert expression.values_at(np.array([5.0, 7.0])).tolist() == [6.0, 17.0]
+
+
 class TestSolvers:
     def test_highs_presolve_maps_the_best_of_what_it_leaves_back_to_the_programs_best(self) -> None:
         """Five shares fixed at 1, which the presolve removes, beside fifty it leaves."""

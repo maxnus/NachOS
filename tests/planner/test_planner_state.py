@@ -126,6 +126,46 @@ class TestGameState:
 
         assert (state.mineral_fields, state.free_geysers, state.gas_buildings_with_vespene) == (8, 1, 1)
 
+    def test_it_reads_the_energy_of_each_finished_orbital_command_the_most_first(self) -> None:
+        """A flying one counts as an orbital command, and one still morphing from a command center is none yet."""
+        observation = main_base_at(224, morphing=True)
+        observation.observation.raw_data.units.extend(
+            [
+                make_unit(41, UnitTypeId.ORBITAL_COMMAND, at=NATURAL_CENTER, build_progress=1.0, energy=37.5),
+                make_unit(42, UnitTypeId.ORBITAL_COMMAND_FLYING, at=(40.0, 40.0), build_progress=1.0, energy=120.0),
+            ]
+        )
+        _, state = _states_of(main_base_at(0), observation)
+
+        assert state.units[UnitTypeId.ORBITAL_COMMAND] == 2
+        assert state.orbital_command_energies == (120.0, 37.5)
+
+    def test_a_game_with_no_orbital_command_has_the_energy_of_none(self) -> None:
+        (state,) = _states_of(main_base_at(0))
+
+        assert state.orbital_command_energies == ()
+
+    @pytest.mark.parametrize("energies", [(50.0,), (50.0, 50.0, 50.0)], ids=["of fewer", "of more"])
+    def test_a_state_with_the_energy_of_fewer_or_more_orbital_commands_than_it_counts_raises(
+        self, energies: tuple[float, ...]
+    ) -> None:
+        with pytest.raises(ValueError, match=f"energy of {len(energies)} orbital commands, but units counts 2"):
+            game_start(units={UnitTypeId.ORBITAL_COMMAND: 2}, orbital_command_energies=energies)
+
+    def test_a_state_that_does_not_say_the_energy_of_its_orbital_commands_is_taken(self) -> None:
+        assert game_start(units={UnitTypeId.ORBITAL_COMMAND: 2}).orbital_command_energies is None
+
+    def test_an_orbital_command_expected_lost_takes_the_least_energy_with_it(self) -> None:
+        state = game_start(
+            units={UnitTypeId.SCV: 12, UnitTypeId.ORBITAL_COMMAND: 3}, orbital_command_energies=(20.0, 150.0, 75.0)
+        )
+        without = state_without_expected_losses(state, {UnitTypeId.ORBITAL_COMMAND: 2}, model=TERRAN_MODEL)
+        assert without.units[UnitTypeId.ORBITAL_COMMAND] == 1
+        assert without.orbital_command_energies == (150.0,)
+        not_said = game_start(units={UnitTypeId.SCV: 12, UnitTypeId.ORBITAL_COMMAND: 3})
+        without = state_without_expected_losses(not_said, {UnitTypeId.ORBITAL_COMMAND: 2}, model=TERRAN_MODEL)
+        assert without.orbital_command_energies is None
+
     def test_it_reads_the_workers_assigned_to_its_refineries_as_those_collecting(self) -> None:
         (state,) = _states_of(main_base_at(0))
 

@@ -10,12 +10,9 @@ from typing import TYPE_CHECKING, final
 import numpy as np
 
 from sc2nachos.extensions.planner._builder_walks import BuilderWalks
-from sc2nachos.extensions.planner._economy_model import (
-    MULE_MINERALS_PER_MINING_SECOND,
-    mule_mining_windows,
-    rate_tiers,
-)
+from sc2nachos.extensions.planner._economy_model import rate_tiers
 from sc2nachos.extensions.planner._milp import BoolArray, FloatArray, LinearProgram, RowExpression, VariableBlock
+from sc2nachos.extensions.planner._mule_income import MuleIncome
 from sc2nachos.extensions.planner._terran_model import SUPPLY_LIMIT
 from sc2nachos.extensions.planner._time_grid import SECONDS_TOLERANCE, on_a_whole_step
 from sc2nachos.gametime import GameTime
@@ -84,8 +81,9 @@ class WorkerVariables:
 @final
 class PlanVariables:
     """The variables of the program of one plan from `inputs`, and what is counted from them. The variables are each
-    item's starts so far by each interval's end, each resource's stock at each edge, and the workers in each tier of
-    the economy's rates in each interval. What is counted from them are expressions for the constraints and the reward
+    item's starts so far by each interval's end, each resource's stock at each edge, the workers in each tier of the
+    economy's rates in each interval, and the scans kept. What is counted from them are expressions for the
+    constraints and the reward
     to use: the starts in an interval, those done by one, the units alive, the upgrades done, the income, and how long
     a start keeps its producer busy.
 
@@ -101,6 +99,7 @@ class PlanVariables:
         "index_of_upgrade",
         "inputs",
         "item_starts",
+        "mule_income",
         "program",
         "stocks",
         "unit_completions",
@@ -135,6 +134,8 @@ class PlanVariables:
     """The stock of minerals and of vespene at each edge."""
     workers: WorkerVariables
     """The workers at mineral fields and at refineries in each interval."""
+    mule_income: MuleIncome
+    """What the orbital commands' MULEs mine, with the variables of the scans kept."""
 
     def __init__(self, inputs: PlanInputs) -> None:
         self.inputs = inputs
@@ -158,6 +159,7 @@ class PlanVariables:
             minerals=self._add_stock(resources.minerals), vespene=self._add_stock(resources.vespene)
         )
         self.workers = self._add_workers()
+        self.mule_income = MuleIncome(self)
 
     @property
     def interval_count(self) -> int:
@@ -213,7 +215,7 @@ class PlanVariables:
         if item.upgrade is not None and (item.upgrade in state.upgrades or item.upgrade in state.upgrade_completions):
             most_in_interval[:] = 0.0
         so_far = self.program.add_variables(len(interval_starts), upper=np.cumsum(most_in_interval), integral=is_whole)
-        completion_edges = self._edge_index(interval_starts + item.build_seconds)
+        completion_edges = self.edge_index(interval_starts + item.build_seconds)
         self.item_starts.append(ItemStarts(so_far=so_far, is_whole=is_whole, completion_edges=completion_edges))
         self.program.add_constraints(
             self.starts_in_interval(len(self.item_starts) - 1), lower=0.0, upper=most_in_interval
@@ -261,46 +263,8 @@ class PlanVariables:
         minerals what the orbital commands' MULEs mine."""
         workers = self.workers
         mineral_income = self._income_of(workers.mining, workers.started_mining)
-        mineral_income.add_expression(self._mule_income_a_second())
+        mineral_income.add_expression(self.mule_income.a_second)
         return mineral_income, self._income_of(workers.collecting, workers.started_collecting)
-
-    def _mule_income_a_second(self) -> RowExpression:
-        """The minerals the orbital commands' MULEs mine a second in each interval.
-
-        An orbital command done after the plan's start, from production or by the plan, calls its MULEs at the times
-        the economy gives (`mule_mining_windows`), counted from the edge it is done by. One that stands at the plan's
-        start mines at the economy's average rate in every interval, since the state does not hold its energy.
-        """
-        economy = self.inputs.economy
-        income = RowExpression(self.interval_count)
-        if not economy.mule_energy_fraction:
-            return income
-
-        standing_orbital_commands = self.inputs.state.units.get(UnitTypeId.ORBITAL_COMMAND, 0)
-        income.constant += economy.mule_minerals_per_orbital_second * standing_orbital_commands
-        for completion_type, seconds in self.unit_completions:
-            if completion_type == UnitTypeId.ORBITAL_COMMAND:
-                mining_shares = self._mule_mining_shares(self._edge_index(np.array([seconds])))
-                income.constant += MULE_MINERALS_PER_MINING_SECOND * mining_shares[:, 0]
-        if (index := self.index_of_unit_type.get(UnitTypeId.ORBITAL_COMMAND)) is not None:
-            mining_shares = self._mule_mining_shares(self.item_starts[index].completion_edges)
-            self.add_starts_to(income, index, MULE_MINERALS_PER_MINING_SECOND * mining_shares)
-        return income
-
-    def _mule_mining_shares(self, done_by_edges: FloatArray) -> FloatArray:
-        """The share of each interval, by row, in which a MULE mines of an orbital command done by each of the edges
-        `done_by_edges`, by column: the edges' indices, past the last edge's for one not done within the plan."""
-        last_edge = self.interval_count
-        is_done_within_the_plan = done_by_edges <= last_edge
-        done_seconds = np.where(
-            is_done_within_the_plan, self.edges[np.minimum(done_by_edges, last_edge).astype(int)], math.inf
-        )
-        mining_seconds = np.zeros((self.interval_count, len(done_by_edges)))
-        for window_start, window_end in mule_mining_windows(self.inputs.economy, until_seconds=self.edges[-1]):
-            overlap_start = np.maximum(done_seconds[None, :] + window_start, self.edges[:-1][:, None])
-            overlap_end = np.minimum(done_seconds[None, :] + window_end, self.edges[1:][:, None])
-            mining_seconds += np.maximum(overlap_end - overlap_start, 0.0)
-        return mining_seconds / self.widths[:, None]
 
     def _income_of(self, tiers: Sequence[WorkerTier], started: Sequence[VariableBlock]) -> RowExpression:
         """What the workers in `tiers` bring in a second in each interval, less what those `started` in a tier do not
@@ -350,7 +314,7 @@ class PlanVariables:
         """The most of `item` that start over the plan by the inputs' `start_limits`, infinite with none."""
         return math.inf if item.product is None else self._start_limits.get(item.product, math.inf)
 
-    def _edge_index(self, seconds: FloatArray) -> FloatArray:
+    def edge_index(self, seconds: FloatArray) -> FloatArray:
         """The index of the first edge at or after each of `seconds`, past the last edge's index if after it."""
         return np.searchsorted(self.edges, seconds - SECONDS_TOLERANCE, side="left").astype(float)
 
@@ -393,14 +357,14 @@ class PlanVariables:
         completion_edges = (
             self.item_starts[index].completion_edges
             if not later_by
-            else self._edge_index(self.edges[:-1] + self.inputs.items[index].build_seconds + later_by)
+            else self.edge_index(self.edges[:-1] + self.inputs.items[index].build_seconds + later_by)
         )
         done = (completion_edges[None, :] <= rows[:, None]).astype(float)
         return self.add_starts_to(RowExpression(len(rows)), index, done)
 
     def done_by(self, seconds: float, *, at_end: bool) -> FloatArray:
         """For each interval's start, or its end, whether something done after `seconds` is done."""
-        return (self._edge_index(np.array([seconds]))[0] <= self._row_edges(at_end=at_end)).astype(float)
+        return (self.edge_index(np.array([seconds]))[0] <= self._row_edges(at_end=at_end)).astype(float)
 
     def count_alive(self, unit_type: UnitTypeId, *, at_end: bool) -> RowExpression:
         """The units of `unit_type` alive at each interval's start, or its end: those alive now, those in production and

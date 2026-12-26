@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import numbers
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final, final
@@ -28,10 +29,13 @@ _VESPENE_PER_THIRD_COLLECTOR_SECOND: Final = (
 _MINERALS_MINED_BY_A_MULE: Final = 225
 _ENERGY_COST_OF_A_MULE: Final = 50
 _ENERGY_GAINED_PER_SECOND: Final = 0.7875
-_SECONDS_TO_GAIN_THE_ENERGY_OF_A_MULE: Final = _ENERGY_COST_OF_A_MULE / _ENERGY_GAINED_PER_SECOND
-MULE_MINERALS_PER_MINING_SECOND: Final = _MINERALS_MINED_BY_A_MULE / _SECONDS_TO_GAIN_THE_ENERGY_OF_A_MULE
-"""The minerals a MULE mines a second while it mines, as `mule_mining_windows` has it mine: its 225 minerals evenly
-over the 63.5 seconds its energy takes to gain."""
+MULE_MINING_SECONDS: Final = _ENERGY_COST_OF_A_MULE / _ENERGY_GAINED_PER_SECOND
+"""How long a MULE is counted as mining: the 63.5 seconds its energy takes to gain, a second less than it lives, so
+that MULEs called as soon as their energy is there mine without a pause."""
+MULE_MINERALS_PER_MINING_SECOND: Final = _MINERALS_MINED_BY_A_MULE / MULE_MINING_SECONDS
+"""The minerals a MULE mines a second while it mines: its 225 minerals evenly over `MULE_MINING_SECONDS`."""
+ENERGY_OF_A_NEW_ORBITAL_COMMAND: Final = 50.0
+"""The energy an orbital command has when it is done (stated): that of one MULE or scan."""
 
 
 @final
@@ -45,7 +49,7 @@ class EconomyModel:
     walk to another base first.
 
     Raises `ValueError` for a negative rate, delay or walk, a rate above the one before it, a `mule_energy_fraction`
-    outside 0 to 1, or a `mule_energy_reserve` outside 0 to 150.
+    outside 0 to 1, or a `scans_kept` that is negative or no integer.
     """
 
     minerals_per_miner_second: Sequence[float] = (_MINERALS_PER_MINER_SECOND,) * 2
@@ -60,16 +64,17 @@ class EconomyModel:
     """The vespene a worker collects a second, one number for each worker a gas building takes, the first worker's
     first. By default three workers: the first two at the rate two SCVs a refinery collected at, and the third at what
     a third added, about half of that (in game)."""
-    mule_energy_reserve: float = 0.0
-    """The energy each orbital command keeps before it calls its first MULE, as a bot keeps the energy of a scan: none
-    by default, and 150 at most, since an orbital command holds 200 and a MULE costs 50. A new orbital command has 50
-    energy (stated), so with none kept it calls a MULE the moment it is done, and with 50 kept, 63.5 seconds later. An
-    orbital command that stands when a plan is made is taken to hold the reserve already."""
     mule_energy_fraction: float = 1.0
-    """The share of the energy an orbital command gains after its first MULE that the bot spends on MULEs, from 0 to 1,
-    which sets how long after one MULE it calls the next. With all of it, the default, that is 63.5 seconds, each MULE
-    as the one before is done. With half of it, 127 seconds, a MULE and a scan in turns. With 0 the bot calls no MULE
-    at all."""
+    """The share of the energy an orbital command gains that goes to MULEs and to the scans kept, from 0 to 1. The
+    rest is taken to be spent on scans as it comes in. An orbital command gains 0.7875 energy a second (stated), so
+    with all of it, the default, the 50 energy of a MULE takes 63.5 seconds, and with half of it 127 seconds. The
+    energy an orbital command already has counts in full: the 50 a new one has, and what the state says of one that
+    stands. With 0 the bot calls no MULE at all, whatever energy there is."""
+    scans_kept: int = 0
+    """How many scans the bot keeps ready, over all its orbital commands together: none by default. A scan kept is 50
+    energy on one orbital command, so 25 on each of two is none. While fewer are kept, an orbital command that has
+    the energy of a MULE keeps it as a scan and calls no MULE. The planner does not hold an orbital command to the 200
+    energy it has at most (stated)."""
     initial_harvest_delay: GameTime = GameTime(seconds=3)
     """How long a worker brings in nothing when it starts to mine or to collect: by default 3 seconds, about what a
     worker moved between minerals and vespene loses (in game). A new worker pays it, a worker moved between minerals
@@ -100,9 +105,8 @@ class EconomyModel:
                 raise ValueError(f"{name} must each be at most the one before: {list(rates)}")
         if not 0 <= self.mule_energy_fraction <= 1:
             raise ValueError(f"mule_energy_fraction must be 0 to 1, not {self.mule_energy_fraction}")
-        # An orbital command holds at most 200 energy (stated), and a MULE costs 50 of it.
-        if not 0 <= self.mule_energy_reserve <= 150:
-            raise ValueError(f"mule_energy_reserve must be 0 to 150, not {self.mule_energy_reserve}")
+        if not isinstance(self.scans_kept, (int, numbers.Integral)) or self.scans_kept < 0:
+            raise ValueError(f"scans_kept must be an integer, 0 or more, not {self.scans_kept!r}")
         if self.initial_harvest_delay < GameTime.ZERO:
             raise ValueError(f"initial_harvest_delay must not be negative, not {self.initial_harvest_delay}")
         if self.new_base_walk_time < GameTime.ZERO:
@@ -144,29 +148,39 @@ class EconomyModel:
         return returned
 
 
-def mule_mining_windows(economy: EconomyModel, *, until_seconds: float) -> tuple[tuple[float, float], ...]:
-    """When the MULEs of one orbital command mine, by `economy`: each stretch of mining as its start and its end, in
-    seconds from when the orbital command is done, for the stretches that start before `until_seconds`.
-
-    The orbital command calls its first MULE once it has gained the economy's `mule_energy_reserve`, and each one after
-    it once it has gained a MULE's 50 energy divided by the economy's `mule_energy_fraction`. A MULE's 225 minerals are
-    counted as mined evenly over the 63.5 seconds that 50 energy takes to gain, a second less than a MULE lives, so
-    that MULEs called one after another mine without a pause: with all the energy spent on MULEs they are one stretch
-    without an end.
-    """
-    if economy.mule_energy_fraction <= 0:
+def mule_energy_seconds(economy: EconomyModel, *, energy: float, until_seconds: float) -> tuple[float, ...]:
+    """The seconds from now at which an orbital command that has `energy` now has the energy of each further MULE or
+    scan, by `economy`: of its first at 50 energy, of its second at 100, and so on, for those before `until_seconds`.
+    It gains the economy's `mule_energy_fraction` of 0.7875 energy a second for them (stated). None with a fraction
+    of 0."""
+    gained_a_second = economy.mule_energy_fraction * _ENERGY_GAINED_PER_SECOND
+    if gained_a_second <= 0:
         return ()
 
-    first_call = economy.mule_energy_reserve / _ENERGY_GAINED_PER_SECOND
-    if economy.mule_energy_fraction >= 1:
-        return ((first_call, math.inf),)
+    seconds = (max(number * _ENERGY_COST_OF_A_MULE - energy, 0.0) / gained_a_second for number in itertools.count(1))
+    return tuple(itertools.takewhile(lambda second: second < until_seconds, seconds))
 
-    seconds_between_calls = _SECONDS_TO_GAIN_THE_ENERGY_OF_A_MULE / economy.mule_energy_fraction
-    calls = itertools.takewhile(
-        lambda call: call < until_seconds,
-        (first_call + number * seconds_between_calls for number in itertools.count()),
-    )
-    return tuple((call, call + _SECONDS_TO_GAIN_THE_ENERGY_OF_A_MULE) for call in calls)
+
+def mule_mining_windows(
+    economy: EconomyModel, *, energy: float, until_seconds: float
+) -> tuple[tuple[float, float], ...]:
+    """When the MULEs of an orbital command that has `energy` now mine, by `economy`, if it keeps no scan: each
+    stretch of mining as its start and its end, in seconds from now, for the stretches that start before
+    `until_seconds`.
+
+    It calls a MULE each time `mule_energy_seconds` gives, and the MULE mines for `MULE_MINING_SECONDS`. With all the
+    energy for MULEs, those called as their energy is gained mine one after another, and are one stretch without an
+    end.
+    """
+    calls = mule_energy_seconds(economy, energy=energy, until_seconds=until_seconds)
+    if economy.mule_energy_fraction < 1:
+        return tuple((call, call + MULE_MINING_SECONDS) for call in calls)
+
+    called_from_energy_it_has = max(math.ceil(energy / _ENERGY_COST_OF_A_MULE), 1) - 1
+    windows = [(call, call + MULE_MINING_SECONDS) for call in calls[:called_from_energy_it_has]]
+    if len(calls) > called_from_energy_it_has:
+        windows.append((calls[called_from_energy_it_has], math.inf))
+    return tuple(windows)
 
 
 def rate_tiers(rates: Sequence[float]) -> tuple[tuple[int, float], ...]:

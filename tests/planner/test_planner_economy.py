@@ -1,7 +1,6 @@
 """The build planner's economy model: what workers and MULEs bring in, and how long an SCV walks."""
 
 import dataclasses
-import math
 from typing import Any
 
 import pytest
@@ -17,7 +16,7 @@ from planner_support import (
 )
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import EconomyModel, Reward, Solver, TimeGrid, UnitCompletion, WorkerBuild
-from sc2nachos.extensions.planner._economy_model import mule_mining_windows, rate_tiers
+from sc2nachos.extensions.planner._economy_model import rate_tiers
 from sc2nachos.ids import UnitTypeId
 
 
@@ -29,8 +28,8 @@ class TestEconomy:
             {"vespene_per_collector_second": (-0.1,)},
             {"mule_energy_fraction": -0.1},
             {"mule_energy_fraction": 1.1},
-            {"mule_energy_reserve": -1.0},
-            {"mule_energy_reserve": 151.0},
+            {"scans_kept": -1},
+            {"scans_kept": 1.0},
             {"initial_harvest_delay": GameTime(seconds=-1)},
             {"new_base_walk_time": GameTime(seconds=-1)},
         ],
@@ -39,8 +38,8 @@ class TestEconomy:
             "a negative rate",
             "a negative share of the energy for MULEs",
             "more than all the energy for MULEs",
-            "a negative reserve of energy",
-            "a reserve that leaves no energy for a MULE",
+            "a negative number of scans kept",
+            "a float for the scans kept",
             "a negative initial harvest delay",
             "a negative walk to a new base",
         ],
@@ -79,29 +78,6 @@ class TestEconomy:
         assert all_of_it == pytest.approx(225 / (50 / 0.7875))
         assert EconomyModel(mule_energy_fraction=0.5).mule_minerals_per_orbital_second == pytest.approx(all_of_it / 2)
         assert EconomyModel(mule_energy_fraction=0.0).mule_minerals_per_orbital_second == 0.0
-
-    def test_with_all_the_energy_spent_on_mules_they_mine_without_a_pause_from_when_the_reserve_is_gained(self) -> None:
-        assert mule_mining_windows(EconomyModel(), until_seconds=300) == ((0.0, math.inf),)
-        kept_for_a_scan = EconomyModel(mule_energy_reserve=50.0)
-        assert mule_mining_windows(kept_for_a_scan, until_seconds=300) == ((pytest.approx(50 / 0.7875), math.inf),)
-
-    def test_with_a_share_of_the_energy_spent_on_mules_each_mines_for_63_seconds_and_the_next_comes_later(self) -> None:
-        """With half of it a MULE is called every 127 seconds, and with a reserve of 50 the first 63.5 seconds after
-        the orbital command is done. Only those called before the time asked for are given."""
-        a_mule = 50 / 0.7875
-        half = mule_mining_windows(EconomyModel(mule_energy_fraction=0.5), until_seconds=300)
-        assert [second for window in half for second in window] == pytest.approx(
-            [0.0, a_mule, 2 * a_mule, 3 * a_mule, 4 * a_mule, 5 * a_mule]
-        )
-        half_after_a_reserve = mule_mining_windows(
-            EconomyModel(mule_energy_fraction=0.5, mule_energy_reserve=50.0), until_seconds=200
-        )
-        assert [second for window in half_after_a_reserve for second in window] == pytest.approx(
-            [a_mule, 2 * a_mule, 3 * a_mule, 4 * a_mule]
-        )
-
-    def test_with_no_energy_spent_on_mules_none_mines(self) -> None:
-        assert mule_mining_windows(EconomyModel(mule_energy_fraction=0.0), until_seconds=300) == ()
 
     @pytest.mark.parametrize(
         ("rates", "marine_start"),
@@ -515,61 +491,6 @@ class TestEconomy:
             ),
         )
         assert start_seconds_of_units_done_in_time(plan, UnitTypeId.MARINE) == marine_starts
-
-    @pytest.mark.parametrize("started_by_the_plan", [False, True], ids=["in production", "started by the plan"])
-    @pytest.mark.parametrize(
-        ("mule_energy_reserve", "mule_energy_fraction", "minerals_collected"),
-        [
-            (0.0, 1.0, [113.4, 226.8, 453.6, 680.4]),
-            (50.0, 1.0, [0.0, 1.8, 228.6, 455.4]),
-            (0.0, 0.5, [113.4, 225.0, 228.6, 450.0]),
-            (50.0, 0.5, [0.0, 1.8, 225.0, 230.4]),
-            (0.0, 0.0, [0.0, 0.0, 0.0, 0.0]),
-        ],
-        ids=["every MULE", "a reserve of 50", "every other MULE", "a reserve of 50, then every other MULE", "none"],
-    )
-    def test_an_orbital_command_done_within_the_plan_calls_its_mules_when_the_economy_says(
-        self,
-        mule_energy_reserve: float,
-        mule_energy_fraction: float,
-        minerals_collected: list[float],
-        started_by_the_plan: bool,
-    ) -> None:
-        """An orbital command done 26 seconds into the plan, in production or morphed by the plan at once, which takes
-        25 seconds on 2-second intervals, and nothing else that mines. Of the minerals collected by 58, 90, 154 and 218
-        seconds: a MULE mines 225 minerals in 63.5 seconds, the first from 26 seconds, or from 89.5 with a reserve of
-        50 energy, and with half the energy spent on MULEs the next comes 127 seconds after it."""
-        limits = NOTHING_BUT_UNITS | {UnitTypeId.SCV: 0}
-        if started_by_the_plan:
-            state = game_start(minerals=150.0, units={UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.BARRACKS: 1})
-            limits = limits | {UnitTypeId.ORBITAL_COMMAND: 1}
-        else:
-            morphing = UnitCompletion(unit_type=UnitTypeId.ORBITAL_COMMAND, time_left=GameTime(seconds=26))
-            state = game_start(
-                minerals=0.0,
-                units={UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.BARRACKS: 1},
-                unit_completions=(morphing,),
-            )
-        economy = dataclasses.replace(
-            WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
-            mule_energy_reserve=mule_energy_reserve,
-            mule_energy_fraction=mule_energy_fraction,
-        )
-
-        plan = best_plan(
-            state,
-            Reward.from_unit_weights({UnitTypeId.ORBITAL_COMMAND: 1.0}, half_life=None),
-            horizon_seconds=220,
-            fluid_after=whole_over_any_horizon,
-            economy=economy,
-            start_limits=limits,
-        )
-
-        collected_by = {
-            round((interval.end.time - plan.time).seconds): interval.end.collected_resources.minerals
-            for interval in plan.intervals
-        }
-        assert [collected_by[seconds] for seconds in (58, 90, 154, 218)] == pytest.approx(minerals_collected, abs=0.05)
 
     def test_with_a_limit_of_no_new_command_center_none_starts(self) -> None:
         """The known plan that starts one at 48 seconds."""

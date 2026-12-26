@@ -1,0 +1,207 @@
+"""What the orbital commands' MULEs mine in one plan, and the scans kept in place of MULEs."""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, final
+
+import numpy as np
+
+from sc2nachos.extensions.planner._economy_model import (
+    ENERGY_OF_A_NEW_ORBITAL_COMMAND,
+    MULE_MINERALS_PER_MINING_SECOND,
+    MULE_MINING_SECONDS,
+    mule_energy_seconds,
+    mule_mining_windows,
+)
+from sc2nachos.extensions.planner._milp import BoolArray, FloatArray, RowExpression, VariableBlock
+from sc2nachos.extensions.planner._time_grid import SECONDS_TOLERANCE
+from sc2nachos.ids import UnitTypeId
+
+if TYPE_CHECKING:
+    from sc2nachos.extensions.planner._plan_variables import PlanVariables
+
+
+@final
+@dataclass(frozen=True, slots=True, eq=False, kw_only=True)
+class ScansKept:
+    """The variables of the scans kept in one plan, one to each moment at which what the plan starts decides how many
+    are kept. A moment is a time an orbital command has the energy of a scan to keep."""
+
+    so_far: VariableBlock
+    """How many scans are kept by each moment."""
+    are_all_kept: VariableBlock
+    """Whether as many are kept by each moment as the economy's `scans_kept`: 1 or 0."""
+    energies_so_far: RowExpression
+    """How many times an orbital command has had the energy of a scan to keep by each moment, each orbital command
+    counted for no more times than the economy's `scans_kept`."""
+    most_energies_so_far: FloatArray
+    """The most `energies_so_far` can come to at each moment."""
+
+
+@final
+class MuleIncome:
+    """The minerals the orbital commands' MULEs mine in one plan, that of the program of `variables`.
+
+    Each orbital command has the energy of a MULE at the times the economy gives (`mule_energy_seconds`): one that
+    stands, counted from the energy the state says it has, and one in production or started by the plan, counted from
+    the 50 energy it has at the edge it is done by. The first of those times over all the orbital commands, as many as
+    the economy's `scans_kept`, each keep a scan. At every other a MULE is called, which mines for
+    `MULE_MINING_SECONDS`.
+
+    Where what the plan starts decides which of the times keep a scan, this adds variables to the program,
+    `scans_kept`, which `add_plan_constraints` holds to what they mean.
+    """
+
+    __slots__ = ("a_second", "scans_kept", "_variables")
+
+    a_second: RowExpression
+    """The minerals the MULEs mine a second in each interval."""
+    scans_kept: ScansKept | None
+    """The variables of the scans kept, or `None` where the plan needs none: with no scan to keep, and where the
+    orbital commands of the state keep them all before one the plan starts could."""
+
+    def __init__(self, variables: PlanVariables) -> None:
+        self._variables = variables
+        self.a_second = RowExpression(variables.interval_count)
+        self.scans_kept = None
+        economy = variables.inputs.economy
+        if not economy.mule_energy_fraction:
+            return
+
+        self._add_income_with_no_scan_kept()
+        if economy.scans_kept:
+            self.scans_kept = self._keep_scans()
+
+    def _add_income_with_no_scan_kept(self) -> None:
+        """Add to `a_second` what the MULEs mine if one is called every time an orbital command has the energy."""
+        variables = self._variables
+        for (from_seconds, energy), count in Counter(self._orbital_commands_of_the_state()).items():
+            mining_shares = self._mining_shares(np.array([from_seconds]), energy=energy)[:, 0]
+            self.a_second.constant += count * MULE_MINERALS_PER_MINING_SECOND * mining_shares
+        if (index := variables.index_of_unit_type.get(UnitTypeId.ORBITAL_COMMAND)) is not None:
+            done_seconds = self._seconds_of_edges(variables.item_starts[index].completion_edges)
+            mining_shares = self._mining_shares(done_seconds, energy=ENERGY_OF_A_NEW_ORBITAL_COMMAND)
+            variables.add_starts_to(self.a_second, index, MULE_MINERALS_PER_MINING_SECOND * mining_shares)
+
+    def _orbital_commands_of_the_state(self) -> list[tuple[float, float]]:
+        """Each orbital command the state has, as the seconds from the plan's start from which its energy counts and
+        the energy it has then: one that stands from the start, with the state's energy, and one in production from
+        the edge it is done by, if the plan has one, with that of a new one."""
+        variables = self._variables
+        state = variables.inputs.state
+        energies = state.orbital_command_energies
+        if energies is None:
+            energies = (ENERGY_OF_A_NEW_ORBITAL_COMMAND,) * state.units.get(UnitTypeId.ORBITAL_COMMAND, 0)
+        orbital_commands = [(0.0, float(energy)) for energy in energies]
+        for unit_type, seconds in variables.unit_completions:
+            done_seconds = float(self._seconds_of_edges(variables.edge_index(np.array([seconds])))[0])
+            if unit_type is UnitTypeId.ORBITAL_COMMAND and math.isfinite(done_seconds):
+                orbital_commands.append((done_seconds, ENERGY_OF_A_NEW_ORBITAL_COMMAND))
+        return orbital_commands
+
+    def _seconds_of_edges(self, edge_indices: FloatArray) -> FloatArray:
+        """The seconds from the plan's start of the edges of `edge_indices`, infinite for one past the last edge's."""
+        edges = self._variables.edges
+        last_edge = len(edges) - 1
+        return np.where(edge_indices <= last_edge, edges[np.minimum(edge_indices, last_edge).astype(int)], math.inf)
+
+    def _mining_shares(self, from_seconds: FloatArray, *, energy: float) -> FloatArray:
+        """The share of each interval, by row, in which a MULE mines of an orbital command that has `energy` at each
+        of `from_seconds`, by column, and keeps no scan. Two MULEs mining at once count twice."""
+        variables = self._variables
+        windows = mule_mining_windows(variables.inputs.economy, energy=energy, until_seconds=variables.edges[-1])
+        mining_shares = np.zeros((variables.interval_count, len(from_seconds)))
+        for window_start, window_end in windows:
+            mining_shares += self._shares_within(from_seconds + window_start, from_seconds + window_end)
+        return mining_shares
+
+    def _shares_within(self, start_seconds: FloatArray, end_seconds: FloatArray) -> FloatArray:
+        """The share of each interval, by row, within each stretch of `start_seconds` to `end_seconds`, by column."""
+        edges = self._variables.edges
+        overlap_start = np.maximum(start_seconds[None, :], edges[:-1][:, None])
+        overlap_end = np.minimum(end_seconds[None, :], edges[1:][:, None])
+        return np.maximum(overlap_end - overlap_start, 0.0) / self._variables.widths[:, None]
+
+    def _keep_scans(self) -> ScansKept | None:
+        """Take from `a_second` what the MULEs not called, for the scans kept in their place, would mine. Returns the
+        variables that takes, or `None` if none."""
+        variables = self._variables
+        most_kept = variables.inputs.economy.scans_kept
+        of_the_state = self._scan_energy_seconds_of_the_state()
+        of_each_start = self._scan_energy_seconds_of_each_start()
+        all_kept_by_the_state_after = of_the_state[most_kept - 1] if len(of_the_state) >= most_kept else math.inf
+        moments = np.unique(np.concatenate([of_the_state, of_each_start.ravel()]))
+        moments = moments[(moments < variables.edges[-1]) & (moments <= all_kept_by_the_state_after)]
+        energies_so_far = RowExpression(len(moments))
+        energies_so_far.constant = _count_at_or_before(of_the_state[:, None], moments)[:, 0]
+        energies_of_a_start = _count_at_or_before(of_each_start, moments)
+        is_decided_by_starts = energies_of_a_start.any(axis=1) & (energies_so_far.constant < most_kept)
+        scans_kept = None
+        kept_so_far = RowExpression(len(moments))
+        kept_so_far.constant = np.where(is_decided_by_starts, 0.0, np.minimum(energies_so_far.constant, most_kept))
+        if is_decided_by_starts.any():
+            index = variables.index_of_unit_type[UnitTypeId.ORBITAL_COMMAND]
+            variables.add_starts_to(energies_so_far, index, energies_of_a_start)
+            most_started = variables.most_starts_in_an_interval(variables.inputs.items[index])
+            most_energies = energies_so_far.constant + energies_of_a_start.max(axis=1) * most_started
+            scans_kept = self._add_scans_kept(energies_so_far, most_energies, is_decided_by_starts)
+            kept_so_far.add_coefficients(scans_kept.so_far, np.eye(len(moments))[:, is_decided_by_starts])
+        kept_at_each_moment = np.eye(len(moments)) - np.eye(len(moments), k=-1)
+        mining_shares = self._shares_within(moments, moments + MULE_MINING_SECONDS)
+        not_mined = kept_so_far.weighted_sums(mining_shares @ kept_at_each_moment)
+        self.a_second.add_expression(not_mined, -MULE_MINERALS_PER_MINING_SECOND)
+        return scans_kept
+
+    def _add_scans_kept(
+        self, energies_so_far: RowExpression, most_energies_so_far: FloatArray, is_decided_by_starts: BoolArray
+    ) -> ScansKept:
+        """The variables of the scans kept at the moments `is_decided_by_starts` marks, of those `energies_so_far` and
+        `most_energies_so_far` have a row to."""
+        program = self._variables.program
+        moments = int(is_decided_by_starts.sum())
+        return ScansKept(
+            so_far=program.add_variables(moments, upper=float(self._variables.inputs.economy.scans_kept)),
+            are_all_kept=program.add_variables(moments, upper=1.0, integral=True),
+            energies_so_far=energies_so_far.selected_rows(is_decided_by_starts),
+            most_energies_so_far=most_energies_so_far[is_decided_by_starts],
+        )
+
+    def _scan_energy_seconds_of_the_state(self) -> FloatArray:
+        """The seconds from the plan's start at which an orbital command of the state has the energy of a scan it may
+        keep, the earliest first: each one's first times, as many as the economy's `scans_kept`."""
+        variables = self._variables
+        economy = variables.inputs.economy
+        seconds = [
+            from_seconds + after
+            for from_seconds, energy in self._orbital_commands_of_the_state()
+            for after in mule_energy_seconds(economy, energy=energy, until_seconds=variables.edges[-1])[
+                : economy.scans_kept
+            ]
+        ]
+        return np.sort(np.asarray(seconds, dtype=float))
+
+    def _scan_energy_seconds_of_each_start(self) -> FloatArray:
+        """The seconds from the plan's start at which an orbital command the plan starts in each interval, by column,
+        has the energy of a scan it may keep: its first times, as many as the economy's `scans_kept`, by row. Infinite
+        for one not done within the plan, and no column if the plan starts none."""
+        variables = self._variables
+        economy = variables.inputs.economy
+        index = variables.index_of_unit_type.get(UnitTypeId.ORBITAL_COMMAND)
+        if index is None:
+            return np.zeros((0, 0))
+
+        done_seconds = self._seconds_of_edges(variables.item_starts[index].completion_edges)
+        after = mule_energy_seconds(economy, energy=ENERGY_OF_A_NEW_ORBITAL_COMMAND, until_seconds=variables.edges[-1])[
+            : economy.scans_kept
+        ]
+        return done_seconds[None, :] + np.asarray(after, dtype=float)[:, None]
+
+
+def _count_at_or_before(seconds_by_column: FloatArray, moments: FloatArray) -> FloatArray:
+    """For each of `moments`, by row, how many of the seconds in each column of `seconds_by_column` are at or before
+    it."""
+    at_or_before = seconds_by_column[None, :, :] <= moments[:, None, None] + SECONDS_TOLERANCE
+    return at_or_before.sum(axis=1).astype(float)

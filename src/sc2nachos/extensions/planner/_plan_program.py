@@ -35,11 +35,11 @@ class PlanProgram:
     interval free. From a state with more supply taken than its cap, nothing that takes supply starts until the cap is
     at least what is taken with it. Nothing starts before `unlock_fraction` of a structure granting each tech it needs,
     and of each upgrade, is done. Workers mine, collect or build, pooled over every field and refinery, in the tiers of
-    the economy's rates, and each orbital command's MULEs mine when the economy has it call them. A worker more mining
-    or collecting in a tier than the interval before, or than the state has, brings in nothing for the economy's
-    `initial_harvest_delay` from the interval's start, a builder back from its structure too, its walk back that much
-    shorter. A command center in production brings what the state says of it, as one the plan starts brings its planned
-    expansion's.
+    the economy's rates, and each orbital command calls a MULE when it has the energy, but for the scans the economy
+    keeps. A worker more mining or collecting in a tier than the interval before, or than the state has, brings in
+    nothing for the economy's `initial_harvest_delay` from the interval's start, a builder back from its structure too,
+    its walk back that much shorter. A command center in production brings what the state says of it, as one the plan
+    starts brings its planned expansion's.
 
     Raises `ValueError` for a negative walk from the economy's `builder_walk_time`, and for a unit in production in the
     state of a type that is no item of the model's.

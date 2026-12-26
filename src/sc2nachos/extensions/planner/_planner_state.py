@@ -75,7 +75,9 @@ class PlannerState:
     planner pools what it holds: it never knows which base a field, a gas building or a worker is at.
 
     It holds each unit as the type it counts as, as `Planner` says: a barracks for a flying one, a siege tank for a
-    sieged one, a hellion for a hellbat, a refinery for a rich one."""
+    sieged one, a hellion for a hellbat, a refinery for a rich one.
+
+    Raises `ValueError` for `orbital_command_energies` of more or fewer orbital commands than `units` counts."""
 
     time: GameTime
     """The game time it was taken at, from which the plan's times count."""
@@ -113,6 +115,23 @@ class PlannerState:
     free_geysers: int = 0
     """The geysers without a gas building at bases with a finished townhall of this player's, less one for each gas
     building a worker is on its way to build."""
+    orbital_command_energies: tuple[float, ...] | None = None
+    """The energy of each of this player's finished orbital commands, the most first, as many as `units` counts.
+    `None` for a state that does not say, as one made by hand: each orbital command is then taken to have 50, the
+    energy of one MULE."""
+
+    def __post_init__(self) -> None:
+        self._validate()
+
+    def _validate(self) -> None:
+        """Raise `ValueError` for fields that hold what the class's docstring refuses."""
+        energies = self.orbital_command_energies
+        orbital_commands = self.units.get(UnitTypeId.ORBITAL_COMMAND, 0)
+        if energies is not None and len(energies) != orbital_commands:
+            raise ValueError(
+                f"orbital_command_energies holds the energy of {len(energies)} orbital commands, but units counts "
+                f"{orbital_commands}"
+            )
 
 
 def read_planner_state(api: Api[object], *, model: TerranModel) -> PlannerState:
@@ -140,6 +159,7 @@ def read_planner_state(api: Api[object], *, model: TerranModel) -> PlannerState:
         gas_buildings_with_vespene=gas_buildings_with_vespene,
         vespene_collectors=vespene_collectors,
         free_geysers=max(free_geysers - refineries_not_begun, 0),
+        orbital_command_energies=_energies_of_orbital_commands(api, model),
     )
 
 
@@ -149,7 +169,8 @@ def state_without_expected_losses(
     """`state` without the units of `expected_losses`, how many of each type the bot expects to lose, each as the type
     it counts as by `model`: as many fewer units alive, the supply they take given back, and the supply cap at most
     what the units left provide. At most as many workers collect vespene as SCVs are left. All else is `state`'s: what
-    is in production, and the mineral fields and gas buildings, of which the state does not say whose they are.
+    is in production, and the mineral fields and gas buildings, of which the state does not say whose they are. An
+    orbital command lost takes the least of the state's `orbital_command_energies` with it.
 
     Raises `ValueError` for a negative number, and for more of a type than `state` has alive."""
     lost: dict[UnitTypeId, int] = {}
@@ -176,12 +197,16 @@ def state_without_expected_losses(
     if any(unit_data[unit_type].supply_provided for unit_type in lost):
         supply_provided = sum(unit_data[unit_type].supply_provided * count for unit_type, count in units.items())
         supply_cap = min(supply_cap, supply_provided)
+    energies = state.orbital_command_energies
+    if energies is not None and (orbital_commands_lost := lost.get(UnitTypeId.ORBITAL_COMMAND, 0)):
+        energies = tuple(sorted(energies, reverse=True)[: len(energies) - orbital_commands_lost])
     return dataclasses.replace(
         state,
         units=units,
         supply_used=max(supply_used, 0.0),
         supply_cap=supply_cap,
         vespene_collectors=min(state.vespene_collectors, units.get(UnitTypeId.SCV, 0)),
+        orbital_command_energies=energies,
     )
 
 
@@ -201,6 +226,16 @@ def _counts_of_own_units(api: Api[object], model: TerranModel) -> tuple[dict[Uni
             gas_buildings_with_vespene += 1
             vespene_collectors += unit.assigned_harvesters
     return counts, gas_buildings_with_vespene, vespene_collectors
+
+
+def _energies_of_orbital_commands(api: Api[object], model: TerranModel) -> tuple[float, ...]:
+    """The energy of each of this player's finished units counted as an orbital command, the most first."""
+    energies = (
+        unit.energy
+        for unit in api.known_units.own
+        if unit.is_complete and model.unit_type_counted_as(unit.type_id) is UnitTypeId.ORBITAL_COMMAND
+    )
+    return tuple(sorted(energies, reverse=True))
 
 
 def _bases_of(api: Api[object]) -> tuple[int, int]:
