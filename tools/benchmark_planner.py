@@ -269,13 +269,13 @@ def _in_production(
     """A unit of `unit_type` that `producer` makes, done in `seconds_left`, and what keeps the producer busy until
     then, its tech lab too if the unit `needs_tech_lab`."""
     time_left = GameTime(seconds=seconds_left)
-    occupation = ProducerActivity(
+    producer_activity = ProducerActivity(
         producer_type=producer,
         time_until_start=GameTime.ZERO,
         time_left=time_left,
         needs_tech_lab=needs_tech_lab,
     )
-    return UnitCompletion(unit_type=unit_type, time_left=time_left), occupation
+    return UnitCompletion(unit_type=unit_type, time_left=time_left), producer_activity
 
 
 def _mid_game_states() -> dict[str, PlannerState]:
@@ -317,7 +317,7 @@ def _mid_game_states() -> dict[str, PlannerState]:
                 UnitTypeId.MARAUDER: 1,
             },
             unit_completions=tuple(completion for completion, _ in at_3_minutes),
-            producer_activities=tuple(occupation for _, occupation in at_3_minutes),
+            producer_activities=tuple(producer_activity for _, producer_activity in at_3_minutes),
             worker_builds=(
                 WorkerBuild(
                     unit_type=UnitTypeId.SUPPLY_DEPOT, time_left=GameTime(seconds=13), builder_walks_there=False
@@ -347,7 +347,7 @@ def _mid_game_states() -> dict[str, PlannerState]:
                 UnitTypeId.MEDIVAC: 1,
             },
             unit_completions=tuple(completion for completion, _ in at_6_minutes),
-            producer_activities=tuple(occupation for _, occupation in at_6_minutes),
+            producer_activities=tuple(producer_activity for _, producer_activity in at_6_minutes),
             mineral_fields=16,
             gas_buildings_with_vespene=2,
             vespene_collectors=6,
@@ -390,7 +390,7 @@ def _solve_and_print(
     inputs = PlanInputs(
         items=items,
         model=model,
-        edges=grid.edge_seconds(horizon),
+        edge_seconds=grid.edge_seconds(horizon),
         state=planned_from,
         reward=reward,
         economy=planned_by,

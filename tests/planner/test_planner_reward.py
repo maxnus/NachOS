@@ -60,17 +60,17 @@ class TestReward:
                 WeightSegment(weight=0.1, end_count=60),
             )
         )
-        assert curve.worth_a_second_of_count(0) == 0.0
-        assert curve.worth_a_second_of_count(20) == pytest.approx(20.0)
-        assert curve.worth_a_second_of_count(40) == pytest.approx(30.0 + 3.0)
-        assert curve.worth_a_second_of_count(80) == pytest.approx(30.0 + 6.0 + 3.0)
-        assert WeightCurve.constant(2.0).worth_a_second_of_count(7) == pytest.approx(14.0)
-        assert WeightCurve.constant(2.0, end_count=8).worth_a_second_of_count(20) == pytest.approx(16.0)
+        assert curve.worth_per_second_of_count(0) == 0.0
+        assert curve.worth_per_second_of_count(20) == pytest.approx(20.0)
+        assert curve.worth_per_second_of_count(40) == pytest.approx(30.0 + 3.0)
+        assert curve.worth_per_second_of_count(80) == pytest.approx(30.0 + 6.0 + 3.0)
+        assert WeightCurve.constant(2.0).worth_per_second_of_count(7) == pytest.approx(14.0)
+        assert WeightCurve.constant(2.0, end_count=8).worth_per_second_of_count(20) == pytest.approx(16.0)
 
     def test_a_count_factor_moves_the_counts_a_curves_pieces_end_at(self) -> None:
         curve = WeightCurve((WeightSegment(weight=1.0, end_count=30), WeightSegment(weight=0.3)))
-        assert curve.worth_a_second_of_count(40, count_factor=0.5) == pytest.approx(15.0 + 0.3 * 25)
-        assert curve.worth_a_second_of_count(40, count_factor=2.0) == pytest.approx(40.0)
+        assert curve.worth_per_second_of_count(40, count_factor=0.5) == pytest.approx(15.0 + 0.3 * 25)
+        assert curve.worth_per_second_of_count(40, count_factor=2.0) == pytest.approx(40.0)
 
     @pytest.mark.parametrize("end_count", [math.inf, 0.0, -1.0], ids=["none", "0", "below 0"])
     def test_a_piece_but_the_last_that_ends_at_no_count_above_0_raises(self, end_count: float) -> None:

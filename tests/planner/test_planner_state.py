@@ -49,12 +49,12 @@ def _producer_activities_in_seconds(state: PlannerState) -> list[tuple[UnitTypeI
     whether it needs a tech lab, in order of start."""
     return sorted(
         (
-            occupation.producer_type,
-            occupation.time_until_start.seconds,
-            occupation.time_left.seconds,
-            occupation.needs_tech_lab,
+            producer_activity.producer_type,
+            producer_activity.time_until_start.seconds,
+            producer_activity.time_left.seconds,
+            producer_activity.needs_tech_lab,
         )
-        for occupation in state.producer_activities
+        for producer_activity in state.producer_activities
     )
 
 

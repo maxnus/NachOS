@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Final, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from sc2nachos.gamedata._footprints import ADD_ON_OFFSET
 from sc2nachos.gamedata._unit_type import UnitType
@@ -21,9 +21,6 @@ if TYPE_CHECKING:
     from sc2nachos.commands import Command
     from sc2nachos.geometry import PointLike
     from sc2nachos.ids import UnitTypeId, UpgradeId
-
-# What builds an add-on, a host's order while it does.
-_ADD_ON_BUILDS: Final = frozenset((AbilityId.BUILD_TECH_LAB, AbilityId.BUILD_REACTOR))
 
 
 class OwnUnit[K: UnitType.AnyType](Unit[K]):
@@ -294,7 +291,7 @@ class OwnUnit[K: UnitType.AnyType](Unit[K]):
         `sweep_orders`): fewer `orders` than this leave room for a train."""
         if self.type_id not in self._tracker.game_data._unit_trainers:
             return 0
-        return 2 if self._has_add_on_of(UnitType.AnyReactor) and not self.is_doing(_ADD_ON_BUILDS) else 1
+        return 2 if self._has_add_on_of(UnitType.AnyReactor) and not self.is_doing(AbilityId.BUILD_REACTOR) else 1
 
     @property
     def add_on(self: OwnUnit[UnitType.AnyBarracks | UnitType.AnyFactory | UnitType.AnyStarport]) -> OwnUnit[Any] | None:

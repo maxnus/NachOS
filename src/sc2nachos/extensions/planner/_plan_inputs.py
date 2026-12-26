@@ -32,7 +32,7 @@ class PlannedExpansion:
         self._validate()
 
     def _validate(self) -> None:
-        """Raise `ValueError` for a field that holds what the class's docstring refuses."""
+        """Raise `ValueError` for an invalid field."""
         if self.mineral_fields < 0 or self.geysers < 0:
             raise ValueError(
                 "a planned expansion's fields and geysers must not be negative, "
@@ -52,7 +52,7 @@ class PlanInputs:
     """The items the plan may start."""
     model: TerranModel
     """Terran's items, by which the unit types of `state` and of `start_limits` are read."""
-    edges: Sequence[float]
+    edge_seconds: Sequence[float]
     """The edges of the plan's intervals, in seconds from `state`'s time: the first at 0, the last at the horizon."""
     state: PlannerState
     """The state of the game the plan starts from."""
@@ -70,17 +70,20 @@ class PlanInputs:
     """The seconds from the plan's start after which each item's starts are fluid, whole until then: one for each of
     `items`, in their order."""
     max_ignored_overrun: float
-    """The share of an interval that a whole start, or a build under way, may run into it by and leave it free."""
+    """The fraction of an interval that a whole start, or a build under way, may run into it by and leave it
+    free."""
     unlock_fraction: float
     """How much of a structure granting a tech, and of an upgrade, must be done before what needs it starts. With 0,
-    what needs it starts in the share that the fractions done of them allow."""
+    what needs it starts in the fraction that the fractions done of them allow."""
     spendable_income_fraction: float
-    """The share of an interval's income that pays for what starts in it, beside the stock at its start."""
+    """The fraction of an interval's income that pays for what starts in it, beside the stock at its start."""
 
     def __post_init__(self) -> None:
         self._validate()
 
     def _validate(self) -> None:
-        """Raise `ValueError` for a field that holds what the class's docstring refuses."""
+        """Raise `ValueError` for an invalid field."""
         if len(self.fluid_after_seconds) != len(self.items):
-            raise ValueError(f"{len(self.fluid_after_seconds)} windows for {len(self.items)} items")
+            raise ValueError(
+                f"fluid_after_seconds holds {len(self.fluid_after_seconds)} times for {len(self.items)} items"
+            )

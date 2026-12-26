@@ -162,18 +162,19 @@ class PlannerStateReader:
         producer_activities: list[ProducerActivity] = []
         for producer_id, queue in by_producer.items():
             producer = producers[producer_id]
-            lanes = [GameTime.ZERO] * max(producer.production_capacity, 1)
+            free_after_by_slot = [GameTime.ZERO] * max(producer.production_capacity, 1)
             for in_production in sorted(queue, key=lambda queued: queued.fraction == 0):
                 unit_type = self._model.unit_type_counted_as(in_production.product)
-                lane = lanes.index(min(lanes))
-                start = lanes[lane]
-                lanes[lane] = start + in_production.time_left
-                completions.append(UnitCompletion(unit_type=unit_type, time_left=lanes[lane]))
+                slot = free_after_by_slot.index(min(free_after_by_slot))
+                start = free_after_by_slot[slot]
+                end = start + in_production.time_left
+                free_after_by_slot[slot] = end
+                completions.append(UnitCompletion(unit_type=unit_type, time_left=end))
                 producer_activities.append(
                     ProducerActivity(
                         producer_type=self._model.unit_type_counted_as(producer.type_id),
                         time_until_start=start,
-                        time_left=lanes[lane],
+                        time_left=end,
                         needs_tech_lab=self._model.unit_items[unit_type].needs_tech_lab,
                     )
                 )
@@ -243,6 +244,6 @@ def _point_built_at(
     points = [
         target
         for order in worker.orders
-        if order.ability == creation_ability and isinstance(target := order.known_target, Point)
+        if order.ability is creation_ability and isinstance(target := order.known_target, Point)
     ]
     return points[read_before] if read_before < len(points) else None

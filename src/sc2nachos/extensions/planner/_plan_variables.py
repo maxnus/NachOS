@@ -49,14 +49,14 @@ class ResourceStocks:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class WorkerTier:
     """One tier of the workers at mineral fields or refineries: how many work in it in each interval, how many of them a
     field or refinery takes, and what each brings in a second."""
 
     variables: VariableBlock
     """How many workers work in the tier in each interval."""
-    workers_per_site: int
+    workers_per_resource: int
     """How many of them a field or refinery takes."""
     income_per_worker_second: float
     """The minerals or the vespene each brings in a second."""
@@ -93,16 +93,16 @@ class PlanVariables:
     __slots__ = (
         "builder_walks",
         "builders_free_after",
-        "edges",
-        "index_of_unit_type",
-        "index_of_upgrade",
+        "edge_seconds",
         "inputs",
+        "interval_seconds",
+        "item_index_by_unit_type",
+        "item_index_by_upgrade",
         "item_starts",
         "mule_income",
         "program",
         "stocks",
-        "unit_completions",
-        "widths",
+        "unit_completion_seconds",
         "workers",
         "_start_limits",
     )
@@ -111,21 +111,21 @@ class PlanVariables:
     """What the plan is planned from."""
     program: LinearProgram
     """The program the variables are added to."""
-    edges: FloatArray
+    edge_seconds: FloatArray
     """The edges of the plan's intervals, in seconds from the plan's start."""
-    widths: FloatArray
+    interval_seconds: FloatArray
     """How long each interval is, in seconds."""
     builder_walks: BuilderWalks
-    """How long an SCV walks to build each structure."""
-    unit_completions: tuple[tuple[UnitTypeId, float], ...]
-    """Each unit the state has in production, with the seconds until it is done: a structure an SCV builds after any
-    walk there."""
+    """How long a worker walks to build each structure."""
+    unit_completion_seconds: tuple[tuple[UnitTypeId, float], ...]
+    """Each unit the state has in production, with the seconds until it is done: a structure a worker builds after
+    any walk there."""
     builders_free_after: tuple[float, ...]
-    """The seconds until each SCV that builds, or walks to build, is free again: after its walk back, less the
+    """The seconds until each worker that builds, or walks to build, is free again: after its walk back, less the
     economy's `initial_harvest_delay`, which it pays as it starts work."""
-    index_of_unit_type: Mapping[UnitTypeId, int]
+    item_index_by_unit_type: Mapping[UnitTypeId, int]
     """The index among the items of the one that makes each unit type."""
-    index_of_upgrade: Mapping[UpgradeId, int]
+    item_index_by_upgrade: Mapping[UpgradeId, int]
     """The index among the items of the one that researches each upgrade."""
     item_starts: list[ItemStarts]
     """The starts of each item, in the items' order."""
@@ -139,14 +139,14 @@ class PlanVariables:
     def __init__(self, inputs: PlanInputs) -> None:
         self.inputs = inputs
         self.program = LinearProgram()
-        self.edges = np.asarray(inputs.edges, dtype=float)
-        self.widths = np.diff(self.edges)
+        self.edge_seconds = np.asarray(inputs.edge_seconds, dtype=float)
+        self.interval_seconds = np.diff(self.edge_seconds)
         self.builder_walks = BuilderWalks(inputs.model, inputs.economy)
-        self.unit_completions, self.builders_free_after = self._completions_and_builders()
-        self.index_of_unit_type = {
+        self.unit_completion_seconds, self.builders_free_after = self._completions_and_builders()
+        self.item_index_by_unit_type = {
             item.unit_type: index for index, item in enumerate(inputs.items) if item.unit_type is not None
         }
-        self.index_of_upgrade = {
+        self.item_index_by_upgrade = {
             item.upgrade: index for index, item in enumerate(inputs.items) if item.upgrade is not None
         }
         self._start_limits = inputs.model.start_limits_by_counted_type(inputs.start_limits)
@@ -163,21 +163,26 @@ class PlanVariables:
     @property
     def interval_count(self) -> int:
         """How many intervals the grid has."""
-        return len(self.widths)
+        return len(self.interval_seconds)
+
+    @property
+    def interval_end_times(self) -> list[GameTime]:
+        """The game time each interval ends at."""
+        return [self.time_after(seconds) for seconds in self.edge_seconds[1:].tolist()]
 
     def time_after(self, seconds: float) -> GameTime:
         """The game time `seconds` after the plan's start, on a whole game step where it is meant for one."""
         return on_a_whole_step(self.inputs.state.time + GameTime(seconds=seconds))
 
     def _completions_and_builders(self) -> tuple[tuple[tuple[UnitTypeId, float], ...], tuple[float, ...]]:
-        """What `unit_completions` and `builders_free_after` hold.
+        """What `unit_completion_seconds` and `builders_free_after` hold.
 
         Raises `ValueError` for a unit in production of a type that is no item of the model's."""
         state = self.inputs.state
-        for in_production in (*state.unit_completions, *state.worker_builds):
-            if in_production.unit_type not in self.inputs.model.unit_items:
+        for unit_under_way in (*state.unit_completions, *state.worker_builds):
+            if unit_under_way.unit_type not in self.inputs.model.unit_items:
                 raise ValueError(
-                    f"the state holds a {in_production.unit_type.name} in production, which the planner cannot make "
+                    f"the state holds a {unit_under_way.unit_type.name} in production, which the planner cannot make "
                     "for Terran"
                 )
         completions = [(completion.unit_type, completion.time_left.seconds) for completion in state.unit_completions]
@@ -190,24 +195,24 @@ class PlanVariables:
 
     def _whole_intervals(self) -> list[BoolArray]:
         """For each item, the intervals its starts are whole in: those that start before its time in the inputs'
-        `fluid_after_seconds`, and every one for an upgrade a term of the reward requires, a share of which would
-        unlock that share of all the term could ever be worth, far more than of what its units are."""
+        `fluid_after_seconds`. An upgrade a term of the reward requires is whole in every interval: half of it would
+        unlock half of all the term could ever be worth."""
         inputs = self.inputs
         required = frozenset[UpgradeId]().union(*(term.required_upgrades for term in inputs.reward.terms))
         return [
             np.ones(self.interval_count, dtype=bool)
             if item.upgrade in required
-            else self.edges[:-1] < fluid_after - SECONDS_TOLERANCE
+            else self.edge_seconds[:-1] < fluid_after - SECONDS_TOLERANCE
             for item, fluid_after in zip(inputs.items, inputs.fluid_after_seconds, strict=True)
         ]
 
     def _add_starts_of(self, item: ProductionItem, is_whole: BoolArray) -> None:
         """Add the variables of the next item, `item`: its starts so far by each interval's end, whole in the intervals
         `is_whole` marks, which run from the first, so that each of those intervals' starts is whole too. An interval's
-        starts are held between none and the most the interval takes: none before an SCV could walk there, and none of
+        starts are held between none and the most the interval takes: none before a worker could walk there, and none of
         an upgrade done or being researched."""
         state = self.inputs.state
-        interval_starts = self.edges[:-1]
+        interval_starts = self.edge_seconds[:-1]
         most_in_interval = np.full(len(interval_starts), self.most_starts_in_an_interval(item))
         walk = self.builder_walks.seconds_there(item.unit_type)
         most_in_interval[interval_starts < walk - SECONDS_TOLERANCE] = 0.0
@@ -246,22 +251,26 @@ class PlanVariables:
         """The variables of how many workers work in each tier of `rates`, each worker's at a field or refinery, in each
         interval."""
         return tuple(
-            WorkerTier(self.program.add_variables(self.interval_count), workers, rate)
-            for workers, rate in rate_tiers(rates)
+            WorkerTier(
+                variables=self.program.add_variables(self.interval_count),
+                workers_per_resource=workers_per_resource,
+                income_per_worker_second=rate,
+            )
+            for workers_per_resource, rate in rate_tiers(rates)
         )
 
     def mineral_fields_of_the_state(self) -> FloatArray:
         """The state's mineral fields there are in each interval: one that runs out within an interval counts for the
-        share of it before. A field runs out once what the state says it has left is mined at the economy's
+        fraction of it before. A field runs out once what the state says it has left is mined at the economy's
         `minerals_per_full_field_second` from the plan's start, and never if the state does not say."""
         state = self.inputs.state
-        mined_a_second = self.inputs.economy.minerals_per_full_field_second
-        if state.mineral_field_contents is None or mined_a_second <= 0:
+        mined_per_second = self.inputs.economy.minerals_per_full_field_second
+        if state.mineral_field_contents is None or mined_per_second <= 0:
             return np.full(self.interval_count, float(state.mineral_fields))
 
-        runs_out_after = np.asarray(state.mineral_field_contents, dtype=float) / mined_a_second
-        seconds_there = runs_out_after[None, :] - self.edges[:-1][:, None]
-        return np.clip(seconds_there / self.widths[:, None], 0.0, 1.0).sum(axis=1)
+        runs_out_after = np.asarray(state.mineral_field_contents, dtype=float) / mined_per_second
+        seconds_there = runs_out_after[None, :] - self.edge_seconds[:-1][:, None]
+        return np.clip(seconds_there / self.interval_seconds[:, None], 0.0, 1.0).sum(axis=1)
 
     def working_in(self, tiers: Sequence[WorkerTier]) -> RowExpression:
         """The workers working in `tiers` in each interval."""
@@ -270,12 +279,12 @@ class PlanVariables:
             working.add_coefficients(tier.variables, np.eye(self.interval_count))
         return working
 
-    def incomes_a_second(self) -> tuple[RowExpression, RowExpression]:
+    def incomes_per_second(self) -> tuple[RowExpression, RowExpression]:
         """The minerals and the vespene that come in a second in each interval: what the workers bring in, and for
         minerals what the orbital commands' MULEs mine."""
         workers = self.workers
         mineral_income = self._income_of(workers.mining, workers.started_mining)
-        mineral_income.add_expression(self.mule_income.a_second)
+        mineral_income.add_expression(self.mule_income.per_second)
         return mineral_income, self._income_of(workers.collecting, workers.started_collecting)
 
     def _income_of(self, tiers: Sequence[WorkerTier], started: Sequence[VariableBlock]) -> RowExpression:
@@ -286,18 +295,18 @@ class PlanVariables:
             income.add_coefficients(tier.variables, np.eye(self.interval_count) * tier.income_per_worker_second)
         for tier, started_in_tier in zip(tiers, started, strict=False):
             income.add_coefficients(
-                started_in_tier, -tier.income_per_worker_second * self._initial_harvest_delay_shares()
+                started_in_tier, -tier.income_per_worker_second * self._initial_harvest_delay_fractions()
             )
         return income
 
-    def _initial_harvest_delay_shares(self) -> FloatArray:
-        """The share of each interval, by row, within the economy's `initial_harvest_delay` of each interval's start, by
-        column: what a worker that starts work at that start loses of it."""
-        started_at = self.edges[:-1][None, :]
-        overlap_start = np.maximum(started_at, self.edges[:-1][:, None])
+    def _initial_harvest_delay_fractions(self) -> FloatArray:
+        """The fraction of each interval, by row, within the economy's `initial_harvest_delay` of each interval's start,
+        by column: what a worker that starts work at that start loses of it."""
+        started_at = self.edge_seconds[:-1][None, :]
+        overlap_start = np.maximum(started_at, self.edge_seconds[:-1][:, None])
         delay = self.inputs.economy.initial_harvest_delay.seconds
-        overlap_end = np.minimum(started_at + delay, self.edges[1:][:, None])
-        return np.maximum(overlap_end - overlap_start, 0.0) / self.widths[:, None]
+        overlap_end = np.minimum(started_at + delay, self.edge_seconds[1:][:, None])
+        return np.maximum(overlap_end - overlap_start, 0.0) / self.interval_seconds[:, None]
 
     def most_starts_in_an_interval(self, item: ProductionItem) -> float:
         """The most of `item` that can start in one interval."""
@@ -312,8 +321,10 @@ class PlanVariables:
             geysers_coming = geysers_of_planned_expansions + sum(build.geysers_added for build in state.worker_builds)
             most = float(state.free_geysers + geysers_coming)
         elif item.morphed_from is not None:
-            in_production = sum(build.unit_type is UnitTypeId.COMMAND_CENTER for build in state.worker_builds)
-            townhalls_coming = len(planned_expansions) + in_production
+            command_centers_under_way = sum(
+                build.unit_type is UnitTypeId.COMMAND_CENTER for build in state.worker_builds
+            )
+            townhalls_coming = len(planned_expansions) + command_centers_under_way
             most = float(state.units.get(item.morphed_from, 0) + townhalls_coming)
         elif item.cost.supply > 0:
             most = float(math.floor(SUPPLY_LIMIT / item.cost.supply))
@@ -328,7 +339,7 @@ class PlanVariables:
 
     def edge_index(self, seconds: FloatArray) -> FloatArray:
         """The index of the first edge at or after each of `seconds`, past the last edge's index if after it."""
-        return np.searchsorted(self.edges, seconds - SECONDS_TOLERANCE, side="left").astype(float)
+        return np.searchsorted(self.edge_seconds, seconds - SECONDS_TOLERANCE, side="left").astype(float)
 
     def _row_edges(self, *, at_end: bool) -> FloatArray:
         """The index of the edge each interval's row counts at: its start, or its end."""
@@ -342,7 +353,7 @@ class PlanVariables:
         returns `expression`. An interval's starts being those so far less those of the interval before, the starts so
         far by an interval's end take the interval's column less the next one's."""
         per_start = np.broadcast_to(
-            np.asarray(per_start_in_interval, dtype=float), (expression.rows, self.interval_count)
+            np.asarray(per_start_in_interval, dtype=float), (expression.row_count, self.interval_count)
         )
         per_start_so_far = per_start.copy()
         per_start_so_far[:, :-1] -= per_start[:, 1:]
@@ -369,7 +380,7 @@ class PlanVariables:
         completion_edges = (
             self.item_starts[index].completion_edges
             if not later_by
-            else self.edge_index(self.edges[:-1] + self.inputs.items[index].build_seconds + later_by)
+            else self.edge_index(self.edge_seconds[:-1] + self.inputs.items[index].build_seconds + later_by)
         )
         done = (completion_edges[None, :] <= rows[:, None]).astype(float)
         return self.add_starts_to(RowExpression(len(rows)), index, done)
@@ -385,15 +396,15 @@ class PlanVariables:
         rows = self._row_edges(at_end=at_end)
         count = RowExpression(len(rows))
         count.constant = np.full(len(rows), float(inputs.state.units.get(unit_type, 0)))
-        for completion_type, seconds in self.unit_completions:
-            if completion_type == unit_type:
+        for completion_type, seconds in self.unit_completion_seconds:
+            if completion_type is unit_type:
                 count.constant += self.done_by(seconds, at_end=at_end)
-            elif inputs.model.unit_items[completion_type].morphed_from == unit_type:
+            elif inputs.model.unit_items[completion_type].morphed_from is unit_type:
                 count.constant -= self.done_by(seconds, at_end=at_end)
         for index, item in enumerate(inputs.items):
-            if item.unit_type == unit_type:
+            if item.unit_type is unit_type:
                 count.add_expression(self.starts_done(index, at_end=at_end))
-            elif item.morphed_from == unit_type:
+            elif item.morphed_from is unit_type:
                 count.add_expression(self.starts_done(index, at_end=at_end), -1.0)
         return count
 
@@ -401,10 +412,10 @@ class PlanVariables:
         """The units of `unit_type` done since the plan's start by each interval's start, from production or the
         plan."""
         made = RowExpression(self.interval_count)
-        for completion_type, seconds in self.unit_completions:
-            if completion_type == unit_type:
+        for completion_type, seconds in self.unit_completion_seconds:
+            if completion_type is unit_type:
                 made.constant += self.done_by(seconds, at_end=False)
-        if (index := self.index_of_unit_type.get(unit_type)) is not None:
+        if (index := self.item_index_by_unit_type.get(unit_type)) is not None:
             made.add_expression(self.starts_done(index, at_end=False))
         return made
 
@@ -416,7 +427,7 @@ class PlanVariables:
             done.constant += 1.0
         elif upgrade in state.upgrade_completions:
             done.constant += self.done_by(state.upgrade_completions[upgrade].seconds, at_end=at_end)
-        elif (index := self.index_of_upgrade.get(upgrade)) is not None:
+        elif (index := self.item_index_by_upgrade.get(upgrade)) is not None:
             done.add_expression(self.starts_done(index, at_end=at_end))
         return done
 
@@ -424,32 +435,37 @@ class PlanVariables:
         """The seconds of each interval, by row, that one start of item `index` in each interval, by column, keeps busy:
         from `before` seconds ahead of the start to `after` seconds past its end, less the overrun ignored of a whole
         start."""
-        busy_from = self.edges[:-1][None, :] - before
-        busy_until = self.edges[:-1][None, :] + self.inputs.items[index].build_seconds + after
-        overlap_start = np.maximum(busy_from, self.edges[:-1][:, None])
-        overlap_end = np.minimum(busy_until, self.edges[1:][:, None])
+        busy_from = self.edge_seconds[:-1][None, :] - before
+        busy_until = self.edge_seconds[:-1][None, :] + self.inputs.items[index].build_seconds + after
+        overlap_start = np.maximum(busy_from, self.edge_seconds[:-1][:, None])
+        overlap_end = np.minimum(busy_until, self.edge_seconds[1:][:, None])
         busy = np.maximum(overlap_end - overlap_start, 0.0)
-        began_before = self.edges[:-1][:, None] > busy_from + SECONDS_TOLERANCE
+        began_before = self.edge_seconds[:-1][:, None] > busy_from + SECONDS_TOLERANCE
         is_whole = self.item_starts[index].is_whole[None, :]
-        return np.where(self._is_overrun_ignored(busy, self.widths[:, None], began_before) & is_whole, 0.0, busy)
+        return np.where(
+            self._is_overrun_ignored(busy, self.interval_seconds[:, None], began_before) & is_whole, 0.0, busy
+        )
 
     def busy_seconds_until(self, end_seconds: float, *, start_seconds: float = 0.0) -> FloatArray:
         """The seconds of each interval within `start_seconds` to `end_seconds` from the plan's start, less the overrun
         ignored. What is busy from the plan's start began before it."""
-        overlap_start = np.maximum(self.edges[:-1], start_seconds)
-        busy = np.maximum(np.minimum(self.edges[1:], end_seconds) - overlap_start, 0.0)
-        began_before = (self.edges[:-1] > start_seconds + SECONDS_TOLERANCE) | (start_seconds <= SECONDS_TOLERANCE)
-        return np.where(self._is_overrun_ignored(busy, self.widths, began_before), 0.0, busy)
+        overlap_start = np.maximum(self.edge_seconds[:-1], start_seconds)
+        busy = np.maximum(np.minimum(self.edge_seconds[1:], end_seconds) - overlap_start, 0.0)
+        began_before = (self.edge_seconds[:-1] > start_seconds + SECONDS_TOLERANCE) | (
+            start_seconds <= SECONDS_TOLERANCE
+        )
+        return np.where(self._is_overrun_ignored(busy, self.interval_seconds, began_before), 0.0, busy)
 
-    def _is_overrun_ignored(self, busy: FloatArray, widths: FloatArray, began_before: BoolArray) -> BoolArray:
-        """Whether the `busy` seconds of each interval, `widths` long, are an overrun to ignore: of what `began_before`
-        the interval and ends in it, less than the inputs' `max_ignored_overrun` of the interval."""
-        most_ignored = self.inputs.max_ignored_overrun * widths - SECONDS_TOLERANCE
+    def _is_overrun_ignored(self, busy: FloatArray, interval_seconds: FloatArray, began_before: BoolArray) -> BoolArray:
+        """Whether the `busy` seconds of each interval, `interval_seconds` long, are an overrun to ignore: of what
+        `began_before` the interval and ends in it, less than the inputs' `max_ignored_overrun` of the interval."""
+        most_ignored = self.inputs.max_ignored_overrun * interval_seconds - SECONDS_TOLERANCE
         return began_before & (busy > SECONDS_TOLERANCE) & (busy < most_ignored)
 
     def shorter_than_every_build_and_whole(self, indices: Sequence[int]) -> BoolArray:
         """Whether each interval is no longer than every build of the items `indices`, and their starts in it are whole:
-        where a build under way keeps its producer from a start in the interval, as a start sits on its first second."""
+        where a build under way keeps its producer from a start in the interval, as a start sits on the interval's
+        start."""
         shortest = min(self.inputs.items[index].build_seconds for index in indices)
         is_whole = np.logical_and.reduce([self.item_starts[index].is_whole for index in indices])
-        return (self.widths <= shortest + SECONDS_TOLERANCE) & is_whole
+        return (self.interval_seconds <= shortest + SECONDS_TOLERANCE) & is_whole

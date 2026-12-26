@@ -16,7 +16,13 @@ from scipy.sparse import coo_array, csr_array
 
 from sc2nachos.extensions.planner._milp._gurobi import maximize_with_gurobi
 from sc2nachos.extensions.planner._milp._highs import maximize_with_highs
-from sc2nachos.extensions.planner._milp._matrix_form import BoolArray, FloatArray, MatrixForm, SolverResult
+from sc2nachos.extensions.planner._milp._matrix_form import (
+    BoolArray,
+    FloatArray,
+    IntArray,
+    MatrixForm,
+    SolverResult,
+)
 from sc2nachos.extensions.planner._milp._solver import Solver
 
 
@@ -41,14 +47,14 @@ class RowExpression:
     one row of it to each row, and a constant for each row.
 
     `add_coefficients` and `add_expression` change the expression they are called on and return it, so that calls
-    chain; `selected_rows`, `summed` and `weighted_sums` make a new one.
+    chain; `selected_rows` and `weighted_sum` make a new one.
     """
 
-    __slots__ = ("constant", "rows", "_coefficients")
+    __slots__ = ("constant", "row_count", "_coefficients")
 
-    def __init__(self, rows: int) -> None:
-        self.rows = rows
-        self.constant: FloatArray = np.zeros(rows)
+    def __init__(self, row_count: int) -> None:
+        self.row_count = row_count
+        self.constant: FloatArray = np.zeros(row_count)
         self._coefficients: dict[VariableBlock, FloatArray] = {}
 
     @property
@@ -60,7 +66,7 @@ class RowExpression:
         """Add to this expression `coefficients` times the variables of `block`: a matrix of a row to each of this
         expression's rows and a column to each of the block's variables, or one number for every one of them. Returns
         this expression."""
-        matrix = np.broadcast_to(np.asarray(coefficients, dtype=float), (self.rows, block.size))
+        matrix = np.broadcast_to(np.asarray(coefficients, dtype=float), (self.row_count, block.size))
         if block in self._coefficients:
             self._coefficients[block] = self._coefficients[block] + matrix
         else:
@@ -70,35 +76,28 @@ class RowExpression:
     def add_expression(self, other: RowExpression, factor: FloatArray | float = 1.0) -> RowExpression:
         """Add to this expression another one of as many rows, `other`, row by row: its coefficients and its constant,
         each row times `factor`, one number or one a row. Returns this expression."""
-        scale = np.broadcast_to(np.asarray(factor, dtype=float), (self.rows,))
+        scale = np.broadcast_to(np.asarray(factor, dtype=float), (self.row_count,))
         for block, matrix in other.coefficients.items():
             self.add_coefficients(block, matrix * scale[:, None])
         self.constant = self.constant + other.constant * scale
         return self
 
-    def selected_rows(self, rows: BoolArray) -> RowExpression:
-        """A new expression of the rows of this one that `rows` marks."""
-        chosen = RowExpression(int(rows.sum()))
+    def selected_rows(self, row_mask: BoolArray) -> RowExpression:
+        """A new expression of the rows of this one that `row_mask` marks."""
+        chosen = RowExpression(int(row_mask.sum()))
         for block, matrix in self._coefficients.items():
-            chosen.add_coefficients(block, matrix[rows])
-        chosen.constant = self.constant[rows]
+            chosen.add_coefficients(block, matrix[row_mask])
+        chosen.constant = self.constant[row_mask]
         return chosen
 
-    def summed(self, weights: FloatArray) -> RowExpression:
-        """A new expression of one row: this expression's rows, each times its weight in `weights`, summed."""
-        total = RowExpression(1)
+    def weighted_sum(self, weights: FloatArray) -> RowExpression:
+        """A new expression of this expression's rows, each times its weight, summed: one row for `weights` of a weight
+        a row, and for a matrix of them, a row to each of its rows."""
+        weight_rows = np.atleast_2d(weights)
+        sums = RowExpression(weight_rows.shape[0])
         for block, matrix in self._coefficients.items():
-            total.add_coefficients(block, weights @ matrix)
-        total.constant = np.array([weights @ self.constant])
-        return total
-
-    def weighted_sums(self, weights: FloatArray) -> RowExpression:
-        """A new expression of a row to each row of `weights`: this expression's rows, each times its weight in that
-        row, summed."""
-        sums = RowExpression(weights.shape[0])
-        for block, matrix in self._coefficients.items():
-            sums.add_coefficients(block, weights @ matrix)
-        sums.constant = weights @ self.constant
+            sums.add_coefficients(block, weight_rows @ matrix)
+        sums.constant = weight_rows @ self.constant
         return sums
 
     def values_at(self, variable_values: FloatArray) -> FloatArray:
@@ -108,19 +107,19 @@ class RowExpression:
             result += matrix @ variable_values[block.to_slice()]
         return result
 
-    def nonzero_coefficients(self, row_offset: int = 0) -> tuple[list[FloatArray], list[FloatArray], list[FloatArray]]:
+    def nonzero_coefficients(self, row_offset: int = 0) -> tuple[list[IntArray], list[IntArray], list[FloatArray]]:
         """Each coefficient but 0 as scipy's sparse matrices take them, in coordinate format: its row index, its
         variable index and its value. `row_offset` is added to each row index: the row of a program this expression's
         first row becomes."""
-        rows: list[FloatArray] = []
-        columns: list[FloatArray] = []
+        row_indices: list[IntArray] = []
+        column_indices: list[IntArray] = []
         coefficients: list[FloatArray] = []
         for block, matrix in self._coefficients.items():
-            row_indices, column_indices = np.nonzero(matrix)
-            rows.append((row_indices + row_offset).astype(float))
-            columns.append((column_indices + block.start).astype(float))
-            coefficients.append(matrix[row_indices, column_indices])
-        return rows, columns, coefficients
+            rows_in_block, columns_in_block = np.nonzero(matrix)
+            row_indices.append(rows_in_block + row_offset)
+            column_indices.append(columns_in_block + block.start)
+            coefficients.append(matrix[rows_in_block, columns_in_block])
+        return row_indices, column_indices, coefficients
 
 
 @final
@@ -128,32 +127,41 @@ class LinearProgram:
     """A mixed-integer linear program: blocks of variables, each bounded and integral or not, and runs of rows, each
     a linear expression held between bounds."""
 
-    __slots__ = ("_columns", "_coefficients", "_integral", "_lower", "_row_lower", "_row_upper", "_rows", "_upper")
+    __slots__ = (
+        "_coefficients",
+        "_column_indices",
+        "_is_integral",
+        "_row_indices",
+        "_row_lower_bounds",
+        "_row_upper_bounds",
+        "_variable_lower_bounds",
+        "_variable_upper_bounds",
+    )
 
     def __init__(self) -> None:
-        self._lower: list[FloatArray] = []
-        self._upper: list[FloatArray] = []
-        self._integral: list[BoolArray] = []
-        self._rows: list[FloatArray] = []
-        self._columns: list[FloatArray] = []
+        self._variable_lower_bounds: list[FloatArray] = []
+        self._variable_upper_bounds: list[FloatArray] = []
+        self._is_integral: list[BoolArray] = []
+        self._row_indices: list[IntArray] = []
+        self._column_indices: list[IntArray] = []
         self._coefficients: list[FloatArray] = []
-        self._row_lower: list[FloatArray] = []
-        self._row_upper: list[FloatArray] = []
+        self._row_lower_bounds: list[FloatArray] = []
+        self._row_upper_bounds: list[FloatArray] = []
 
     @property
     def variable_count(self) -> int:
         """How many variables it holds."""
-        return sum(len(lower) for lower in self._lower)
+        return sum(len(lower_bounds) for lower_bounds in self._variable_lower_bounds)
 
     @property
     def row_count(self) -> int:
         """How many rows it holds."""
-        return sum(len(lower) for lower in self._row_lower)
+        return sum(len(lower_bounds) for lower_bounds in self._row_lower_bounds)
 
     @property
     def integral_count(self) -> int:
         """How many of its variables are integral."""
-        return int(sum(integral.sum() for integral in self._integral))
+        return int(sum(is_integral.sum() for is_integral in self._is_integral))
 
     def add_variables(
         self,
@@ -166,24 +174,24 @@ class LinearProgram:
         """A new block of `size` variables, each between `lower` and `upper` and integral where `integral` says, each
         one value or one a variable."""
         block = VariableBlock(self.variable_count, size)
-        self._lower.append(np.broadcast_to(np.asarray(lower, dtype=float), (size,)).copy())
-        self._upper.append(np.broadcast_to(np.asarray(upper, dtype=float), (size,)).copy())
-        self._integral.append(np.broadcast_to(np.asarray(integral, dtype=bool), (size,)).copy())
+        self._variable_lower_bounds.append(np.broadcast_to(np.asarray(lower, dtype=float), (size,)).copy())
+        self._variable_upper_bounds.append(np.broadcast_to(np.asarray(upper, dtype=float), (size,)).copy())
+        self._is_integral.append(np.broadcast_to(np.asarray(integral, dtype=bool), (size,)).copy())
         return block
 
     def add_constraints(
         self, expression: RowExpression, *, lower: FloatArray | float = -math.inf, upper: FloatArray | float = math.inf
     ) -> None:
         """Add a row for each row of `expression`, held between `lower` and `upper`, one value or one a row."""
-        rows, columns, coefficients = expression.nonzero_coefficients(row_offset=self.row_count)
-        self._rows += rows
-        self._columns += columns
+        row_indices, column_indices, coefficients = expression.nonzero_coefficients(row_offset=self.row_count)
+        self._row_indices += row_indices
+        self._column_indices += column_indices
         self._coefficients += coefficients
-        self._row_lower.append(
-            np.broadcast_to(np.asarray(lower, dtype=float), (expression.rows,)) - expression.constant
+        self._row_lower_bounds.append(
+            np.broadcast_to(np.asarray(lower, dtype=float), (expression.row_count,)) - expression.constant
         )
-        self._row_upper.append(
-            np.broadcast_to(np.asarray(upper, dtype=float), (expression.rows,)) - expression.constant
+        self._row_upper_bounds.append(
+            np.broadcast_to(np.asarray(upper, dtype=float), (expression.row_count,)) - expression.constant
         )
 
     def maximize(
@@ -198,7 +206,7 @@ class LinearProgram:
         """Solve for the greatest `objective`, a single row, with `solver`, HiGHS by default, within `time_limit`
         seconds of wall-clock time and `node_limit` nodes of branching, each unlimited if `None`. The solver stops once
         it has proven its values within `relative_gap` of the best, relative to the objective. A program Gurobi
-        refuses, as one larger than its licence allows, HiGHS solves within what is left of `time_limit`."""
+        refuses, as one larger than its license allows, HiGHS solves within what is left of `time_limit`."""
         form = self.to_matrix_form(objective)
         started = time.perf_counter()
         match solver:
@@ -226,9 +234,9 @@ class LinearProgram:
         """The program as matrices, to maximize `objective`, a single row."""
         size = self.variable_count
         coefficients = np.zeros(size)
-        _, columns, values = objective.nonzero_coefficients()
-        if columns:
-            np.add.at(coefficients, np.concatenate(columns).astype(int), np.concatenate(values))
+        _, column_indices, values = objective.nonzero_coefficients()
+        if column_indices:
+            np.add.at(coefficients, np.concatenate(column_indices), np.concatenate(values))
         matrix, row_lower, row_upper = self._constraint_matrix_and_bounds(size)
         return MatrixForm(
             objective_coefficients=coefficients,
@@ -236,21 +244,21 @@ class LinearProgram:
             matrix=matrix,
             row_lower_bounds=row_lower,
             row_upper_bounds=row_upper,
-            variable_lower_bounds=np.concatenate(self._lower),
-            variable_upper_bounds=np.concatenate(self._upper),
-            is_integral=np.concatenate(self._integral),
+            variable_lower_bounds=np.concatenate(self._variable_lower_bounds),
+            variable_upper_bounds=np.concatenate(self._variable_upper_bounds),
+            is_integral=np.concatenate(self._is_integral),
         )
 
     def _constraint_matrix_and_bounds(self, size: int) -> tuple[csr_array, FloatArray, FloatArray]:
         """Every row: the matrix, and each row's lower and upper bound."""
-        if not self._rows:
+        if not self._row_indices:
             return csr_array((0, size)), np.zeros(0), np.zeros(0)
 
         matrix = coo_array(
             (
                 np.concatenate(self._coefficients),
-                (np.concatenate(self._rows).astype(int), np.concatenate(self._columns).astype(int)),
+                (np.concatenate(self._row_indices), np.concatenate(self._column_indices)),
             ),
             shape=(self.row_count, size),
         )
-        return matrix.tocsr(), np.concatenate(self._row_lower), np.concatenate(self._row_upper)
+        return matrix.tocsr(), np.concatenate(self._row_lower_bounds), np.concatenate(self._row_upper_bounds)

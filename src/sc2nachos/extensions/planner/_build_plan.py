@@ -82,8 +82,8 @@ class PlanInterval:
     miners: float
     """The workers the plan has at mineral fields in it."""
     collectors: float
-    """The workers the plan has at gas buildings in it. A bot keeps as many of its own collecting vespene: now, the
-    first interval's."""
+    """The workers the plan has at gas buildings in it. A bot keeps as many workers on vespene as the interval at the
+    current time has."""
 
     @property
     def duration(self) -> GameTime:
@@ -130,7 +130,7 @@ class SolveReport:
     """The wall-clock seconds the solve took."""
     solver: Solver
     """The solver that found the plan: `Solver.HIGHS` where the planner was built with `Solver.GUROBI` but Gurobi
-    refused the program, as one larger than its licence allows."""
+    refused the program, as one larger than its license allows."""
 
 
 @final
@@ -141,8 +141,8 @@ class BuildPlan:
     stock, how many of each unit type are alive, and the upgrades done.
 
     A bot carries it out in order, each item as soon as it can be afforded, rather than to the second: the times are the
-    model's, which rounds each start to an interval's first second and plans far starts in fractions, each item of those
-    starting once their sum reaches it, rounded, and marked `is_fluid`.
+    model's, which rounds each start to an interval's start. Far ahead the plan starts items in fractions. Such an item
+    is listed where the fractions add up to one, and is marked `is_fluid`.
 
     Of plans worth the same to within the solver's gap, which one it is is the solver's choice. So it may start an item
     worth nothing to the reward, a unit that would not be done by the horizon, say, where nothing else needs what it
@@ -223,8 +223,7 @@ class BuildPlan:
         - The units and the upgrades are those at the interval's start: a unit counts as done only where an interval
           ends.
         - What is collected grows evenly over the interval.
-        - The stock is paid for everything that starts in the interval from its first second, and then grows with the
-          income.
+        - The stock is paid for everything that starts in the interval from its start, and then grows with the income.
 
         So the stock can read below zero early in an interval. The plan lets a start be paid partly from the income of
         its interval, the planner's `spendable_income_fraction` of it, which has not come in yet at the interval's
@@ -241,8 +240,8 @@ class BuildPlan:
         if time == start.time:
             return start
 
-        share_to_come = (end.time - time).seconds / (end.time - start.time).seconds
-        income_to_come = (end.collected_resources - start.collected_resources) * share_to_come
+        fraction_to_come = (end.time - time).seconds / interval.duration.seconds
+        income_to_come = (end.collected_resources - start.collected_resources) * fraction_to_come
         return PlanMoment(
             time=time,
             resources=end.resources - income_to_come,

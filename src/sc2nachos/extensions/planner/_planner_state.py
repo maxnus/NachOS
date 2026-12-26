@@ -127,7 +127,7 @@ class PlannerState:
         self._validate()
 
     def _validate(self) -> None:
-        """Raise `ValueError` for fields that hold what the class's docstring refuses."""
+        """Raise `ValueError` for invalid fields."""
         energies = self.orbital_command_energies
         orbital_commands = self.units.get(UnitTypeId.ORBITAL_COMMAND, 0)
         if energies is not None and len(energies) != orbital_commands:
@@ -143,13 +143,14 @@ class PlannerState:
             )
 
     def without_expected_losses(self, expected_losses: Mapping[UnitTypeId, int], *, model: TerranModel) -> PlannerState:
-        """This state without the units of `expected_losses`, how many of each type the bot expects to lose, each as the
-        type it counts as by `model`: as many fewer units alive, the supply they take given back, and the supply cap at
-        most what the units left provide. At most as many workers collect vespene as SCVs are left. All else is this
-        state's: what is in production, and the mineral fields and gas buildings, of which the state does not say whose
-        they are. An orbital command lost takes the least of the `orbital_command_energies` with it, and a MULE lost the
-        shortest of the `mule_times_left`. `Planner.plan_now` calls it for its `expected_losses`, with the planner's own
-        model.
+        """This state without the units of `expected_losses`: how many of each type the bot expects to lose, each as
+        the type it counts as by `model`. Their supply is given back, the cap is lowered to what the units left
+        provide, and no more workers collect vespene than SCVs are left.
+
+        All else is this state's: what is in production, and the mineral fields and gas buildings, of which the state
+        does not say whose they are. An orbital command lost takes the least of the `orbital_command_energies` with it,
+        and a MULE lost the shortest of the `mule_times_left`. `Planner.plan_now` calls it for its `expected_losses`,
+        with the planner's own model.
 
         Raises `ValueError` for a negative number, and for more of a type than the state has alive."""
         lost: dict[UnitTypeId, int] = {}

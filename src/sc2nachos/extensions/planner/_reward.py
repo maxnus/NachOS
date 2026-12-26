@@ -19,35 +19,36 @@ _DEFAULT_RESOURCE_WEIGHT: Final = 1e-4
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WeightSegment:
-    """One piece of a concave curve over a count: each unit up to the count it ends at is worth `weight` a second."""
+    """One segment of a concave curve over a count: each unit up to the count it ends at is worth `weight` a
+    second."""
 
     weight: float
-    """What each unit of the piece is worth a second."""
+    """What each unit of the segment is worth a second."""
     end_count: float = math.inf
-    """The count the piece ends at, where the next begins: above 0 and finite for every piece but the last, which
+    """The count the segment ends at, where the next begins: above 0 and finite for every segment but the last, which
     runs on, whatever it says."""
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class WeightCurve:
-    """What each further unit of a count is worth a second, less the more of them there are. It is made of pieces, each
-    a weight for every unit up to the count the piece ends at: `WeightCurve((WeightSegment(weight=1.0, end_count=30),
-    WeightSegment(weight=0.3)))` makes each of the first 30 units worth 1.0 a second and each one after worth 0.3.
-    `constant` builds the usual ones.
+    """What each further unit of a count is worth a second, less the more of them there are. It is made of segments,
+    each a weight for every unit up to the count the segment ends at:
+    `WeightCurve((WeightSegment(weight=1.0, end_count=30), WeightSegment(weight=0.3)))` makes each of the first 30 units
+    worth 1.0 a second and each one after worth 0.3. `constant` builds the usual ones.
 
     Raises `ValueError` for no segments, a weight above the one before it, a count not above the one before it, or a
     segment but the last that ends at no count above 0.
     """
 
     segments: tuple[WeightSegment, ...]
-    """Its pieces in order, the first from a count of none. The last runs on, whatever count it says it ends at."""
+    """Its segments in order, the first from a count of none. The last runs on, whatever count it says it ends at."""
 
     def __post_init__(self) -> None:
         self._validate()
 
     def _validate(self) -> None:
-        """Raise `ValueError` for segments that are what the class's docstring refuses."""
+        """Raise `ValueError` for invalid segments."""
         segments = self.segments
         if not segments:
             raise ValueError("a weight curve has no segments")
@@ -71,9 +72,9 @@ class WeightCurve:
 
         return cls((WeightSegment(weight=weight, end_count=end_count), WeightSegment(weight=0.0)))
 
-    def worth_a_second_of_count(self, count: float, *, count_factor: float = 1.0) -> float:
-        """What the curve makes `count` units worth a second, together. With a `count_factor`, each piece ends at its
-        count times that: what a term's `count_factor` does to its curve."""
+    def worth_per_second_of_count(self, count: float, *, count_factor: float = 1.0) -> float:
+        """What the curve makes `count` units worth a second, together. With a `count_factor`, each segment ends at
+        its count times that: what a term's `count_factor` does to its curve."""
         worth = 0.0
         count_before = 0.0
         for position, segment in enumerate(self.segments):
@@ -121,7 +122,7 @@ class RewardTerm:
     count_factor: Callable[[GameTime], float] | None = None
     """What every `end_count` of the curve is multiplied by at a game time between `start` and `end`, never negative,
     each unit's weight staying what it is; `None` for 1 throughout: it makes the term want more or fewer units as the
-    game goes on. It changes nothing in a curve of one piece, which ends at no count. A plan asks it as it does
+    game goes on. It changes nothing in a curve of one segment, which ends at no count. A plan asks it as it does
     `time_factor`."""
     requirements: frozenset[UnitTypeId | UpgradeId] = frozenset()
     """What the term needs to be worth anything: each upgrade among them done, and of each unit type among them a
@@ -132,7 +133,7 @@ class RewardTerm:
         self._validate()
 
     def _validate(self) -> None:
-        """Raise `ValueError` for a field that holds what the class's docstring refuses."""
+        """Raise `ValueError` for an invalid field."""
         if not self.groups:
             raise ValueError("a term must count a group of units at least")
         if self.end <= self.start:
@@ -180,7 +181,7 @@ class RewardTerm:
             groups = units
         return cls(
             groups=groups,
-            weights=_weight_curve_of(weights),
+            weights=_weights_to_weight_curve(weights),
             start=start,
             end=end,
             time_factor=time_factor,
@@ -214,7 +215,7 @@ class RewardTerm:
         return _factor_at(self.time_factor, time, "a term's time factor")
 
     def count_factor_at(self, time: GameTime) -> float:
-        """What the counts its curve's pieces end at are multiplied by at `time`: what its `count_factor` gives, 1
+        """What the counts its curve's segments end at are multiplied by at `time`: what its `count_factor` gives, 1
         without one.
 
         Raises `ValueError` for a factor that is negative or not finite."""
@@ -260,15 +261,14 @@ class Reward:
     """What each mineral and each vespene left in stock at the horizon is worth, once and not discounted: by default
     0.0001, far less than what it could have bought under weights around 1, so that it decides only between plans
     worth the same otherwise, and a reward of much smaller weights wants it smaller in proportion. With it, a plan's
-    workers bring in what they can where it buys nothing more. With 0 they may stand idle there, and a plan may count
-    starts of mining no worker makes, which cost it nothing, so that its stocks read less than its workers would bring
-    in."""
+    workers bring in what they can where it buys nothing more. With 0, workers may stand idle where minerals buy
+    nothing more, so that a plan's stocks read less than its workers would bring in."""
 
     def __post_init__(self) -> None:
         self._validate()
 
     def _validate(self) -> None:
-        """Raise `ValueError` for a field that holds what the class's docstring refuses."""
+        """Raise `ValueError` for an invalid field."""
         if self.half_life is not None and self.half_life <= GameTime.ZERO:
             raise ValueError(f"a half-life must be longer than 0, not {self.half_life}")
         if self.terminal_time < GameTime.ZERO:
@@ -318,7 +318,7 @@ class Reward:
         return _factor_at(self.time_factor, time, "a reward's time factor")
 
 
-def _weight_curve_of(weights: float | WeightCurve) -> WeightCurve:
+def _weights_to_weight_curve(weights: float | WeightCurve) -> WeightCurve:
     """`weights` as a curve: itself, or for a number, every unit worth that much.
 
     Raises `TypeError` for anything else, a list of segments among it."""

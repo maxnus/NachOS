@@ -14,6 +14,7 @@ from sc2nachos.extensions.planner._milp._solver import Solver
 
 type FloatArray = NDArray[np.float64]
 type BoolArray = NDArray[np.bool_]
+type IntArray = NDArray[np.intp]
 
 
 @final
@@ -40,7 +41,7 @@ class MatrixForm:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SolverResult:
     """What a solver found for a program."""
 
@@ -62,4 +63,12 @@ class SolverResult:
     @classmethod
     def not_found(cls, *, seconds: float, message: str, solver: Solver) -> SolverResult:
         """The result of a solve by `solver` that found no values in `seconds`, and ended with `message`."""
-        return cls(None, math.nan, math.inf, False, seconds, message, solver)
+        return cls(
+            values=None,
+            objective=math.nan,
+            gap=math.inf,
+            is_optimal=False,
+            seconds=seconds,
+            message=message,
+            solver=solver,
+        )

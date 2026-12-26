@@ -62,7 +62,7 @@ class EconomyModel:
     first. By default three workers: the first two at the rate two SCVs a refinery collected at, and the third at what
     a third added, about half of that (in game)."""
     mule_energy_fraction: float = 1.0
-    """The share of the energy an orbital command gains that goes to MULEs and to the scans kept, from 0 to 1. The
+    """The fraction of the energy an orbital command gains that goes to MULEs and to the scans kept, from 0 to 1. The
     rest is taken to be spent on scans as it comes in. An orbital command gains 0.7875 energy a second (stated), so
     with all of it, the default, the 50 energy of a MULE takes 63.5 seconds, and with half of it 127 seconds. The
     energy an orbital command already has counts in full: the 50 a new one has, and what the state says of one that
@@ -91,7 +91,7 @@ class EconomyModel:
         self._validate()
 
     def _validate(self) -> None:
-        """Raise `ValueError` for a field that holds what the class's docstring refuses."""
+        """Raise `ValueError` for an invalid field."""
         for name, rates in (
             ("minerals_per_miner_second", self.minerals_per_miner_second),
             ("vespene_per_collector_second", self.vespene_per_collector_second),
@@ -121,7 +121,7 @@ class EconomyModel:
         `minerals_per_miner_second`."""
         return float(sum(self.minerals_per_miner_second))
 
-    def minerals_mined_a_second(self, *, workers: int, mineral_fields: int, orbital_commands: int) -> float:
+    def minerals_mined_per_second(self, *, workers: int, mineral_fields: int, orbital_commands: int) -> float:
         """The minerals `workers` mine a second if every one mines, at `mineral_fields`, as many at each field's better
         rates as the fields take, with what the MULEs of `orbital_commands` mine."""
         mined = self.mule_minerals_per_orbital_second * orbital_commands
@@ -150,16 +150,16 @@ class EconomyModel:
 
         return returned
 
-    def mule_energy_seconds(self, *, energy: float, until_seconds: float) -> tuple[float, ...]:
+    def seconds_until_each_mule(self, *, energy: float, until_seconds: float) -> tuple[float, ...]:
         """The seconds from now at which an orbital command that has `energy` now has the energy of each further MULE
         or scan: of its first at 50 energy, of its second at 100, and so on, for those before `until_seconds`. It
         gains `mule_energy_fraction` of 0.7875 energy a second for them (stated). None with a fraction of 0."""
-        gained_a_second = self.mule_energy_fraction * _ENERGY_GAINED_PER_SECOND
-        if gained_a_second <= 0:
+        gained_per_second = self.mule_energy_fraction * _ENERGY_GAINED_PER_SECOND
+        if gained_per_second <= 0:
             return ()
 
         seconds = (
-            max(number * _ENERGY_COST_OF_A_MULE - energy, 0.0) / gained_a_second for number in itertools.count(1)
+            max(number * _ENERGY_COST_OF_A_MULE - energy, 0.0) / gained_per_second for number in itertools.count(1)
         )
         return tuple(itertools.takewhile(lambda second: second < until_seconds, seconds))
 
@@ -167,11 +167,11 @@ class EconomyModel:
         """When the MULEs of an orbital command that has `energy` now mine, if it keeps no scan: each stretch of
         mining as its start and its end, in seconds from now, for the stretches that start before `until_seconds`.
 
-        It calls a MULE each time `mule_energy_seconds` gives, and the MULE mines for `MULE_MINING_SECONDS`. With all
-        the energy for MULEs, those called as their energy is gained mine one after another, and are one stretch
+        It calls a MULE each time `seconds_until_each_mule` gives, and the MULE mines for `MULE_MINING_SECONDS`. With
+        all the energy for MULEs, those called as their energy is gained mine one after another, and are one stretch
         without an end.
         """
-        calls = self.mule_energy_seconds(energy=energy, until_seconds=until_seconds)
+        calls = self.seconds_until_each_mule(energy=energy, until_seconds=until_seconds)
         if self.mule_energy_fraction < 1:
             return tuple((call, call + MULE_MINING_SECONDS) for call in calls)
 

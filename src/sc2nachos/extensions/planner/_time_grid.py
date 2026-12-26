@@ -32,15 +32,15 @@ class GridSegment:
         self._validate()
 
     def _validate(self) -> None:
-        """Raise `ValueError` for a field that holds what the class's docstring refuses."""
+        """Raise `ValueError` for an invalid field."""
         if self.interval_duration <= GameTime.ZERO:
             raise ValueError(f"an interval must be longer than 0, not {self.interval_duration}")
 
 
 @final
 class TimeGrid:
-    """The intervals a plan's starts fall in, from the moment it is made: each start is planned at an interval's first
-    second, and a build counts as done from the first edge at or after its end. Durations are never rounded.
+    """The intervals a plan's starts fall in, from the moment it is made: each start is planned at an interval's
+    start, and a build counts as done from the first edge at or after its end. Durations are never rounded.
 
     It is laid out in segments, each a `GridSegment`: a segment's intervals follow one another while the next would
     still end by the segment's `end`, and the next segment carries on from the last edge. The grid ends at the horizon,
@@ -76,11 +76,6 @@ class TimeGrid:
         last of at most `max_interval_doublings`, which runs on to any horizon. By default 16 intervals of 34 game
         steps, 8 each of 68, 136 and 272, and intervals of 544 after: 1.5 seconds until 0:24, doubling to 24.3 seconds
         from 3:14, 57 intervals to a 10-minute horizon.
-
-        The default is cut to a worker's 272 steps, the same for every race, eight of its first intervals: workers
-        trained one after another each start on an interval's first second, as they do while the intervals double. A
-        build time no interval divides is planned up to an interval longer where one follows another on a producer: a
-        marine's 400 steps as 408.
 
         Raises `ValueError` unless `initial_interval_duration` is longer than 0, `initial_interval_count` is even and
         above 0, and `max_interval_doublings` is not negative.

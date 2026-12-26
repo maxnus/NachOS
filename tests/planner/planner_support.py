@@ -80,7 +80,7 @@ def best_plan(
     inputs = PlanInputs(
         items=items,
         model=TERRAN_MODEL,
-        edges=grid.edge_seconds(GameTime(seconds=horizon_seconds)),
+        edge_seconds=grid.edge_seconds(GameTime(seconds=horizon_seconds)),
         state=state,
         reward=reward,
         economy=economy,

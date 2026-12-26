@@ -10,9 +10,7 @@ from sc2nachos.extensions.planner._build_plan import BuildPlan, PlanInterval, Pl
 from sc2nachos.extensions.planner._plan_constraints import PlanConstraints
 from sc2nachos.extensions.planner._plan_reward import PlanReward
 from sc2nachos.extensions.planner._plan_variables import PlanVariables
-from sc2nachos.extensions.planner._time_grid import on_a_whole_step
 from sc2nachos.gamedata import Resources
-from sc2nachos.gametime import GameTime
 
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._milp import FloatArray, LinearProgram, Solver
@@ -21,25 +19,10 @@ if TYPE_CHECKING:
 
 @final
 class PlanProgram:
-    """The mixed-integer linear program of one plan from `inputs`, over the intervals between their `edges`. It is put
-    together of three parts: the variables, which `PlanVariables` adds, the constraints on them, which
-    `PlanConstraints` adds, and the reward, which `PlanReward` builds for `solve` to make the most of.
-
-    Each item's starts so far by each interval's end are a variable, and an interval's starts those so far less those of
-    the interval before; both are whole where the interval starts before the item's time in `fluid_after_seconds`, and
-    throughout for an upgrade a term of the reward requires. A start pays from the stock at its interval's start plus
-    `spendable_income_fraction` of the interval's income, which rounds it to the nearer edge of the grid at a half,
-    keeps its producer busy for its build time over the intervals it spans, its SCV from the walk there through the
-    build to the walk back, takes its supply at once, and counts as done from the first edge at or after its end. A
-    whole start, or a build under way, that runs into an interval by less than `max_ignored_overrun` of it leaves the
-    interval free. From a state with more supply taken than its cap, nothing that takes supply starts until the cap is
-    at least what is taken with it. Nothing starts before `unlock_fraction` of a structure granting each tech it needs,
-    and of each upgrade, is done. Workers mine, collect or build, pooled over every field and refinery, in the tiers of
-    the economy's rates, and each orbital command calls a MULE when it has the energy, but for the scans the economy
-    keeps. A worker more mining or collecting in a tier than the interval before, or than the state has, brings in
-    nothing for the economy's `initial_harvest_delay` from the interval's start, a builder back from its structure too,
-    its walk back that much shorter. A command center in production brings what the state says of it, as one the plan
-    starts brings its planned expansion's.
+    """The mixed-integer linear program of one plan from `inputs`, over the intervals between their `edge_seconds`. It
+    is put together of three parts: the variables, which `PlanVariables` adds, the constraints on them, which
+    `PlanConstraints` adds, and the reward, which `PlanReward` builds for `solve` to make the most of. What the program
+    takes of the game is in `Planner`'s docstring.
 
     Raises `ValueError` for a negative walk from the economy's `builder_walk_time`, and for a unit in production in the
     state of a type that is no item of the model's.
@@ -62,19 +45,22 @@ class PlanProgram:
     ) -> BuildPlan | None:
         """The best plan `solver` finds within `time_limit` seconds and `node_limit` nodes, proven within
         `relative_gap` of the best where it gets that far, or `None` if it finds none."""
-        solution = self._variables.program.maximize(
+        solver_result = self._variables.program.maximize(
             self._objective, solver=solver, time_limit=time_limit, node_limit=node_limit, relative_gap=relative_gap
         )
-        if solution.values is None:
+        if solver_result.values is None:
             return None
 
         return BuildPlan(
             time=self._variables.inputs.state.time,
-            items=self._planned_items(solution.values),
-            intervals=self._planned_intervals(solution.values),
-            reward=solution.objective,
+            items=self._planned_items(solver_result.values),
+            intervals=self._planned_intervals(solver_result.values),
+            reward=solver_result.objective,
             solve_report=SolveReport(
-                gap=solution.gap, is_optimal=solution.is_optimal, seconds=solution.seconds, solver=solution.solver
+                gap=solver_result.gap,
+                is_optimal=solver_result.is_optimal,
+                seconds=solver_result.seconds,
+                solver=solver_result.solver,
             ),
         )
 
@@ -88,12 +74,11 @@ class PlanProgram:
             if made is None:
                 continue
             starts = variables.item_starts[index]
-            duration = on_a_whole_step(GameTime(seconds=item.build_seconds))
             whole = np.floor(values[starts.so_far.to_slice()] + 0.5)
             for interval, count in enumerate(np.diff(whole, prepend=0.0)):
-                start = variables.time_after(float(variables.edges[interval]))
+                start = variables.time_after(float(variables.edge_seconds[interval]))
                 is_fluid = not starts.is_whole[interval]
-                entry = PlanItem(product=made, start=start, duration=duration, is_fluid=is_fluid)
+                entry = PlanItem(product=made, start=start, duration=item.cost.time, is_fluid=is_fluid)
                 planned += [(interval, index, entry)] * int(count)
         return tuple(entry for _, _, entry in sorted(planned, key=lambda entry: (entry[0], entry[1])))
 
@@ -123,14 +108,14 @@ class PlanProgram:
         vespene = values[variables.stocks.vespene.to_slice()]
         # What is collected by each edge: nothing more at the first, then each interval's income over its length.
         minerals_collected, vespene_collected = (
-            np.concatenate([[0.0], np.cumsum(income.values_at(values) * variables.widths)])
-            for income in variables.incomes_a_second()
+            np.concatenate([[0.0], np.cumsum(income.values_at(values) * variables.interval_seconds)])
+            for income in variables.incomes_per_second()
         )
-        in_production = {completion_type for completion_type, _ in variables.unit_completions}
-        unit_types = sorted(variables.index_of_unit_type.keys() | state.units.keys() | in_production)
-        upgrades = sorted(state.upgrades | state.upgrade_completions.keys() | variables.index_of_upgrade.keys())
+        types_in_production = {completion_type for completion_type, _ in variables.unit_completion_seconds}
+        unit_types = sorted(variables.item_index_by_unit_type.keys() | state.units.keys() | types_in_production)
+        upgrades = sorted(state.upgrades | state.upgrade_completions.keys() | variables.item_index_by_upgrade.keys())
         # A row to each edge: the first interval's start, then every interval's end.
-        at_edges = {
+        unit_counts_at_edges = {
             unit_type: np.concatenate(
                 [
                     variables.count_alive(unit_type, at_end=False).values_at(values)[:1],
@@ -139,7 +124,7 @@ class PlanProgram:
             )
             for unit_type in unit_types
         }
-        done_at_edges = {
+        upgrades_done_at_edges = {
             upgrade: np.concatenate(
                 [
                     variables.upgrade_done(upgrade, at_end=False).values_at(values)[:1],
@@ -154,8 +139,8 @@ class PlanProgram:
                 resources=Resources(float(minerals[edge]), float(vespene[edge])),
                 collected_resources=state.collected_resources
                 + Resources(float(minerals_collected[edge]), float(vespene_collected[edge])),
-                units={unit_type: float(counts[edge]) for unit_type, counts in at_edges.items()},
-                upgrades={upgrade: float(done[edge]) for upgrade, done in done_at_edges.items()},
+                units={unit_type: float(counts[edge]) for unit_type, counts in unit_counts_at_edges.items()},
+                upgrades={upgrade: float(done[edge]) for upgrade, done in upgrades_done_at_edges.items()},
             )
-            for edge, seconds in enumerate(variables.edges.tolist())
+            for edge, seconds in enumerate(variables.edge_seconds.tolist())
         ]

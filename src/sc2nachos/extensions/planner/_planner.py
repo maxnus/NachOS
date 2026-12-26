@@ -114,7 +114,7 @@ class Planner:
     Raises `ValueError` for a player of a race other than Terran, or a `max_ignored_overrun`, an `unlock_fraction` or a
     `spendable_income_fraction` outside 0 to 1; `NotPlayingError` if built before the game starts; and, for
     `Solver.GUROBI`, `ImportError` without gurobipy and highspy installed and `RuntimeError` where Gurobi cannot start,
-    as without a licence.
+    as without a license.
     """
 
     __slots__ = (
@@ -243,7 +243,7 @@ class Planner:
         inputs = PlanInputs(
             items=items,
             model=self._model,
-            edges=self._grid.edge_seconds(horizon),
+            edge_seconds=self._grid.edge_seconds(horizon),
             state=state,
             reward=reward,
             economy=economy,
@@ -293,7 +293,7 @@ def fluid_after_seconds_of(
 
     Raises `ValueError` for a negative time from `fluid_after`.
     """
-    seconds_per_hundred_resources = default_seconds_per_hundred_resources * _start_income_as_a_share_of_the_income(
+    seconds_per_hundred_resources = default_seconds_per_hundred_resources * _start_income_as_a_fraction_of_the_income(
         state, economy
     )
     seconds: list[float] = []
@@ -309,12 +309,12 @@ def fluid_after_seconds_of(
     return tuple(seconds)
 
 
-def _start_income_as_a_share_of_the_income(state: PlannerState, economy: EconomyModel) -> float:
-    """The income a game starts with, that of twelve workers on eight mineral fields, as a share of that of `state`,
+def _start_income_as_a_fraction_of_the_income(state: PlannerState, economy: EconomyModel) -> float:
+    """The income a game starts with, that of twelve workers on eight mineral fields, as a fraction of that of `state`,
     at most 1, each by `economy`: what the SCVs mine if every one mines, with the orbital commands' MULEs. It is 1
     where the state brings in nothing."""
-    start_income = economy.minerals_mined_a_second(workers=12, mineral_fields=8, orbital_commands=0)
-    income = economy.minerals_mined_a_second(
+    start_income = economy.minerals_mined_per_second(workers=12, mineral_fields=8, orbital_commands=0)
+    income = economy.minerals_mined_per_second(
         workers=state.units.get(UnitTypeId.SCV, 0),
         mineral_fields=state.mineral_fields,
         orbital_commands=state.units.get(UnitTypeId.ORBITAL_COMMAND, 0),

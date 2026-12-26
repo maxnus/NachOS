@@ -27,8 +27,8 @@ def _dense_program(size: int) -> tuple[LinearProgram, RowExpression]:
     return program, RowExpression(1).add_coefficients(shares, generator.uniform(size=(1, size)))
 
 
-def _gurobis_licence_is_size_limited() -> bool:
-    """Whether Gurobi's licence refuses a program of 2001 variables, as the size-limited one of gurobipy does."""
+def _gurobis_license_is_size_limited() -> bool:
+    """Whether Gurobi's license refuses a program of 2001 variables, as the size-limited one of gurobipy does."""
     with gurobipy.Env(params={"OutputFlag": 0}) as environment, gurobipy.Model(env=environment) as model:
         model.addMVar(2001)
         try:
@@ -56,9 +56,9 @@ class TestRowExpression:
         expression = RowExpression(2).add_coefficients(pair, np.array([[1.0, 0.0], [0.0, 2.0]]))
         expression.constant = np.array([1.0, 3.0])
 
-        sums = expression.weighted_sums(np.array([[1.0, 1.0], [0.0, 2.0]]))
+        sums = expression.weighted_sum(np.array([[1.0, 1.0], [0.0, 2.0]]))
 
-        assert sums.rows == 2
+        assert sums.row_count == 2
         assert sums.values_at(np.array([5.0, 7.0])).tolist() == [23.0, 34.0]
         assert expression.values_at(np.array([5.0, 7.0])).tolist() == [6.0, 17.0]
 
@@ -150,9 +150,9 @@ class TestSolvers:
             is None
         )
 
-    def test_a_program_too_large_for_the_size_limited_licence_is_solved_by_highs(self) -> None:
-        if not _gurobis_licence_is_size_limited():
-            pytest.skip("Gurobi's licence here is not size-limited")
+    def test_a_program_too_large_for_the_size_limited_license_is_solved_by_highs(self) -> None:
+        if not _gurobis_license_is_size_limited():
+            pytest.skip("Gurobi's license here is not size-limited")
         program, worth = _dense_program(2100)
 
         by_highs = program.maximize(worth, solver=Solver.HIGHS, time_limit=None, node_limit=None, relative_gap=1e-6)

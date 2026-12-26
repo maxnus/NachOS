@@ -138,7 +138,7 @@ class TestFluidAfter:
             inputs = PlanInputs(
                 items=items,
                 model=TERRAN_MODEL,
-                edges=TWO_SECOND_INTERVALS.edge_seconds(GameTime(seconds=60)),
+                edge_seconds=TWO_SECOND_INTERVALS.edge_seconds(GameTime(seconds=60)),
                 state=game_start(),
                 reward=reward,
                 economy=EconomyModel(),

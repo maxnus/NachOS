@@ -286,10 +286,10 @@ class TestPlanner:
             Api(extensions=lambda api: Planner(api, solver=Solver.GUROBI)).play(game.joined())
 
     def test_a_planner_for_gurobi_where_gurobi_cannot_start_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        def no_licence(*_: object, **__: object) -> None:
+        def no_license(*_: object, **__: object) -> None:
             raise gurobipy.GurobiError(GRB.Error.NO_LICENSE, "no Gurobi license found")
 
-        monkeypatch.setattr(gurobipy, "Env", no_licence)
+        monkeypatch.setattr(gurobipy, "Env", no_license)
         game = ScriptedGame([make_observation(0), make_observation(1)])
         with pytest.raises(RuntimeError, match="Gurobi cannot start: no Gurobi license found"):
             Api(extensions=lambda api: Planner(api, solver=Solver.GUROBI)).play(game.joined())

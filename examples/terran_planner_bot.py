@@ -255,7 +255,7 @@ def _expansions_to_take() -> list[Expansion]:
     """The expansions a plan may take, nearest the start first: those reachable from it where a command center may
     stand now and no enemy is in sight."""
     free = (expansion for expansion in api.expansions if _expansion_is_free_to_take(expansion))
-    return [expansion for _, expansion in zip(range(EXPANSIONS_PLANNED), free, strict=False)]
+    return list(itertools.islice(free, EXPANSIONS_PLANNED))
 
 
 def _expansion_is_free_to_take(expansion: Expansion) -> bool:

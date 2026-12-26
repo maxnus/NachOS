@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 def check_gurobi_starts() -> None:
     """Raise `ImportError` if gurobipy or highspy is not installed, and `RuntimeError` if Gurobi cannot start, as
-    without a licence."""
+    without a license."""
     try:
         import gurobipy as gp
         import highspy  # noqa: F401
@@ -50,10 +50,10 @@ def maximize_with_gurobi(
     the solve.
 
     With `presolve_with_highs`, the default, Gurobi solves what HiGHS's presolve leaves of `form`, which is what fits
-    most programs into Gurobi's size-limited licence, and HiGHS's postsolve maps its values back; both count against
-    `time_limit`. Without it Gurobi is handed `form` as it is, for a licence that takes it.
+    most programs into Gurobi's size-limited license, and HiGHS's postsolve maps its values back; both count against
+    `time_limit`. Without it Gurobi is handed `form` as it is, for a license that takes it.
 
-    `None`, logged as a warning, where Gurobi refuses the program, as one larger than its licence allows, or HiGHS
+    `None`, logged as a warning, where Gurobi refuses the program, as one larger than its license allows, or HiGHS
     cannot map Gurobi's values back.
     """
     import gurobipy as gp
@@ -119,7 +119,15 @@ def _maximize_matrix_form(
 
     variable_count = len(form.objective_coefficients)
     if variable_count == 0:
-        return SolverResult(np.zeros(0), form.objective_constant, 0.0, True, 0.0, "nothing to solve", Solver.GUROBI)
+        return SolverResult(
+            values=np.zeros(0),
+            objective=form.objective_constant,
+            gap=0.0,
+            is_optimal=True,
+            seconds=0.0,
+            message="nothing to solve",
+            solver=Solver.GUROBI,
+        )
 
     parameters: dict[str, float | int] = {"OutputFlag": int(display), "Threads": threads, "MIPGap": relative_gap}
     if time_limit is not None:

@@ -29,17 +29,17 @@ class PlanReward:
 
     def build_expression(self) -> RowExpression:
         """The reward of the plan, one row for the solver to make the most of: each interval's worth, discounted, and
-        the stock left at the horizon. A term of several groups, several pieces or requirements adds its own variables
+        the stock left at the horizon. A term of several groups, several segments or requirements adds its own variables
         and constraints to the program."""
         variables = self._variables
         reward = variables.inputs.reward
         intervals = variables.interval_count
         worth = RowExpression(intervals)
         for term in reward.terms:
-            worth.add_expression(self._worth_a_second_of_term(term))
+            worth.add_expression(self._worth_per_second_of_term(term))
         for upgrade, weight in reward.upgrade_weights.items():
             worth.add_expression(variables.upgrade_done(upgrade, at_end=True), weight)
-        objective = worth.summed(self._discounted_seconds_of_each_interval())
+        objective = worth.weighted_sum(self._discounted_seconds_of_each_interval())
         if reward.resource_weight:
             at_the_horizon = np.eye(1, intervals + 1, k=intervals) * reward.resource_weight
             objective.add_coefficients(variables.stocks.minerals, at_the_horizon)
@@ -52,54 +52,59 @@ class PlanReward:
         the interval's end."""
         variables = self._variables
         reward = variables.inputs.reward
-        edges = variables.edges
-        horizon = float(edges[-1])
+        edge_seconds = variables.edge_seconds
+        horizon = float(edge_seconds[-1])
         tail = reward.terminal_time.seconds
         if reward.half_life is None:
-            discounts = variables.widths.copy()
+            discounts = variables.interval_seconds.copy()
             discounts[-1] += tail
         else:
             decay = math.log(2) / reward.half_life.seconds
-            discounts = (np.exp(-decay * edges[:-1]) - np.exp(-decay * edges[1:])) / decay
+            discounts = (np.exp(-decay * edge_seconds[:-1]) - np.exp(-decay * edge_seconds[1:])) / decay
             discounts[-1] += (math.exp(-decay * horizon) - math.exp(-decay * (horizon + tail))) / decay
         if reward.time_factor is None:
             return discounts
 
-        return discounts * np.array([reward.time_factor_at(variables.time_after(edge)) for edge in edges[1:].tolist()])
+        return discounts * np.array([reward.time_factor_at(time) for time in variables.interval_end_times])
 
-    def _worth_a_second_of_term(self, term: RewardTerm) -> RowExpression:
-        """What `term`'s units are worth a second at each interval's end, its curve times the term's time factor then,
-        its pieces ending at their counts times its count factor then, nothing where the time factor is 0: their count
-        times the weight where it has one group and one piece, which runs on, and else a variable an interval of a time
-        factor above 0 under each piece's line of each group's count, which the reward raises to the lowest. That is the
-        curve of the smallest count, since no piece of a term of several groups falls."""
+    def _worth_per_second_of_term(self, term: RewardTerm) -> RowExpression:
+        """What `term` is worth a second at each interval's end: its curve of its count, times its time factor then,
+        each segment ending at its count times the term's count factor then.
+
+        A term of one group and one segment, with no requirements, is its count times the weight. Any other gets a
+        variable for each interval its time factor is above 0 in, held under each segment's line for each group's
+        count. The reward raises the variable to the lowest of those lines, which is the curve of the smallest count,
+        since no segment of a term of several groups falls."""
         variables = self._variables
         intervals = variables.interval_count
-        ends = [variables.time_after(edge) for edge in variables.edges[1:].tolist()]
-        factors = np.array([term.time_factor_at(time) for time in ends])
-        counted = factors > 0
+        interval_end_times = variables.interval_end_times
+        time_factors = np.array([term.time_factor_at(time) for time in interval_end_times])
+        is_counted = time_factors > 0
         worth = RowExpression(intervals)
-        if not counted.any():
+        if not is_counted.any():
             return worth
 
         count_factors = np.array(
-            [term.count_factor_at(time) if is_counted else 1.0 for time, is_counted in zip(ends, counted, strict=True)]
+            [
+                term.count_factor_at(time) if is_counted_at_time else 1.0
+                for time, is_counted_at_time in zip(interval_end_times, is_counted, strict=True)
+            ]
         )
         counts = [self._count_alive_of_group(group) for group in term.groups]
         requirements_met = self._whether_each_requirement_of_term_is_met(term)
         if len(counts) == 1 and len(term.weights.segments) == 1 and not requirements_met:
-            return worth.add_expression(counts[0], factors * term.weights.segments[0].weight)
+            return worth.add_expression(counts[0], time_factors * term.weights.segments[0].weight)
 
-        values = variables.program.add_variables(int(counted.sum()), lower=-math.inf)
-        worth.add_coefficients(values, np.eye(intervals)[:, counted])
+        worth_variables = variables.program.add_variables(int(is_counted.sum()), lower=-math.inf)
+        worth.add_coefficients(worth_variables, np.eye(intervals)[:, is_counted])
         worth_before = np.zeros(intervals)
         count_before = np.zeros(intervals)
         for segment in term.weights.segments:
             for count in counts:
                 under_line = RowExpression(intervals).add_expression(worth)
-                under_line.add_expression(count, -segment.weight * factors)
-                at_most = (worth_before - segment.weight * count_before) * factors
-                variables.program.add_constraints(under_line.selected_rows(counted), upper=at_most[counted])
+                under_line.add_expression(count, -segment.weight * time_factors)
+                at_most = (worth_before - segment.weight * count_before) * time_factors
+                variables.program.add_constraints(under_line.selected_rows(is_counted), upper=at_most[is_counted])
             if math.isfinite(segment.end_count):
                 ends_at = segment.end_count * count_factors
                 worth_before = worth_before + segment.weight * (ends_at - count_before)
@@ -108,14 +113,14 @@ class PlanReward:
             most_counted = self._highest_count_of_term(term)
             most_worth = np.array(
                 [
-                    term.weights.worth_a_second_of_count(most_counted, count_factor=factor)
-                    for factor in count_factors.tolist()
+                    term.weights.worth_per_second_of_count(most_counted, count_factor=count_factor)
+                    for count_factor in count_factors.tolist()
                 ]
             )
             for is_met in requirements_met:
                 while_unmet = RowExpression(intervals).add_expression(worth)
-                while_unmet.add_expression(is_met, -most_worth * factors)
-                variables.program.add_constraints(while_unmet.selected_rows(counted), upper=0.0)
+                while_unmet.add_expression(is_met, -most_worth * time_factors)
+                variables.program.add_constraints(while_unmet.selected_rows(is_counted), upper=0.0)
         return worth
 
     def _whether_each_requirement_of_term_is_met(self, term: RewardTerm) -> list[RowExpression]:

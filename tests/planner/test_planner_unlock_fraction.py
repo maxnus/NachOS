@@ -98,7 +98,7 @@ class TestUnlockFraction:
             inputs = PlanInputs(
                 items=items,
                 model=TERRAN_MODEL,
-                edges=TimeGrid.uniform(GameTime(seconds=10)).edge_seconds(GameTime(seconds=100)),
+                edge_seconds=TimeGrid.uniform(GameTime(seconds=10)).edge_seconds(GameTime(seconds=100)),
                 state=state,
                 reward=reward,
                 economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,

@@ -12,6 +12,7 @@ from sc2nachos.extensions.planner._milp import RowExpression, VariableBlock
 from sc2nachos.extensions.planner._terran_model import SUPPLY_LIMIT
 from sc2nachos.extensions.planner._time_grid import SECONDS_TOLERANCE
 from sc2nachos.ids import UnitTypeId, UpgradeId
+from sc2nachos.units import UnitType
 
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._plan_inputs import PlannedExpansion
@@ -43,22 +44,22 @@ class PlanConstraints:
     def _constrain_at_most(
         self, used: RowExpression, available: RowExpression, *, most_used: float | None = None
     ) -> None:
-        """Hold `used` at or below `available` in each row. Where what is now already uses more, that would leave no
-        plan, so the row holds what the plan uses at no more than it makes available, which forgives the shortfall for
-        good. With `most_used`, the most `used` can come to, it is not forgiven: nothing more is used in such a row
-        unless `used` is at or below `available` there, at the cost of a whole variable for the row."""
+        """Hold `used` at or below `available` in each row. Where the state already uses more than is available, the
+        row only stops the plan from using more than it adds. With `most_used`, the most `used` can come to, such a row
+        is stricter: nothing more is used in it until `used` is at or below `available` there, at the cost of a whole
+        variable for the row."""
         variables = self._variables
-        excess = RowExpression(used.rows).add_expression(used).add_expression(available, -1.0)
+        excess = RowExpression(used.row_count).add_expression(used).add_expression(available, -1.0)
         shortfall = np.maximum(excess.constant, 0.0)
         limit = np.maximum(-excess.constant, 0.0)
-        excess.constant = np.zeros(used.rows)
+        excess.constant = np.zeros(used.row_count)
         is_short = shortfall > 0.0
         if most_used is not None and is_short.any():
             shortfall_made_up = variables.program.add_variables(int(is_short.sum()), upper=1.0, integral=True)
             excess.add_coefficients(shortfall_made_up, np.diag(shortfall)[:, is_short])
             more_used = used.selected_rows(is_short)
             most_more_used = np.maximum(most_used - more_used.constant, 0.0)
-            more_used.constant = np.zeros(more_used.rows)
+            more_used.constant = np.zeros(more_used.row_count)
             variables.program.add_constraints(
                 more_used.add_coefficients(shortfall_made_up, -np.diag(most_more_used)), upper=0.0
             )
@@ -68,9 +69,9 @@ class PlanConstraints:
         """Each interval's stock of minerals and vespene: the stock before, plus what was mined, less what started; and
         what starts paid from the stock at the interval's start and the spendable fraction of its income."""
         variables = self._variables
-        spendable_seconds = variables.inputs.spendable_income_fraction * variables.widths
+        spendable_seconds = variables.inputs.spendable_income_fraction * variables.interval_seconds
         intervals = variables.interval_count
-        mineral_income, vespene_income = variables.incomes_a_second()
+        mineral_income, vespene_income = variables.incomes_per_second()
         for stock, income, is_minerals in (
             (variables.stocks.minerals, mineral_income, True),
             (variables.stocks.vespene, vespene_income, False),
@@ -82,7 +83,7 @@ class PlanConstraints:
             flow = RowExpression(intervals).add_coefficients(
                 stock, np.eye(intervals, intervals + 1, k=1) - np.eye(intervals, intervals + 1)
             )
-            flow.add_expression(income, -variables.widths).add_expression(spent)
+            flow.add_expression(income, -variables.interval_seconds).add_expression(spent)
             variables.program.add_constraints(flow, lower=0.0, upper=0.0)
             paid = RowExpression(intervals).add_coefficients(stock, np.eye(intervals, intervals + 1))
             paid.add_expression(income, spendable_seconds).add_expression(spent, -1.0)
@@ -100,10 +101,10 @@ class PlanConstraints:
         most_kept = float(variables.inputs.economy.scans_kept)
         one_a_moment = np.eye(scans_kept.so_far.size)
         program = variables.program
-        not_kept = RowExpression(scans_kept.so_far.size).add_expression(scans_kept.energies_so_far)
+        not_kept = RowExpression(scans_kept.so_far.size).add_expression(scans_kept.scan_chances_so_far)
         not_kept.add_coefficients(scans_kept.so_far, -one_a_moment)
         program.add_constraints(not_kept, lower=0.0)
-        most_not_kept = np.maximum(scans_kept.most_energies_so_far - most_kept, 0.0)
+        most_not_kept = np.maximum(scans_kept.most_scan_chances_so_far - most_kept, 0.0)
         not_kept.add_coefficients(scans_kept.are_all_kept, -np.diag(most_not_kept))
         program.add_constraints(not_kept, upper=0.0)
         kept_if_all_are = RowExpression(scans_kept.so_far.size).add_coefficients(scans_kept.so_far, one_a_moment)
@@ -123,10 +124,12 @@ class PlanConstraints:
         for index, item in built:
             walk_there = walks.seconds_there(item.unit_type)
             away_after = walks.seconds_away_after(item.unit_type)
-            busy_share = variables.busy_seconds(index, before=walk_there, after=away_after) / variables.widths[:, None]
-            variables.add_starts_to(builders, index, busy_share)
+            busy_fraction = (
+                variables.busy_seconds(index, before=walk_there, after=away_after) / variables.interval_seconds[:, None]
+            )
+            variables.add_starts_to(builders, index, busy_fraction)
         for free_after in variables.builders_free_after:
-            builders.constant += variables.busy_seconds_until(free_after) / variables.widths
+            builders.constant += variables.busy_seconds_until(free_after) / variables.interval_seconds
         self._constrain_work_starts()
         workers = variables.count_alive(UnitTypeId.SCV, at_end=False)
         self._constrain_at_most(RowExpression(intervals).add_expression(working).add_expression(builders), workers)
@@ -158,13 +161,13 @@ class PlanConstraints:
             variables.workers.collecting,
             variables.workers.started_collecting,
             working_now=collecting_now,
-            sites=state.gas_buildings_with_vespene,
+            resource_count=state.gas_buildings_with_vespene,
         )
         self._hold_starts_at_rises(
             variables.workers.mining,
             variables.workers.started_mining,
             working_now=mining_now,
-            sites=state.mineral_fields,
+            resource_count=state.mineral_fields,
         )
 
     def _hold_starts_at_rises(
@@ -173,15 +176,16 @@ class PlanConstraints:
         started: Sequence[VariableBlock],
         *,
         working_now: float,
-        sites: int,
+        resource_count: int,
     ) -> None:
         """Hold the workers `started` in each of `tiers` in each interval at no fewer than the tier rises by, from the
-        `working_now` in them, as many in each tier as the `sites` now take, the better tiers first."""
+        `working_now` in them, as many in each tier as the `resource_count` fields or refineries now take, the better
+        tiers first."""
         variables = self._variables
         intervals = variables.interval_count
         risen_by = np.eye(intervals) - np.eye(intervals, k=-1)
         for tier, started_in_tier in zip(tiers, started, strict=True):
-            in_tier_now = min(working_now, float(tier.workers_per_site * sites))
+            in_tier_now = min(working_now, float(tier.workers_per_resource * resource_count))
             working_now -= in_tier_now
             risen = (
                 RowExpression(intervals)
@@ -206,7 +210,7 @@ class PlanConstraints:
                 used.add_expression(variables.started_so_far(index), item.cost.supply)
             if item.supply_provided:
                 cap.add_expression(variables.starts_done(index, at_end=False), item.supply_provided)
-        for completion_type, seconds in variables.unit_completions:
+        for completion_type, seconds in variables.unit_completion_seconds:
             if provided := inputs.model.unit_items[completion_type].supply_provided:
                 cap.constant += provided * variables.done_by(seconds, at_end=False)
         self._constrain_at_most(used, cap, most_used=SUPPLY_LIMIT)
@@ -236,17 +240,17 @@ class PlanConstraints:
         variables = self._variables
         model = variables.inputs.model
         intervals = variables.interval_count
-        lanes = RowExpression(intervals)
+        capacity = RowExpression(intervals)
         for producer in sorted(producers):
             add_on = model.tech_lab_of(producer) if on_tech_labs else model.reactor_of(producer)
-            lane_types = [add_on] if on_tech_labs else [producer, add_on]
-            for lane_type in lane_types:
-                if lane_type is not None:
-                    lanes.add_expression(variables.count_alive(lane_type, at_end=False))
+            types_adding_capacity = [add_on] if on_tech_labs else [producer, add_on]
+            for unit_type in types_adding_capacity:
+                if unit_type is not None:
+                    capacity.add_expression(variables.count_alive(unit_type, at_end=False))
         producer_activities = [
-            occupation
-            for occupation in variables.inputs.state.producer_activities
-            if occupation.producer_type in producers and (occupation.needs_tech_lab or not on_tech_labs)
+            producer_activity
+            for producer_activity in variables.inputs.state.producer_activities
+            if producer_activity.producer_type in producers and (producer_activity.needs_tech_lab or not on_tech_labs)
         ]
         busy = RowExpression(intervals)
         running = RowExpression(intervals)
@@ -254,16 +258,16 @@ class PlanConstraints:
             busy_seconds = variables.busy_seconds(index)
             variables.add_starts_to(busy, index, busy_seconds)
             variables.add_starts_to(running, index, (busy_seconds > SECONDS_TOLERANCE).astype(float))
-        for occupation in producer_activities:
+        for producer_activity in producer_activities:
             seconds = variables.busy_seconds_until(
-                occupation.time_left.seconds, start_seconds=occupation.time_until_start.seconds
+                producer_activity.time_left.seconds, start_seconds=producer_activity.time_until_start.seconds
             )
             busy.constant += seconds
             running.constant += seconds > SECONDS_TOLERANCE
-        self._constrain_at_most(busy, RowExpression(intervals).add_expression(lanes, variables.widths))
+        self._constrain_at_most(busy, RowExpression(intervals).add_expression(capacity, variables.interval_seconds))
         short_and_whole = variables.shorter_than_every_build_and_whole(members)
         if short_and_whole.any():
-            self._constrain_at_most(running.selected_rows(short_and_whole), lanes.selected_rows(short_and_whole))
+            self._constrain_at_most(running.selected_rows(short_and_whole), capacity.selected_rows(short_and_whole))
 
     def _constrain_counts(self) -> None:
         """What the game's counts bound: workers at the fields and refineries there are, the state's fields until each
@@ -276,20 +280,22 @@ class PlanConstraints:
         fields.constant += variables.mineral_fields_of_the_state()
         refineries = variables.made_since_start(UnitTypeId.REFINERY)
         refineries.constant += inputs.state.gas_buildings_with_vespene
-        for tiers, sites in ((variables.workers.mining, fields), (variables.workers.collecting, refineries)):
+        workers_and_resources = ((variables.workers.mining, fields), (variables.workers.collecting, refineries))
+        for tiers, resource_counts in workers_and_resources:
             for tier in tiers:
                 working = RowExpression(intervals).add_coefficients(tier.variables, np.eye(intervals))
-                self._constrain_at_most(working, RowExpression(intervals).add_expression(sites, tier.workers_per_site))
+                most_working = RowExpression(intervals).add_expression(resource_counts, tier.workers_per_resource)
+                self._constrain_at_most(working, most_working)
         self._constrain_add_ons_and_morphs()
         for index, item in enumerate(inputs.items):
             limit = variables.start_limit_of(item)
             if math.isfinite(limit):
                 variables.program.add_constraints(variables.starts_over_the_plan(index), upper=limit)
-        if (command_center := variables.index_of_unit_type.get(UnitTypeId.COMMAND_CENTER)) is not None:
+        if (command_center := variables.item_index_by_unit_type.get(UnitTypeId.COMMAND_CENTER)) is not None:
             variables.program.add_constraints(
                 variables.starts_over_the_plan(command_center), upper=float(len(inputs.planned_expansions))
             )
-        if (refinery := variables.index_of_unit_type.get(UnitTypeId.REFINERY)) is not None:
+        if (refinery := variables.item_index_by_unit_type.get(UnitTypeId.REFINERY)) is not None:
             geysers.constant += inputs.state.free_geysers
             self._constrain_at_most(variables.started_so_far(refinery), geysers)
         for index, item in enumerate(inputs.items):
@@ -314,7 +320,7 @@ class PlanConstraints:
             done_after = variables.builder_walks.seconds_until_built(build)
             fields.constant += build.mineral_fields_added * variables.done_by(done_after + walk, at_end=False)
             geysers.constant += build.geysers_added * variables.done_by(done_after, at_end=False)
-        command_center = variables.index_of_unit_type.get(UnitTypeId.COMMAND_CENTER)
+        command_center = variables.item_index_by_unit_type.get(UnitTypeId.COMMAND_CENTER)
         if command_center is None:
             return fields, geysers
 
@@ -325,9 +331,9 @@ class PlanConstraints:
             still_walking = RowExpression(intervals).add_expression(done).add_expression(walked_to, -1.0)
             fields.add_expression(still_walking, -min(expansion.mineral_fields for expansion in expansions))
         if len(set(expansions)) <= 1:
-            for expansion in expansions[:1]:
-                fields.add_expression(done, expansion.mineral_fields)
-                geysers.add_expression(done, expansion.geysers)
+            if expansions:
+                fields.add_expression(done, expansions[0].mineral_fields)
+                geysers.add_expression(done, expansions[0].geysers)
             return fields, geysers
 
         each_interval = np.eye(intervals)
@@ -395,9 +401,9 @@ class PlanConstraints:
         inputs = variables.inputs
         sources: dict[UnitTypeId, list[int]] = {}
         for index, item in enumerate(inputs.items):
-            if item.unit_type is not None and inputs.model.is_add_on(item.unit_type):
-                for host in sorted(item.producers):
-                    sources.setdefault(host, []).append(index)
+            if item.unit_type in UnitType.AnyAddOn.type_ids:
+                for host_type in sorted(item.producers):
+                    sources.setdefault(host_type, []).append(index)
             elif item.morphed_from is not None:
                 sources.setdefault(item.morphed_from, []).append(index)
         for source, indices in sorted(sources.items()):
@@ -406,7 +412,7 @@ class PlanConstraints:
             started = RowExpression(variables.interval_count)
             for index in indices:
                 started.add_expression(variables.started_so_far(index))
-            started.constant += sum(unit_type in taking_it for unit_type, _ in variables.unit_completions)
+            started.constant += sum(unit_type in taking_it for unit_type, _ in variables.unit_completion_seconds)
             if is_host:
                 started.constant += sum(inputs.state.units.get(add_on, 0) for add_on in taking_it)
             available = variables.made_since_start(source)
@@ -415,8 +421,8 @@ class PlanConstraints:
 
     def _constrain_prerequisites(self) -> None:
         """No item starts in an interval before the techs and upgrades it needs are done by the interval's start: before
-        the unlock fraction of a structure granting each tech, and of each upgrade, is; with one of 0, in the share that
-        the fractions done of them allow."""
+        the unlock fraction of a structure granting each tech, and of each upgrade, is; with one of 0, in the fraction
+        that the fractions done of them allow."""
         variables = self._variables
         inputs = variables.inputs
         met: dict[frozenset[UnitTypeId] | UpgradeId, RowExpression] = {}
@@ -441,7 +447,7 @@ class PlanConstraints:
                 if upgrade in inputs.state.upgrades:
                     continue
                 if upgrade not in met:
-                    researched = variables.index_of_upgrade.get(upgrade)
+                    researched = variables.item_index_by_upgrade.get(upgrade)
                     is_under_way = upgrade in inputs.state.upgrade_completions
                     counted = [] if researched is None or is_under_way else [researched]
                     met[upgrade] = self._whether_unlocked(variables.upgrade_done(upgrade, at_end=False), counted)
