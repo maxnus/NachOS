@@ -234,8 +234,10 @@ The issue, discussion or pull request named holds the reasons, and the alternati
   to update and unit enum values, so that they can sit in the same dict without conflicts?", then "Yes, own PR"). A
   member's value is its enum's offset plus its `game_id`, so a unit type and an upgrade are two keys of one mapping.
   The offsets are multiples of 2**32, none of them zero, so that a member written into a message raises rather than
-  name something else; `read`, `get` and a call of the enum take the game's id. The choices beyond the owner's
-  question, the offsets' size, `game_id` as the name and a member never being false, are the agent's, open to him.
+  name something else (the owner, 2026-12-26: "Keep 2**32", over offsets under 2**30, which would keep a comparison
+  about 1 ns cheaper and let the game take a member for some other id); `read`, `get` and a call of the enum take the
+  game's id. Two choices beyond the owner's words, `game_id` as the name and a member never being false, are the
+  agent's, open to him.
 
 ### The map
 
