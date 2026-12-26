@@ -105,6 +105,7 @@ class TestStartLimits:
     def test_with_a_limit_of_no_new_command_center_none_starts(self) -> None:
         """Handed an expansion, the plan starts a command center, and with a limit of none it does not."""
         reward = Reward.from_unit_weights({UnitTypeId.SCV: 2.0, UnitTypeId.COMMAND_CENTER: 1.0}, half_life=None)
+        start_limits_of_each_plan: list[dict[UnitTypeId | UpgradeId, int]] = [{}, {UnitTypeId.COMMAND_CENTER: 0}]
         plans = [
             make_best_plan(
                 make_game_start_state(),
@@ -115,7 +116,7 @@ class TestStartLimits:
                 planned_expansions=[FULL_BASE_PLANNED_EXPANSION],
                 start_limits=start_limits,
             )
-            for start_limits in ({}, {UnitTypeId.COMMAND_CENTER: 0})
+            for start_limits in start_limits_of_each_plan
         ]
         unlimited, limited_to_none = plans
 
