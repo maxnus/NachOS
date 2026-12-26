@@ -185,7 +185,7 @@ class MatrixForm:
 
         With `presolve_with_highs`, the default, Gurobi solves what HiGHS's presolve leaves of the program, which is
         what fits most programs into Gurobi's size-limited license, and HiGHS's postsolve maps its values back; both
-        count against `time_limit`. Without it Gurobi is handed the program as it is, for a license that takes it.
+        count against `time_limit`. Without it Gurobi is handed the whole program, for a license that takes it.
 
         `None`, logged as a warning, where Gurobi refuses the program, as one larger than its license allows, or HiGHS
         cannot map Gurobi's values back.
@@ -195,34 +195,43 @@ class MatrixForm:
         from sc2nachos.extensions.planner._milp._highs_presolve import HighsPresolve
 
         started = time.perf_counter()
-        presolve = None
-        form_to_solve = self
-        remaining = time_limit
-        if presolve_with_highs:
-            presolve = HighsPresolve.presolve_matrix_form(self, time_limit=time_limit)
-            if presolve.presolved_matrix_form is None:
-                message = f"HiGHS's presolve ended {presolve.outcome.value}"
-                return SolverResult.not_found(
-                    seconds=time.perf_counter() - started, message=message, solver=Solver.GUROBI
+        if not presolve_with_highs:
+            try:
+                result = self._optimize_gurobi_model(
+                    time_limit=time_limit,
+                    node_limit=node_limit,
+                    relative_gap=relative_gap,
+                    threads=threads,
+                    display=display,
                 )
+            except gp.GurobiError as error:
+                logger.warning("Gurobi refused the program: {}", error)
+                return None
 
-            form_to_solve = presolve.presolved_matrix_form
-            remaining = None if time_limit is None else time_limit - (time.perf_counter() - started)
-            if remaining is not None and remaining <= 0:
-                message = "the time limit was reached in HiGHS's presolve"
-                return SolverResult.not_found(
-                    seconds=time.perf_counter() - started, message=message, solver=Solver.GUROBI
-                )
+            return dataclasses.replace(result, seconds=time.perf_counter() - started)
 
-        try:
-            result = form_to_solve.maximize_with_gurobi_as_it_is(
-                time_limit=remaining, node_limit=node_limit, relative_gap=relative_gap, threads=threads, display=display
-            )
-        except gp.GurobiError as error:
-            logger.warning("Gurobi refused the program: {}", error)
+        presolve = HighsPresolve.presolve_matrix_form(self, time_limit=time_limit)
+        if presolve.presolved_matrix_form is None:
+            message = f"HiGHS's presolve ended {presolve.outcome.value}"
+            return SolverResult.not_found(seconds=time.perf_counter() - started, message=message, solver=Solver.GUROBI)
+
+        remaining = None if time_limit is None else time_limit - (time.perf_counter() - started)
+        if remaining is not None and remaining <= 0:
+            message = "the time limit was reached in HiGHS's presolve"
+            return SolverResult.not_found(seconds=time.perf_counter() - started, message=message, solver=Solver.GUROBI)
+
+        result = presolve.presolved_matrix_form.maximize_with_gurobi(
+            time_limit=remaining,
+            node_limit=node_limit,
+            relative_gap=relative_gap,
+            presolve_with_highs=False,
+            threads=threads,
+            display=display,
+        )
+        if result is None:
             return None
 
-        if result.values is None or presolve is None:
+        if result.values is None:
             return dataclasses.replace(result, seconds=time.perf_counter() - started)
 
         values = presolve.postsolved(result.values)
@@ -237,12 +246,12 @@ class MatrixForm:
             seconds=time.perf_counter() - started,
         )
 
-    def maximize_with_gurobi_as_it_is(
+    def _optimize_gurobi_model(
         self, *, time_limit: float | None, node_limit: int | None, relative_gap: float, threads: int, display: bool
     ) -> SolverResult:
-        """The greatest objective Gurobi finds for the program as it is, with no presolve by HiGHS, on `threads`
-        threads within its limits, printing its log with `display`. A program of no variables needs no Gurobi. Raises
-        `gurobipy.GurobiError` where Gurobi refuses it."""
+        """The greatest objective Gurobi finds for the program, handed to it as a Gurobi model of every row and
+        variable, on `threads` threads within its limits, printing its log with `display`. A program of no variables
+        needs no Gurobi. Raises `gurobipy.GurobiError` where Gurobi refuses it."""
         import gurobipy as gp
         from gurobipy import GRB
 

@@ -136,7 +136,7 @@ class TestSolvers:
             raise gurobipy.GurobiError(GRB.Error.SIZE_LIMIT_EXCEEDED, "model too large for size-limited license")
 
         program, worth = _dense_program(10)
-        monkeypatch.setattr(MatrixForm, "maximize_with_gurobi_as_it_is", refuse)
+        monkeypatch.setattr(MatrixForm, "_optimize_gurobi_model", refuse)
         form = program.to_matrix_form(worth)
 
         refused = form.maximize_with_gurobi(
@@ -219,7 +219,7 @@ class TestSolvers:
         stimpack_alone = Reward(upgrade_weights={UpgradeId.STIMPACK: 1.0}, half_life=None)
 
         by_highs = make_best_plan(ready_for_stimpack, stimpack_alone, horizon_seconds=120)
-        monkeypatch.setattr(MatrixForm, "maximize_with_gurobi_as_it_is", refuse)
+        monkeypatch.setattr(MatrixForm, "_optimize_gurobi_model", refuse)
         refused = make_best_plan(ready_for_stimpack, stimpack_alone, horizon_seconds=120, solver=Solver.GUROBI)
 
         assert by_highs.solve_report.solver is Solver.HIGHS
