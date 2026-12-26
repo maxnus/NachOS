@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, final
@@ -77,7 +78,8 @@ class PlannerState:
     It holds each unit as the type it counts as, as `Planner` says: a barracks for a flying one, a siege tank for a
     sieged one, a hellion for a hellbat, a refinery for a rich one.
 
-    Raises `ValueError` for `orbital_command_energies` of more or fewer orbital commands than `units` counts."""
+    Raises `ValueError` for `orbital_command_energies` of more or fewer orbital commands than `units` counts, and for
+    `mineral_field_contents` of more or fewer fields than `mineral_fields`."""
 
     time: GameTime
     """The game time it was taken at, from which the plan's times count."""
@@ -107,6 +109,11 @@ class PlannerState:
     """Each structure a worker builds, going up or with the worker on its way."""
     mineral_fields: int = 0
     """The mineral fields left at bases with a finished townhall of this player's."""
+    mineral_field_contents: tuple[float, ...] | None = None
+    """The minerals left in each of the `mineral_fields`, the most first, infinite for a field the game reports no
+    minerals of. A plan takes each field to run out once that much is mined from it, with every worker it takes
+    mining it from the plan's start. `None` for a state that does not say, as one made by hand: its fields then never
+    run out."""
     gas_buildings_with_vespene: int = 0
     """This player's finished gas buildings with vespene left."""
     vespene_collectors: int = 0
@@ -135,12 +142,18 @@ class PlannerState:
                 f"orbital_command_energies holds the energy of {len(energies)} orbital commands, but units counts "
                 f"{orbital_commands}"
             )
+        contents = self.mineral_field_contents
+        if contents is not None and len(contents) != self.mineral_fields:
+            raise ValueError(
+                f"mineral_field_contents holds the minerals of {len(contents)} fields, but mineral_fields is "
+                f"{self.mineral_fields}"
+            )
 
 
 def read_planner_state(api: Api[object], *, model: TerranModel) -> PlannerState:
     """The state of the game `api` plays now, its unit types read by `model`."""
     counts, gas_buildings_with_vespene, vespene_collectors = _counts_of_own_units(api, model)
-    fields, free_geysers = _bases_of(api)
+    field_contents, free_geysers = _bases_of(api)
     unit_completions, producer_activities, worker_builds = _production_of(api, model)
     refineries_not_begun = sum(
         build.unit_type is UnitTypeId.REFINERY and in_production.unit is None for build, in_production in worker_builds
@@ -158,7 +171,8 @@ def read_planner_state(api: Api[object], *, model: TerranModel) -> PlannerState:
         upgrade_completions=upgrade_completions,
         producer_activities=tuple(producer_activities + research_activities),
         worker_builds=tuple(build for build, _ in worker_builds),
-        mineral_fields=fields,
+        mineral_fields=len(field_contents),
+        mineral_field_contents=field_contents,
         gas_buildings_with_vespene=gas_buildings_with_vespene,
         vespene_collectors=vespene_collectors,
         free_geysers=max(free_geysers - refineries_not_begun, 0),
@@ -252,17 +266,19 @@ def _times_left_of_mules(api: Api[object]) -> tuple[GameTime, ...]:
     return tuple(sorted((time_left for time_left in times_left if time_left is not None), reverse=True))
 
 
-def _bases_of(api: Api[object]) -> tuple[int, int]:
-    """The mineral fields left and the geysers free at bases with a finished townhall of this player's."""
-    fields = 0
+def _bases_of(api: Api[object]) -> tuple[tuple[float, ...], int]:
+    """The minerals left in each mineral field, the most first, and the geysers free, at bases with a finished
+    townhall of this player's. A field that reads no minerals is one the game says nothing of, a field with none
+    being dead (in game), so it is given as never running out."""
+    field_contents: list[float] = []
     free_geysers = 0
     for expansion in api.expansions:
         townhall = expansion.townhall
         if townhall is not None and townhall.is_own and townhall.is_complete:
-            fields_of_it, free_geysers_of_it = fields_and_free_geysers_of(api, expansion)
-            fields += fields_of_it
+            _, free_geysers_of_it = fields_and_free_geysers_of(api, expansion)
+            field_contents += [float(field.mineral_contents) or math.inf for field in expansion.mineral_fields.alive]
             free_geysers += free_geysers_of_it
-    return fields, free_geysers
+    return tuple(sorted(field_contents, reverse=True)), free_geysers
 
 
 def fields_and_free_geysers_of(api: Api[object], expansion: Expansion) -> tuple[int, int]:

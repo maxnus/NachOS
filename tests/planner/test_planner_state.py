@@ -1,5 +1,7 @@
 """The state the build planner reads off a made-up game."""
 
+import math
+
 import pytest
 from s2clientprotocol import raw_pb2, sc2api_pb2
 
@@ -195,6 +197,28 @@ class TestGameState:
             GameTime(seconds=40),
             GameTime(seconds=10),
         )
+
+    def test_it_reads_the_minerals_left_in_each_field_of_its_bases_the_most_first(self) -> None:
+        """The main's four fields of 1800 and four of 900, and none of the natural's, which it has no townhall at."""
+        (state,) = _states_of(main_base_at(0))
+
+        assert state.mineral_field_contents == (1800.0,) * 4 + (900.0,) * 4
+
+    def test_a_field_the_game_reports_no_minerals_of_never_runs_out(self) -> None:
+        observation = main_base_at(0)
+        fields = [unit for unit in observation.observation.raw_data.units if unit.mineral_contents == 900]
+        fields[0].mineral_contents = 0
+        (state,) = _states_of(observation)
+
+        assert state.mineral_fields == 8
+        assert state.mineral_field_contents == (math.inf,) + (1800.0,) * 4 + (900.0,) * 3
+
+    @pytest.mark.parametrize("contents", [(1800.0,), (1800.0, 900.0, 900.0)], ids=["of fewer", "of more"])
+    def test_a_state_with_the_minerals_of_fewer_or_more_fields_than_it_counts_raises(
+        self, contents: tuple[float, ...]
+    ) -> None:
+        with pytest.raises(ValueError, match=f"minerals of {len(contents)} fields, but mineral_fields is 2"):
+            game_start(mineral_fields=2, mineral_field_contents=contents)
 
     def test_it_reads_the_workers_assigned_to_its_refineries_as_those_collecting(self) -> None:
         (state,) = _states_of(main_base_at(0))

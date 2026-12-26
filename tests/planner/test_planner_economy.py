@@ -80,6 +80,41 @@ class TestEconomy:
         assert EconomyModel(mule_energy_fraction=0.0).mule_minerals_per_orbital_second == 0.0
 
     @pytest.mark.parametrize(
+        ("contents", "minerals_collected"),
+        [
+            (None, [257.2, 343.0, 428.7]),
+            ((5000.0, 150.0), [257.2, 321.5, 364.4]),
+            ((5000.0, 0.0), [128.6, 171.5, 214.4]),
+        ],
+        ids=["not said", "one with 150 minerals left", "one with none left"],
+    )
+    def test_a_mineral_field_takes_workers_until_what_it_has_left_is_mined(
+        self, contents: tuple[float, ...] | None, minerals_collected: list[float]
+    ) -> None:
+        """Four SCVs at two fields, and nothing to start. Of the minerals collected by 60, 80 and 100 seconds: two SCVs
+        mine 150 minerals in 70 seconds, and the two of them mine nothing after. Fields the state does not say the
+        minerals of never run out."""
+        state = game_start(
+            minerals=0.0, units={UnitTypeId.SCV: 4}, mineral_fields=2, mineral_field_contents=contents, free_geysers=0
+        )
+
+        plan = best_plan(
+            state,
+            Reward.from_unit_weights({UnitTypeId.ORBITAL_COMMAND: 1.0}, half_life=None),
+            horizon_seconds=100,
+            start_limits=NOTHING_BUT_UNITS,
+        )
+
+        collected_by = {
+            round((interval.end.time - plan.time).seconds): interval.end.collected_resources.minerals
+            for interval in plan.intervals
+        }
+        assert [collected_by[seconds] for seconds in (60, 80, 100)] == pytest.approx(minerals_collected, abs=0.05)
+
+    def test_a_field_is_mined_out_at_the_rate_of_every_worker_it_takes(self) -> None:
+        assert EconomyModel(minerals_per_miner_second=(1.0, 1.0, 0.5)).minerals_per_full_field_second == 2.5
+
+    @pytest.mark.parametrize(
         ("rates", "marine_start"),
         [((1.0718, 1.0718, 0.5359), 2.0), ((1.0718, 1.0718), 3.0), ((1.0718,), 6.0)],
         ids=["three a field", "two a field", "one a field"],

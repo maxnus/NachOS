@@ -163,7 +163,11 @@ def _base_resources(center: tuple[float, float], tags_from: int) -> list[raw_pb2
     """The mineral fields and geysers of a base around a townhall at `center`, tagged from `tags_from`."""
     fields = [
         make_unit(
-            tags_from + i, UnitTypeId.MINERAL_FIELD, at=(center[0] + dx, center[1] + dy), alliance=Alliance.NEUTRAL
+            tags_from + i,
+            UnitTypeId.MINERAL_FIELD,
+            at=(center[0] + dx, center[1] + dy),
+            alliance=Alliance.NEUTRAL,
+            mineral_contents=1800 if i % 2 else 900,
         )
         for i, (dx, dy) in enumerate(_FIELD_OFFSETS)
     ]

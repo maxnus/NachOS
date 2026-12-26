@@ -91,13 +91,18 @@ Everything the planner assumes of the game is the bot's to read and change, as a
 | `start_limits` | The most a plan may start of a type, for what the bot will not make. |
 | `time_limit`, `node_limit`, `relative_gap` | When the solve may stop. A node limit gives the same plan on every machine, for tests and recorded games. |
 
-A base about to fall left out with the barracks beside it, one scan kept ready and half the orbital commands'
-energy for MULEs, no reactor on a starport and the natural to take:
+The main's mineral fields alone, for a second base about to fall with the barracks beside it, one scan kept ready
+and half the orbital commands' energy for MULEs, no reactor on a starport and the natural to take:
 
 ```python
 planner = api.extensions.planner
 state = planner.read_state()
-state = dataclasses.replace(state, mineral_fields=state.mineral_fields - len(falling_base.mineral_fields.alive))
+fields_kept = main.mineral_fields.alive
+state = dataclasses.replace(
+    state,
+    mineral_fields=len(fields_kept),
+    mineral_field_contents=tuple(field.mineral_contents for field in fields_kept),
+)
 plan = planner.plan_now(
     reward,
     state=state,

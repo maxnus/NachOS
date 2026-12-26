@@ -627,6 +627,18 @@ file as it was at `807304c`.
       the game reports of this player's own MULEs (`units.md`), holds each one's; it mines for that time less the
       0.8 seconds a MULE lives past the 63.5 it is counted as mining, so that the next MULE follows without a pause.
       It is a constant of the program, whatever the economy's fraction says.
+    - **Mineral fields run out** (the owner, 2026-12-26, of the model improvements I listed: "mineral fields running
+      out", and of the proposal "Yes, build it"). A main has four fields of 1800 minerals and four of 900 (corpus,
+      all seven games). `PlannerState.mineral_field_contents`, read by `read_state`, holds what each field has left,
+      and a plan takes each field away once that is mined at the full rate of a field, two SCVs' 129 a minute by
+      default, from the plan's start: 7 minutes for a full small field. No variable; `None`, for a state made by
+      hand, never runs out, and so does a field the game reports no minerals of. Left out, mine and open to him: a
+      field mined below full lasts longer; the fields of an expansion the plan takes never run out; a MULE does not
+      empty a field faster. **Measured, it changes little**: on the default grid, each proven best, the reward
+      moves by 0.00% to -0.08% for the replans at 3:00 and 6:00 over 5 and 10 minutes, with what two SCVs a field
+      would have left by then, since their 16 fields leave room for every SCV once the main's small ones are gone;
+      by -0.46% from the game's start over 10 minutes where the plan stays on one base; and by -0.01% where it
+      expands. I had told him the income was overstated materially, which these plans do not show.
 
 ## Risks
 

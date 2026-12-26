@@ -250,6 +250,19 @@ class PlanVariables:
             for workers, rate in rate_tiers(rates)
         )
 
+    def mineral_fields_of_the_state(self) -> FloatArray:
+        """The state's mineral fields there are in each interval: one that runs out within an interval counts for the
+        share of it before. A field runs out once what the state says it has left is mined at the economy's
+        `minerals_per_full_field_second` from the plan's start, and never if the state does not say."""
+        state = self.inputs.state
+        mined_a_second = self.inputs.economy.minerals_per_full_field_second
+        if state.mineral_field_contents is None or mined_a_second <= 0:
+            return np.full(self.interval_count, float(state.mineral_fields))
+
+        runs_out_after = np.asarray(state.mineral_field_contents, dtype=float) / mined_a_second
+        seconds_there = runs_out_after[None, :] - self.edges[:-1][:, None]
+        return np.clip(seconds_there / self.widths[:, None], 0.0, 1.0).sum(axis=1)
+
     def working_in(self, tiers: Sequence[WorkerTier]) -> RowExpression:
         """The workers working in `tiers` in each interval."""
         working = RowExpression(self.interval_count)

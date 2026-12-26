@@ -120,6 +120,12 @@ class EconomyModel:
         `mule_energy_fraction` of a MULE's 225 minerals for each 50 energy an orbital command gains (stated)."""
         return self.mule_energy_fraction * MULE_MINERALS_PER_MINING_SECOND
 
+    @property
+    def minerals_per_full_field_second(self) -> float:
+        """The minerals mined a second from a mineral field with every worker it takes: the sum of
+        `minerals_per_miner_second`."""
+        return float(sum(self.minerals_per_miner_second))
+
     def minerals_mined_a_second(self, *, workers: int, mineral_fields: int, orbital_commands: int) -> float:
         """The minerals `workers` mine a second if every one mines, at `mineral_fields`, as many at each field's better
         rates as the fields take, with what the MULEs of `orbital_commands` mine."""

@@ -262,12 +262,13 @@ def _constrain_producer_time(
 
 
 def _constrain_counts(variables: PlanVariables) -> None:
-    """What the game's counts bound: workers at the fields and refineries there are, each tier its share of each, an
-    add-on a host, a morph a townhall, an item its limit of starts, a refinery a geyser, and an upgrade once."""
+    """What the game's counts bound: workers at the fields and refineries there are, the state's fields until each runs
+    out, each tier its share of each, an add-on a host, a morph a townhall, an item its limit of starts, a refinery a
+    geyser, and an upgrade once."""
     inputs = variables.inputs
     intervals = variables.interval_count
     fields, geysers = _fields_and_geysers_of_planned_expansions(variables)
-    fields.constant += inputs.state.mineral_fields
+    fields.constant += variables.mineral_fields_of_the_state()
     refineries = variables.made_since_start(UnitTypeId.REFINERY)
     refineries.constant += inputs.state.gas_buildings_with_vespene
     for tiers, sites in ((variables.workers.mining, fields), (variables.workers.collecting, refineries)):
