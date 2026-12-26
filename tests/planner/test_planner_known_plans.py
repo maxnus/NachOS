@@ -438,7 +438,8 @@ class TestKnownPlans:
         assert plan.reward == pytest.approx(10 * GameTime(steps=worth_steps).seconds)
 
     def test_a_plan_items_duration_is_its_build_time_in_whole_game_steps(self) -> None:
-        """A siege tank's 720 steps come back from the seconds the program counts in as 720.0000000000001."""
+        """A siege tank's 720 steps: the item holds its cost's time, not the seconds the program counts in, which come
+        back as 720.0000000000001 steps."""
         state = make_game_start_state(
             minerals=1000.0,
             vespene=1000.0,
@@ -850,7 +851,7 @@ class TestKnownPlans:
         assert len(start_seconds(plan, UnitTypeId.HELLION)) == 3
         assert plan.reward == pytest.approx((6 * 2 + 28 * 3) * 2)
 
-    def test_a_share_of_a_unit_type_a_term_requires_unlocks_nothing(self) -> None:
+    def test_a_fraction_of_a_unit_type_a_term_requires_unlocks_nothing(self) -> None:
         """Vespene for half an armory and no geyser for more, with every start fluid: half an armory is no armory, so
         the hellions are worth nothing."""
         state = make_game_start_state(

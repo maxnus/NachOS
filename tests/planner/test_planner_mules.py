@@ -74,7 +74,7 @@ class TestMuleEnergy:
             [0.0, 2 * MULE_MINING_SECONDS, 4 * MULE_MINING_SECONDS]
         )
 
-    def test_energy_an_orbital_command_has_counts_in_full_whatever_the_share_for_mules(self) -> None:
+    def test_energy_an_orbital_command_has_counts_in_full_whatever_the_fraction_for_mules(self) -> None:
         """120 energy is two MULEs at once, and the 30 the third lacks takes 38 seconds, or 76 at half the share."""
         assert EconomyModel().seconds_until_each_mule(energy=120, until_seconds=100) == pytest.approx(
             [0.0, 0.0, 30 / 0.7875]
@@ -97,7 +97,7 @@ class TestMuleEnergy:
             (pytest.approx(30 / 0.7875), math.inf),
         )
 
-    def test_with_a_share_of_the_energy_for_mules_each_mines_for_63_seconds_and_the_next_comes_later(self) -> None:
+    def test_with_a_fraction_of_the_energy_for_mules_each_mines_for_63_seconds_and_the_next_comes_later(self) -> None:
         windows = EconomyModel(mule_energy_fraction=0.5).mule_mining_windows(energy=50, until_seconds=300)
         assert [second for window in windows for second in window] == pytest.approx(
             [

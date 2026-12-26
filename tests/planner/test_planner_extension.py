@@ -258,7 +258,7 @@ class TestPlanner:
             "a spendable income fraction above 1",
         ],
     )
-    def test_a_share_outside_0_to_1_raises(self, arguments: dict[str, Any]) -> None:
+    def test_a_fraction_outside_0_to_1_raises(self, arguments: dict[str, Any]) -> None:
         game = ScriptedGame([make_observation(0), make_observation(1)])
         with pytest.raises(ValueError):
             Api(extensions=lambda api: Planner(api, **arguments)).play(game.joined())

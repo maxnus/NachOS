@@ -74,7 +74,7 @@ class TestEconomy:
         with pytest.raises(ValueError, match="BARRACKS"):
             EconomyModel(builder_walk_time=lambda _: GameTime(seconds=-1)).builder_walk_time_of(UnitTypeId.BARRACKS)
 
-    def test_mules_mine_the_share_of_an_orbital_commands_energy_they_are_given(self) -> None:
+    def test_mules_mine_the_fraction_of_an_orbital_commands_energy_they_are_given(self) -> None:
         all_of_it = EconomyModel().mule_minerals_per_orbital_second
         assert all_of_it == pytest.approx(225 / (50 / 0.7875))
         assert EconomyModel(mule_energy_fraction=0.5).mule_minerals_per_orbital_second == pytest.approx(all_of_it / 2)

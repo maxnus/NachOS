@@ -142,7 +142,7 @@ class BuildPlan:
 
     A bot carries it out in order, each item as soon as it can be afforded, rather than to the second: the times are the
     model's, which rounds each start to an interval's start. Far ahead the plan starts items in fractions. Such an item
-    is listed where the fractions add up to one, and is marked `is_fluid`.
+    is listed each time the fractions so far, rounded, come to one more, and is marked `is_fluid`.
 
     Of plans worth the same to within the solver's gap, which one it is is the solver's choice. So it may start an item
     worth nothing to the reward, a unit that would not be done by the horizon, say, where nothing else needs what it

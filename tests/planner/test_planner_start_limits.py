@@ -4,7 +4,13 @@ from collections.abc import Callable
 
 import pytest
 
-from planner_support import make_best_plan, make_game_start_state, start_seconds, whole_over_any_horizon
+from planner_support import (
+    FULL_BASE_PLANNED_EXPANSION,
+    make_best_plan,
+    make_game_start_state,
+    start_seconds,
+    whole_over_any_horizon,
+)
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import Reward, Solver, TimeGrid
 from sc2nachos.ids import UnitTypeId, UpgradeId
@@ -97,14 +103,21 @@ class TestStartLimits:
         ]
 
     def test_with_a_limit_of_no_new_command_center_none_starts(self) -> None:
-        """The known plan that starts one at 48 seconds."""
+        """Handed an expansion, the plan starts a command center, and with a limit of none it does not."""
         reward = Reward.from_unit_weights({UnitTypeId.SCV: 2.0, UnitTypeId.COMMAND_CENTER: 1.0}, half_life=None)
-        plan = make_best_plan(
-            make_game_start_state(),
-            reward,
-            horizon_seconds=150,
-            grid=TimeGrid.doubling(),
-            fluid_after=whole_over_any_horizon,
-            start_limits={UnitTypeId.COMMAND_CENTER: 0},
-        )
-        assert start_seconds(plan, UnitTypeId.COMMAND_CENTER) == []
+        plans = [
+            make_best_plan(
+                make_game_start_state(),
+                reward,
+                horizon_seconds=150,
+                grid=TimeGrid.doubling(),
+                fluid_after=whole_over_any_horizon,
+                planned_expansions=[FULL_BASE_PLANNED_EXPANSION],
+                start_limits=start_limits,
+            )
+            for start_limits in ({}, {UnitTypeId.COMMAND_CENTER: 0})
+        ]
+        unlimited, limited_to_none = plans
+
+        assert len(start_seconds(unlimited, UnitTypeId.COMMAND_CENTER)) == 1
+        assert start_seconds(limited_to_none, UnitTypeId.COMMAND_CENTER) == []

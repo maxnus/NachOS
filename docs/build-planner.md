@@ -14,7 +14,8 @@ This page says how to use it. What each argument and each field is, with its def
 The planner is an [extension](extensions.md), built in the bot's own object:
 
 ```python
-from sc2nachos import Api, GameTime, TurnEvent
+from sc2nachos import Api, GameTime
+from sc2nachos.events import TurnEvent
 from sc2nachos.extensions.planner import Planner, Reward
 from sc2nachos.ids import UnitTypeId
 
