@@ -54,12 +54,11 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
   (stated) (tool `sweep_combat`, build 75689).
 - Air weapons hit a colossus, which does not read flying: a viking, with no ground weapon, fired at one out to 10.75, as
   at an overlord (tool `sweep_combat`, build 75689).
-- An attacker that cannot move reaches some 0.1 less: a missile turret fired at an overlord out to 9.00 to 9.06 of its
-  9.125, a planetary fortress at an SCV to 9.01 of 9.125, a spine crawler to 8.41 of 8.5 and a sieged tank to 14.12 of
-  14.25. A structure is reached as though its radius were smaller, and more so across than diagonally: a supply depot's
-  1.25 as 0.99 across and 1.05 diagonally, a barracks's 1.8125 as 1.57 and 1.76, a command center's 2.75 as 2.66 across.
-  Runs agreed to within 0.04, though the game moves a unit made beside a structure where something stands in the way,
-  which left some trials without an answer (tool `sweep_combat`, build 75689).
+- A structure counts for less than its radius, fired at or firing: across, for half the width of its footprint, to
+  within 0.01, a supply depot's 1.25 as 1.00, a barracks's 1.8125 as 1.50 and a command center's 2.75 as 2.50, and
+  diagonally as 1.05, 1.77 and 2.47. So a missile turret fired at an overlord out to 9.00 across and 9.06 diagonally of
+  its 9.125, a planetary fortress at an SCV to 8.87 and 8.85 of 9.125, and a spine crawler to 8.37 of 8.5. A sieged tank
+  fired out to 14.12 of 14.25. Three runs agreed on every distance (tool `sweep_combat`, build 75689).
 - The tables give the battlecruiser, the oracle, the void ray and the sentry no weapon, though they attack: a
   battlecruiser 8 to the ground and 5 to the air every 3 to 4 steps, 3.6 on average, at range 6; a void ray 6, and 4
   more against armored, every 8 steps at 6, to both; a sentry 6 every 16 steps at 5, to both; and an oracle with its
