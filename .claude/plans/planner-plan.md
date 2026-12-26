@@ -640,6 +640,17 @@ file as it was at `807304c`.
       by -0.46% from the game's start over 10 minutes where the plan stays on one base; and by -0.01% where it
       expands. I had told him the income was overstated materially, which these plans do not show.
       Asked whether to push it or drop it for so small a gain, the owner, 2026-12-26: "Push it".
+    - **The income model against two games, and no third worker a field** (2026-12-26, the owner: "Run the check
+      against a real game"). The example bot, its army only defending, played PylonAIE_v4 against the very easy Zerg
+      for 13 minutes twice, and each of its 39 plans was held against the game 20 seconds on (build 75689). Minerals
+      collected, the game's against the plan's: -9% and -11% in the first 20 seconds, the SCVs walking to the
+      fields; about -2% up to two SCVs a field, 0:20 to 5:00; +4% to +25%, mostly +9% to +11%, from 6:20 to 9:20,
+      where 11 to 28 SCVs beyond two a field, which speed mining does not take, gathered on their own; -23% and
+      -24% as a third base finished and 16 miners walked there at once; -5% to -10% from 10:00 with up to 11 bases
+      and 11 MULEs, unexplained. Vespene within 2% over all plans. I offered to measure what a third SCV adds and
+      make it a default; the owner: "it's almost never ideal to put a third worker on a mineral field, so I don't
+      think we should model it". So the default stays two a field, as decided in the first review, and a bot that
+      leaves more there mines more than its plan says.
 
 ## Risks
 
