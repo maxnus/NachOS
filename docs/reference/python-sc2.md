@@ -418,8 +418,8 @@ with it.
   battlecruiser, the oracle, the void ray and the sentry the weapons it measured, an oracle's only while the beam is on,
   and takes nothing off that beam for armor, as the game takes nothing. A hallucination does no damage. `weapon_against`
   picks a weapon as python-sc2 does, the ground one for a colossus where there is one, and `has_in_range` keeps
-  python-sc2's rule: exact for a unit that can move firing at a unit, it reaches some 0.1 too far for an attacker that
-  cannot move and up to some 0.26 for a structure ([game behavior](game-behavior/damage-and-buffs.md)).
+  python-sc2's rule: exact for a unit that can move firing at a unit, it reaches some 0.13 too far for a sieged tank
+  and up to some 0.31 for a structure, firing or fired at ([game behavior](game-behavior/damage-and-buffs.md)).
 - **`weapon_cooldown` reads zero while an attack is under way**, for up to 8 steps before it by type, and a move
   given then cancels the attack unless it comes in the last step. A unit that moves off between attacks waits for the
   cooldown to rise ([game behavior](game-behavior/damage-and-buffs.md)).

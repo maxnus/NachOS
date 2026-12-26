@@ -1001,9 +1001,9 @@ class Unit[K: UnitType.AnyType]:
         """Whether `target` is within the reach of `weapon_against(target)`: their centers no farther apart than its
         range, both radii and `margin`. False if this unit has no weapon against `target`.
 
-        That is where a unit that can move fires at another unit (in game). An attacker that cannot move, such as a
-        sieged tank or a spine crawler, fires from up to some 0.1 nearer, and any attacker fires at a structure from up
-        to some 0.26 nearer, so pass a negative `margin` to be sure the shot can land. Raises as `weapon_against` does.
+        That is where a unit that can move fires at another unit (in game). A sieged tank fires from some 0.13 nearer,
+        and a structure counts for up to some 0.31 less than its radius, firing or fired at, so pass a negative
+        `margin` to be sure the shot can land. Raises as `weapon_against` does.
         """
         weapon = self.weapon_against(target)
         return weapon is not None and self.distance_to(target) <= weapon.range + self.radius + target.radius + margin
