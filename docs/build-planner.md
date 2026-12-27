@@ -166,6 +166,34 @@ plan = planner.plan(
 )
 ```
 
+## Saving a plan
+
+A plan found ahead of a game, with all the time the solver likes, can open every game: `plan.to_file(path)` writes it
+as JSON, and `BuildPlan.from_file(path)` reads it back, equal to the plan written.
+
+```python
+from pathlib import Path
+
+from sc2nachos.extensions.planner import BuildPlan
+
+opening = planner.plan(reward, game_start, time_limit=None)
+opening.to_file(Path("opening.json"))
+
+opening = BuildPlan.from_file(Path("opening.json"))
+```
+
+The file names each unit type and upgrade by its member's name, so it reads the same under a later NachOS, and holds an
+item and a moment to a line, so that under version control it changes by the line. It holds the plan and nothing the
+plan was made from: not the game's data, the reward, the economy or the expansions planned. A plan is right for those
+alone, so a bot keeps one for each map whose expansions bring something else, and makes them again when the game's
+data changes.
+
+`from_file` raises `ValueError` for a file `to_file` did not write, for one written in a format this NachOS no longer
+reads, and for one that names a unit type or an upgrade this NachOS does not have.
+
+A bot that keeps several plans in one file of its own, a plan to a map say, writes each as `plan.to_json_object()`,
+the object `json` takes, and reads it with `BuildPlan.from_json_object`.
+
 ## Solving with Gurobi
 
 Gurobi, a commercial solver, finds plans worth the same faster than HiGHS, which comes with SciPy:

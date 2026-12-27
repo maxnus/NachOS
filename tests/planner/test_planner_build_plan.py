@@ -2,7 +2,9 @@
 
 import dataclasses
 import itertools
+import json
 import math
+from pathlib import Path
 
 import pytest
 
@@ -57,6 +59,107 @@ def plan_of_scvs_from_30_seconds() -> BuildPlan:
     """The best plan for SCVs over the 14 seconds from `_STATE_AT_30_SECONDS`."""
     reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
     return make_best_plan(_STATE_AT_30_SECONDS, reward, horizon_seconds=14)
+
+
+@pytest.fixture(scope="module")
+def plan_of_stimpack() -> BuildPlan:
+    """The best plan for Stimpack alone, over 2 minutes, from a barracks with a tech lab and what Stimpack costs."""
+    ready_for_stimpack = make_game_start_state(
+        minerals=100.0,
+        vespene=100.0,
+        units={UnitTypeId.SCV: 12, UnitTypeId.BARRACKS: 1, UnitTypeId.TECH_LAB_BARRACKS: 1},
+    )
+    stimpack_alone = Reward(upgrade_weights={UpgradeId.STIMPACK: 1.0}, half_life=None)
+    return make_best_plan(ready_for_stimpack, stimpack_alone, horizon_seconds=120)
+
+
+class TestPlanFile:
+    @pytest.mark.parametrize("plan_fixture", ["plan_of_scvs_from_30_seconds", "plan_of_stimpack"])
+    def test_a_plan_read_from_its_file_equals_the_plan_written(
+        self, plan_fixture: str, request: pytest.FixtureRequest, tmp_path: Path
+    ) -> None:
+        plan: BuildPlan = request.getfixturevalue(plan_fixture)
+
+        plan.to_file(tmp_path / "plan.json")
+        read = BuildPlan.from_file(tmp_path / "plan.json")
+
+        assert read == plan
+        assert read.to_string() == plan.to_string()
+        assert all(interval.end is following.start for interval, following in itertools.pairwise(read.intervals))
+
+    def test_an_upgrade_is_read_as_an_upgrade_and_a_unit_as_a_unit_type(
+        self, plan_of_stimpack: BuildPlan, tmp_path: Path
+    ) -> None:
+        plan_of_stimpack.to_file(tmp_path / "plan.json")
+        read = BuildPlan.from_file(tmp_path / "plan.json")
+
+        assert UpgradeId.STIMPACK in {item.product for item in read.items}
+        assert read.intervals[-1].end.upgrades[UpgradeId.STIMPACK] == 1.0
+        assert read.intervals[0].start.units[UnitTypeId.BARRACKS] == 1.0
+
+    def test_the_file_holds_an_item_and_a_moment_to_a_line(
+        self, plan_of_scvs_from_30_seconds: BuildPlan, tmp_path: Path
+    ) -> None:
+        plan = plan_of_scvs_from_30_seconds
+        plan.to_file(tmp_path / "plan.json")
+        lines = (tmp_path / "plan.json").read_text(encoding="utf-8").splitlines()
+
+        assert sum(line.startswith('{"product": "SCV"') for line in lines) == len(plan.items)
+        assert sum(line.startswith('{"time": ') for line in lines) == len(plan.intervals) + 1
+        assert sum(line.startswith('{"miners": ') for line in lines) == len(plan.intervals)
+        assert json.loads("\n".join(lines))["format"] == 1
+
+    def test_a_plan_whose_intervals_do_not_follow_on_is_not_written(
+        self, plan_of_scvs_from_30_seconds: BuildPlan, tmp_path: Path
+    ) -> None:
+        first, second, *_ = plan_of_scvs_from_30_seconds.intervals
+        apart = dataclasses.replace(
+            plan_of_scvs_from_30_seconds, intervals=(first, dataclasses.replace(second, start=first.start))
+        )
+
+        with pytest.raises(ValueError, match="does not start with the moment the one before it ends with"):
+            apart.to_file(tmp_path / "plan.json")
+        assert not (tmp_path / "plan.json").exists()
+
+    @pytest.mark.parametrize(
+        ("text", "message"),
+        [
+            ("not json", "plan.json does not hold a plan this NachOS reads: Expecting value"),
+            ("[1, 2]", "plan.json does not hold a plan this NachOS reads: not a plan BuildPlan.to_json_object wrote"),
+            ('{"items": []}', "not a plan BuildPlan.to_json_object wrote: KeyError"),
+            ('{"format": 2}', "a plan of format 2, and this NachOS reads format 1"),
+            ('{"format": 1, "items": []}', "a plan that cannot be read: KeyError"),
+        ],
+    )
+    def test_a_file_that_is_no_plan_of_this_format_is_refused(self, text: str, message: str, tmp_path: Path) -> None:
+        (tmp_path / "plan.json").write_text(text, encoding="utf-8")
+
+        with pytest.raises(ValueError, match=message):
+            BuildPlan.from_file(tmp_path / "plan.json")
+
+    def test_a_file_naming_a_unit_type_this_nachos_has_not_is_refused(
+        self, plan_of_scvs_from_30_seconds: BuildPlan, tmp_path: Path
+    ) -> None:
+        plan_of_scvs_from_30_seconds.to_file(tmp_path / "plan.json")
+        text = (tmp_path / "plan.json").read_text(encoding="utf-8")
+        (tmp_path / "plan.json").write_text(text.replace('"product": "SCV"', '"product": "SVC"'), encoding="utf-8")
+
+        with pytest.raises(ValueError, match=r"a plan that cannot be read: KeyError\('SVC'\)"):
+            BuildPlan.from_file(tmp_path / "plan.json")
+
+    def test_a_plan_s_object_goes_through_json_and_back_within_a_file_of_the_bot_s_own(
+        self, plan_of_scvs_from_30_seconds: BuildPlan, plan_of_stimpack: BuildPlan
+    ) -> None:
+        plans = {"scvs": plan_of_scvs_from_30_seconds, "stimpack": plan_of_stimpack}
+
+        text = json.dumps({name: plan.to_json_object() for name, plan in plans.items()})
+        read = {name: BuildPlan.from_json_object(json_object) for name, json_object in json.loads(text).items()}
+
+        assert read == plans
+
+    def test_a_file_that_is_not_there_raises_as_reading_one_does(self, tmp_path: Path) -> None:
+        with pytest.raises(FileNotFoundError):
+            BuildPlan.from_file(tmp_path / "no plan.json")
 
 
 class TestPlan:
