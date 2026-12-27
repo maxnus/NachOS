@@ -135,6 +135,12 @@ class SolveReport:
     solver: Solver
     """The solver that found the plan: `Solver.HIGHS` where the planner was built with `Solver.GUROBI` but Gurobi
     refused the program, as one larger than its license allows."""
+    variable_count: int
+    """How many variables the plan's program has, as the planner wrote it, before any solver's presolve."""
+    integral_variable_count: int
+    """How many of those variables must be whole numbers, which is what makes a program slow to solve."""
+    constraint_count: int
+    """How many constraints the plan's program has, as the planner wrote it, before any solver's presolve."""
 
 
 @final

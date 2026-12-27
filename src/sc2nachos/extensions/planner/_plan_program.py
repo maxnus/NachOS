@@ -74,6 +74,7 @@ class PlanProgram:
         if solver_result.values is None:
             return None
 
+        program = self._variables.program
         return BuildPlan(
             time=self._variables.inputs.state.time,
             items=self._planned_items(solver_result.values),
@@ -84,6 +85,9 @@ class PlanProgram:
                 is_optimal=solver_result.is_optimal,
                 seconds=solver_result.seconds,
                 solver=solver_result.solver,
+                variable_count=program.variable_count,
+                integral_variable_count=program.integral_count,
+                constraint_count=program.row_count,
             ),
         )
 
