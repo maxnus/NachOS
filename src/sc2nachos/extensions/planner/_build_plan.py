@@ -73,7 +73,7 @@ class PlanItem:
     @classmethod
     def from_json_object(cls, json_object: Mapping[str, Any]) -> PlanItem:
         """The item `to_json_object` wrote as `json_object`. Raises `KeyError` for a product this NachOS has no member
-        for, or for an object that lacks a field."""
+        for, or for an object that lacks a field, and `ValueError` for a kind this NachOS does not have."""
         kind = ProductionKind(json_object["kind"])
         product_ids = UpgradeId if kind is ProductionKind.RESEARCH else UnitTypeId
         return cls(
@@ -216,7 +216,8 @@ class SolveReport:
 
     @classmethod
     def from_json_object(cls, json_object: Mapping[str, Any]) -> SolveReport:
-        """The report `to_json_object` wrote as `json_object`. Raises `KeyError` for an object that lacks a field."""
+        """The report `to_json_object` wrote as `json_object`. Raises `KeyError` for an object that lacks a field, and
+        `ValueError` for a solver this NachOS does not have."""
         presolved = json_object["presolved_program_size"]
         return cls(
             gap=json_object["gap"],
