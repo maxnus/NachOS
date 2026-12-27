@@ -10,8 +10,7 @@ from planner_support import (
     whole_over_any_horizon,
 )
 from sc2nachos import GameTime
-from sc2nachos.extensions.planner import Reward, Solver, WorkerBuild
-from sc2nachos.extensions.planner._plan_inputs import PlannedExpansion
+from sc2nachos.extensions.planner import PlannedExpansion, Reward, Solver, WorkerBuild
 from sc2nachos.ids import UnitTypeId
 
 
