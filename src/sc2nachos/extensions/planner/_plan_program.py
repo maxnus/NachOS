@@ -84,6 +84,8 @@ class PlanProgram:
                 is_optimal=solver_result.is_optimal,
                 seconds=solver_result.seconds,
                 solver=solver_result.solver,
+                program_size=self._variables.program.size,
+                presolved_program_size=solver_result.presolved_size,
             ),
         )
 

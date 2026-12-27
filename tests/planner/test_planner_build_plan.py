@@ -6,7 +6,16 @@ import math
 
 import pytest
 
-from planner_support import TERRAN_MODEL, make_best_plan, make_game_start_state, start_seconds, whole_over_any_horizon
+from planner_support import (
+    GAME_DATA,
+    TERRAN_MODEL,
+    UNIFORM_2_SECOND_TIME_GRID,
+    WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
+    make_best_plan,
+    make_game_start_state,
+    start_seconds,
+    whole_over_any_horizon,
+)
 from sc2nachos import GameTime, Resources
 from sc2nachos.extensions.planner import (
     BuildPlan,
@@ -14,9 +23,11 @@ from sc2nachos.extensions.planner import (
     PlanItem,
     PlanMoment,
     ProductionKind,
+    ProgramSize,
     Reward,
     Solver,
     SolveReport,
+    StatePlanner,
 )
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
@@ -29,6 +40,18 @@ _STATE_AT_30_SECONDS = make_game_start_state(
 )
 
 
+def _solve_report(*, gap: float = 0.0, is_optimal: bool = True, seconds: float = 0.0) -> SolveReport:
+    """A report of a solve by HiGHS, of a program of no size."""
+    return SolveReport(
+        gap=gap,
+        is_optimal=is_optimal,
+        seconds=seconds,
+        solver=Solver.HIGHS,
+        program_size=ProgramSize(variable_count=0, integral_variable_count=0, constraint_count=0),
+        presolved_program_size=None,
+    )
+
+
 @pytest.fixture(scope="module")
 def plan_of_scvs_from_30_seconds() -> BuildPlan:
     """The best plan for SCVs over the 14 seconds from `_STATE_AT_30_SECONDS`."""
@@ -37,6 +60,35 @@ def plan_of_scvs_from_30_seconds() -> BuildPlan:
 
 
 class TestPlan:
+    def test_the_solve_report_holds_the_size_of_the_program(self, plan_of_scvs_from_30_seconds: BuildPlan) -> None:
+        """The program of the same plan, built again, is the size the plan's report says."""
+        reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
+        planner = StatePlanner(GAME_DATA, grid=UNIFORM_2_SECOND_TIME_GRID)
+        program = planner._build_program(
+            reward,
+            _STATE_AT_30_SECONDS,
+            horizon=GameTime(seconds=14),
+            economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
+            expected_losses={},
+            start_limits={},
+            planned_expansions=(),
+        ).linear_program
+        size = plan_of_scvs_from_30_seconds.solve_report.program_size
+
+        assert size == program.size
+        assert size.variable_count == program.variable_count > 0
+        assert size.integral_variable_count == program.integral_count
+        assert 0 < size.integral_variable_count < size.variable_count
+        assert size.constraint_count == program.row_count > 0
+
+    def test_a_plan_highs_found_has_no_presolved_size(self, plan_of_scvs_from_30_seconds: BuildPlan) -> None:
+        assert plan_of_scvs_from_30_seconds.solve_report.presolved_program_size is None
+
+    def test_a_program_s_size_reads_as_its_three_counts(self) -> None:
+        size = ProgramSize(variable_count=1487, integral_variable_count=457, constraint_count=2795)
+
+        assert size.to_string() == "1487 variables, 457 of them whole, 2795 constraints"
+
     def test_a_plan_of_no_intervals_is_refused(self) -> None:
         with pytest.raises(ValueError, match="no intervals"):
             BuildPlan(
@@ -44,7 +96,7 @@ class TestPlan:
                 items=(),
                 intervals=(),
                 reward=0.0,
-                solve_report=SolveReport(gap=0.0, is_optimal=True, seconds=0.0, solver=Solver.HIGHS),
+                solve_report=_solve_report(),
             )
 
     def test_the_interval_at_a_time_is_the_one_from_its_start_to_before_its_end(
@@ -81,9 +133,9 @@ class TestPlan:
     @pytest.mark.parametrize(
         ("solve_report", "solve"),
         [
-            (SolveReport(gap=0.0, is_optimal=True, seconds=1.618, solver=Solver.HIGHS), "proven the best in 1.62 s"),
+            (_solve_report(seconds=1.618), "proven the best in 1.62 s"),
             (
-                SolveReport(gap=0.0123, is_optimal=False, seconds=3.0, solver=Solver.HIGHS),
+                _solve_report(gap=0.0123, is_optimal=False, seconds=3.0),
                 "within 1.2% of the best after 3.00 s",
             ),
         ],
@@ -149,7 +201,7 @@ class TestPlan:
             items=(),
             intervals=(PlanInterval(start=start, end=end, miners=12.0, collectors=0.0),),
             reward=0.0,
-            solve_report=SolveReport(gap=0.0, is_optimal=True, seconds=0.0, solver=Solver.HIGHS),
+            solve_report=_solve_report(),
         )
 
         assert plan.units_at_horizon() == {UnitTypeId.SCV: 31.4, UnitTypeId.MARINE: 0.3}

@@ -130,6 +130,38 @@ class TestSolvers:
         assert by_gurobi.solver is Solver.GUROBI
         assert by_gurobi.is_optimal
         assert by_gurobi.objective == pytest.approx(by_highs.objective, rel=1e-6)
+        assert by_gurobi.presolved_size is None
+        assert by_highs.presolved_size is None
+
+    def test_a_plan_gurobi_found_says_how_large_what_the_presolve_left_was(self) -> None:
+        """The same program as `test_a_plan_gurobi_refuses_is_highs_s_and_the_one_it_finds_alone`: the presolve leaves
+        less of it, and Gurobi handed the program as it is reports none."""
+        ready_for_stimpack = make_game_start_state(
+            minerals=100.0,
+            vespene=100.0,
+            units={UnitTypeId.SCV: 12, UnitTypeId.BARRACKS: 1, UnitTypeId.TECH_LAB_BARRACKS: 1},
+        )
+        stimpack_alone = Reward(upgrade_weights={UpgradeId.STIMPACK: 1.0}, half_life=None)
+
+        report = make_best_plan(
+            ready_for_stimpack, stimpack_alone, horizon_seconds=120, solver=Solver.GUROBI
+        ).solve_report
+        without_presolve = make_best_plan(
+            ready_for_stimpack,
+            stimpack_alone,
+            horizon_seconds=120,
+            solver=Solver.GUROBI,
+            gurobi_presolve_with_highs=False,
+        ).solve_report
+
+        assert report.solver is Solver.GUROBI
+        assert report.presolved_program_size is not None
+        assert 0 < report.presolved_program_size.variable_count < report.program_size.variable_count
+        assert 0 < report.presolved_program_size.constraint_count < report.program_size.constraint_count
+        assert report.presolved_program_size.integral_variable_count <= report.program_size.integral_variable_count
+        assert without_presolve.solver is Solver.GUROBI
+        assert without_presolve.program_size == report.program_size
+        assert without_presolve.presolved_program_size is None
 
     def test_a_program_gurobi_refuses_without_highs_presolve_gives_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
         def refuse(*_: object, **__: object) -> SolverResult:
