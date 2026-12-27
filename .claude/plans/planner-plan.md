@@ -800,6 +800,12 @@ file as it was at `807304c`.
       wins", to "retired only after the planner beats `cc_first`, or in the same pull request"). Retiring `cc_first`
       before would make the bot on the ladder weaker, and two versions of AvocaDOS can play each other from two
       checkouts, so going later costs nothing.
+    - **Settled: the objective system keeps what carries things out and loses what decides** (the owner: "Yes, keep
+      that half", to "keep that half and lose only its curves, or be removed entirely"). The utility curves that say
+      what to make and when go, and the plan starts its due items through the construction and production code as it
+      is, which picks the SCV, the place and the trainer, and resumes a structure. The army's, scouting's, defense's
+      and repair's objectives stay, since a plan knows nothing of them. #107's bugs came from translating a plan into
+      the curves' priorities.
     - **Proposed to the owner, and not answered yet**:
       - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
       - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in
@@ -807,11 +813,6 @@ file as it was at `807304c`.
         of the bot's own can say which reward and which NachOS made it, for a test to find a stale plan.
       - Planning in game starts when the game is too far from the opening plan (`BuildPlan.measure_deviation`), or
         when the opening plan nears its end.
-      - **The objective system keeps what carries things out and loses what decides**: the utility curves that say
-        what to make and when go, and the plan starts its due items through the construction and production code as
-        it is, which picks the SCV, the place and the trainer, and resumes a structure. The army's, scouting's,
-        defense's and repair's objectives stay, since a plan knows nothing of them. #107's bugs came from translating
-        a plan into the curves' priorities.
       - The order: #107 as it is, then the opening plan, the check and the reward that follows the state, then the
         third base, and the hand-written strategies last.
 
