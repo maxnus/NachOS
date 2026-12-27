@@ -824,6 +824,41 @@ file as it was at `807304c`.
       of 7 as before; against `plus_one_timing` 5 of 7 where it was 6 of 7, which seven games do not tell apart,
       the more so as these ran seven at once and 27% of their plans were proven the best where it was 35%. The
       plans take their expansion between 1:30 and 3:20 in the games of both versions.
+    - **The owner-review skill on #107, before the owner's own review** (the owner: "Before I review myself, can you
+      run the owner review skill from the nachos repo on this PR?"). An agent that had not seen the pull request
+      raised 35 findings, applied in a sixth commit but one. The plan manager keeps the last plan's items not started
+      in place of indexes, and reads the last plan from the planner; a handler answers `COMMANDED`, not `STARTED`;
+      the four start limits did nothing and are gone; an expansion an SCV is ordered to build on is no longer offered
+      to the planner; sending an SCV back to a structure is `ConstructionHandler.resume`, which the objective manager
+      calls before the turn's items for the structures the plan manager names. After it 6 of 6 against the VeryHard
+      computer, one game of 17:41 on Ultralove against Terran that three more plays did not repeat (9:27, 6:33, 8:30).
+    - **Settled: a plan says which structures going up it still wants, explored before #107 is merged.** On sending
+      an SCV back, the owner: "we don't want to resume construction unconditionally - if the current plans does not
+      want/need that construction anymore, we should just cancel it. Thinking about it, this probably applies even to
+      constructions with an SCV". Then, told it takes one whole variable to each structure going up: "I think we
+      want to explore cancellations before 107. We want this for structures, given how few variables it takes, but
+      let's already consider that we may want to support units being trained later on when we design this PR". No
+      plan can say it today: the state reader counts every structure going up as one that arrives, one with no SCV
+      after a walk (`WorkerBuild.builder_walks_there`), and each enters the program as constants: when it counts,
+      when its builder is free, the supply, fields and geysers it brings. A game's plan has about 1,490 variables,
+      450 of them whole, and 2,800 constraints, and one to three structures going up.
+    - **Proposed for cancelling, and not answered yet**:
+      - In the program, everything under way is kept or not, and what it brings is multiplied by that: 1 for what
+        cannot be cancelled, a whole variable of 0 or 1 for what can. A structure not kept brings nothing, frees its
+        builder at the plan's start and adds three quarters of its cost to the stock there, as the game refunds
+        whatever the progress (`docs/reference/game-behavior/abilities-and-orders.md`, cancels and refunds). Written
+        this way, a unit in training is later one more thing under way with a variable, its producer freed and all
+        of its cost back.
+      - `plan_now` and `StatePlanner.plan` take `cancellable_types`, the unit types a plan may cancel, none by
+        default, which leaves the program as it is today.
+      - `BuildPlan.cancellations` lists what the plan cancels, each with its type, its kind, the time it had left,
+        what comes back and the NachOS id of its unit, which `WorkerBuild` gains for the purpose; a plan's file holds
+        them.
+      - A structure not begun, its SCV on the way, is left out at first: what the game has taken for it by then is
+        not in the game-behavior pages.
+      - To measure before AvocaDOS turns it on: the same states planned with and without, cold; and in games how
+        often a plan cancels and how often the next starts the same again (Risks, churn), since under a third of a
+        game's plans are proven the best.
     - **Proposed to the owner, and not answered yet**:
       - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
       - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in

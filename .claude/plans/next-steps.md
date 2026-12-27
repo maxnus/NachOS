@@ -17,11 +17,13 @@ As of 2026-12-27:
 - **The build planner is the work in progress**: `sc2nachos.extensions.planner`, a solver of build orders any bot hands
   its reward. [planner-plan.md](planner-plan.md) holds its decisions, the measurements behind them, its design and its
   phases. Phase 1, the extension for Terran, synchronous, is on main (#239, 2026-12-26) and in 0.10.0; phase 2 plays
-  it in AvocaDOS, as a build of its own beside the hand-written ones (AvocaDOS #107, open). Next in AvocaDOS, to be
-  planned with the owner: an opening plan to each strategy, read from a file, and the hand-written strategies gone
-  once the planner wins against them, which it does not yet: 0 of 7 against `cc_first` (planner-plan.md, Open 26).
-  Phase 3, replanning in a background process, is next in NachOS. `examples/terran_planner_bot.py` plays it too, a
-  whole bot in one file held to the demo bots' bar.
+  it in AvocaDOS, as a build of its own beside the hand-written ones (AvocaDOS #107, open). Next in NachOS, before
+  #107 is merged, as the owner settled: a plan that may cancel a structure going up it no longer wants, designed so
+  that a unit in training can follow; its design is proposed and not answered (planner-plan.md, Open 26). Then in
+  AvocaDOS, to be planned with the owner: an opening plan to each strategy, read from a file, and the hand-written
+  strategies gone once the planner wins against them, which it does not yet: 0 of 7 against `cc_first`. Phase 3,
+  replanning in a background process, follows in NachOS. `examples/terran_planner_bot.py` plays it too, a whole bot
+  in one file held to the demo bots' bar.
 - **M4 is done**: its slice 7 became `OwnUnit.issue` (#240), and shortcuts for common orders wait (section 1).
 - **M5's swap is done**: AvocaDOS runs on NachOS, on the ladder since its v1.4.0 (2026-11-01). Its exit gate, a day
   on the ladder and the comparison of `AverageStepTime` with the baseline (AvocaDOS's plan, the first of "Open"), is
