@@ -17,9 +17,11 @@ As of 2026-12-27:
 - **The build planner is the work in progress**: `sc2nachos.extensions.planner`, a solver of build orders any bot hands
   its reward. [planner-plan.md](planner-plan.md) holds its decisions, the measurements behind them, its design and its
   phases. Phase 1, the extension for Terran, synchronous, is on main (#239, 2026-12-26) and in 0.10.0; phase 2 plays
-  it in AvocaDOS, as a build of its own beside the hand-written ones (AvocaDOS #107, open). Phase 3, replanning in a
-  background process, is next. `examples/terran_planner_bot.py` plays it too, a whole bot in one file held to the
-  demo bots' bar.
+  it in AvocaDOS, as a build of its own beside the hand-written ones (AvocaDOS #107, open). Next in AvocaDOS, to be
+  planned with the owner: an opening plan to each strategy, read from a file, and the hand-written strategies gone
+  once the planner wins against them, which it does not yet: 0 of 7 against `cc_first` (planner-plan.md, Open 26).
+  Phase 3, replanning in a background process, is next in NachOS. `examples/terran_planner_bot.py` plays it too, a
+  whole bot in one file held to the demo bots' bar.
 - **M4 is done**: its slice 7 became `OwnUnit.issue` (#240), and shortcuts for common orders wait (section 1).
 - **M5's swap is done**: AvocaDOS runs on NachOS, on the ladder since its v1.4.0 (2026-11-01). Its exit gate, a day
   on the ladder and the comparison of `AverageStepTime` with the baseline (AvocaDOS's plan, the first of "Open"), is
@@ -72,6 +74,9 @@ As of 2026-12-27:
   (`ResourcesAndSupply` and `api.budget`), #265 (commands, above), #273 (each id enum its own range of values, and
   `game_id`), #274 (the buffs and combat sweeps), #239 (the build planner) and #275. #265 and #273 break a bot's
   code. AvocaDOS #106 takes it.
+- **0.10.1 and 0.10.2 are out** (2026-12-27, from 4d93bd6 and 1cc98f6), both adding to the planner alone: a plan's
+  report holds the size of its program (#277), and a plan is saved to a file and read back (#278). AvocaDOS #107
+  takes 0.10.1.
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no

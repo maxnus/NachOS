@@ -227,7 +227,9 @@ strategy stays the bot's. The quality bar is NachOS's from the first line, met w
    priorities, the overlay, and a build `BuildOrderName.PLANNER` in `enabled_builds` with a static reward. Games
    against the built-in AI through `scripts/run.py`. Exit: it wins against VeryHard on the pool's maps as the current
    builds do, and plays a recorded game to the end without an error logged; both met on #107's branch. Then an
-   AvocaDOS release, and `/sc2-match`.
+   AvocaDOS release, and `/sc2-match`. Then, still in AvocaDOS and before the hand-written builds go: an opening plan
+   to each strategy, found ahead of a game and read from a file, a check for when to plan in game, and a reward that
+   follows the game's state (Open 26), which overlaps phase 4.
 3. **Replanning**, in NachOS. The background process, the interval and continuous mode, the triggers, a hysteresis bonus
    again if its games show plans flipping (decision 9), and the old plan kept as a candidate by re-scoring: its starts
    delayed until the new state can afford them, by the planner's own program through scipy, and the better of it and the
@@ -772,6 +774,46 @@ file as it was at `807304c`.
       0.2 s from their planned start, at most 8.6 s late.
     - **A step takes 13.5 to 16.1 ms on average with planning, where `cc_first` takes 4.5 to 5.3**: the 3 seconds a
       plan blocks, every 10 seconds of game time. Phase 3's background process is what takes it back.
+
+26. **Opening plans, and when the hand-written builds go: the owner's direction, 2026-12-27**, after the planner
+    build played AvocaDOS itself. Nothing of it is built in AvocaDOS yet.
+    - **What the games against itself showed** (both sides #107's branch, the sides swapped by map, each side under a
+      name of its own, no error logged, a plan found every time): against `cc_first` the planner build won 0 of 7, in
+      11:23 to 14:23; against `plus_one_timing` 6 of 7. It starts one expansion, at about 2:20, and no third base in
+      the two games read, where `cc_first` has three bases by 7:00 and five by 11:00. Why its plans stop at two bases
+      is not looked into: the reward and the 5 minutes it plans are as they first were.
+    - **What a plan cost there**: 1,018 plans over 13 games, all by HiGHS, 2.51 s on average and 3.0 s, the limit, at
+      the median, 352 of them proven the best. A program had 1442 to 1577 variables, 422 to 631 of them whole, and
+      2700 to 3068 rows (41 plans of one recorded game). A plan's report holds the size since 0.10.1 (#277), and
+      AvocaDOS #107 logs it with each plan.
+    - **A plan is saved to a file and read back** since 0.10.2 (#278): `to_file` and `from_file`, and `to_dict` and
+      `from_dict` for a bot's own file, the names the owner chose ("rename them to to_dict / from_dict"). The file
+      does not say what the plan was made from, since a plan does not know the build of the game its data came from.
+    - **The direction** (the owner: "So I think each "strategy" will have a offline optimized starting plan (loaded
+      from file). I don't know where best to store the tool or reward that was used to calculate it (it might be best
+      stored on the strategy too). It will also have a check if we need to start with online planning. The reward for
+      online planning should not be fixed but depend on the game state (e.g. on the enemy composition). I'm not sure
+      we need the objective system at all anymore, since we are just following the plan? Also, I would be open to
+      retire the current strategies in the same pr, we can run the comparison matches between two different versions
+      of avocados (but happy to hear your view on this)").
+    - **Settled: the hand-written strategies go only once the planner wins against them** (the owner: "After it
+      wins", to "retired only after the planner beats `cc_first`, or in the same pull request"). Retiring `cc_first`
+      before would make the bot on the ladder weaker, and two versions of AvocaDOS can play each other from two
+      checkouts, so going later costs nothing.
+    - **Proposed to the owner, and not answered yet**:
+      - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
+      - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in
+        AvocaDOS writes every strategy's file from them, so that the tool and the reward cannot drift apart. The file
+        of the bot's own can say which reward and which NachOS made it, for a test to find a stale plan.
+      - Planning in game starts when the game is too far from the opening plan (`BuildPlan.measure_deviation`), or
+        when the opening plan nears its end.
+      - **The objective system keeps what carries things out and loses what decides**: the utility curves that say
+        what to make and when go, and the plan starts its due items through the construction and production code as
+        it is, which picks the SCV, the place and the trainer, and resumes a structure. The army's, scouting's,
+        defense's and repair's objectives stay, since a plan knows nothing of them. #107's bugs came from translating
+        a plan into the curves' priorities.
+      - The order: #107 as it is, then the opening plan, the check and the reward that follows the state, then the
+        third base, and the hand-written strategies last.
 
 ## Risks
 
