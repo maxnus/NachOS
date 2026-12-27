@@ -135,7 +135,7 @@ class TestSolvers:
 
     def test_a_plan_gurobi_found_says_how_large_what_the_presolve_left_was(self) -> None:
         """The same program as `test_a_plan_gurobi_refuses_is_highs_s_and_the_one_it_finds_alone`: the presolve leaves
-        less of it, and what it leaves is what a presolve of the program built again leaves."""
+        less of it, and Gurobi handed the program as it is reports none."""
         ready_for_stimpack = make_game_start_state(
             minerals=100.0,
             vespene=100.0,
