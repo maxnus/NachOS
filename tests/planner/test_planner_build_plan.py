@@ -125,8 +125,8 @@ class TestPlanFile:
         ("text", "message"),
         [
             ("not json", "plan.json does not hold a plan this NachOS reads: Expecting value"),
-            ("[1, 2]", "plan.json does not hold a plan this NachOS reads: not a plan BuildPlan.to_json_object wrote"),
-            ('{"items": []}', "not a plan BuildPlan.to_json_object wrote: KeyError"),
+            ("[1, 2]", "plan.json does not hold a plan this NachOS reads: not a plan as BuildPlan.to_dict gives one"),
+            ('{"items": []}', "not a plan as BuildPlan.to_dict gives one: KeyError"),
             ('{"format": 2}', "a plan of format 2, and this NachOS reads format 1"),
             ('{"format": 1, "items": []}', "a plan that cannot be read: KeyError"),
         ],
@@ -147,13 +147,13 @@ class TestPlanFile:
         with pytest.raises(ValueError, match=r"a plan that cannot be read: KeyError\('SVC'\)"):
             BuildPlan.from_file(tmp_path / "plan.json")
 
-    def test_a_plan_s_object_goes_through_json_and_back_within_a_file_of_the_bot_s_own(
+    def test_a_plan_s_dict_goes_through_json_and_back_within_a_file_of_the_bot_s_own(
         self, plan_of_scvs_from_30_seconds: BuildPlan, plan_of_stimpack: BuildPlan
     ) -> None:
         plans = {"scvs": plan_of_scvs_from_30_seconds, "stimpack": plan_of_stimpack}
 
-        text = json.dumps({name: plan.to_json_object() for name, plan in plans.items()})
-        read = {name: BuildPlan.from_json_object(json_object) for name, json_object in json.loads(text).items()}
+        text = json.dumps({name: plan.to_dict() for name, plan in plans.items()})
+        read = {name: BuildPlan.from_dict(plan_dict) for name, plan_dict in json.loads(text).items()}
 
         assert read == plans
 

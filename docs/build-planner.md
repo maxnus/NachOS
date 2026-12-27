@@ -191,8 +191,8 @@ data changes.
 `from_file` raises `ValueError` for a file `to_file` did not write, for one written in a format this NachOS no longer
 reads, and for one that names a unit type or an upgrade this NachOS does not have.
 
-A bot that keeps several plans in one file of its own, a plan to a map say, writes each as `plan.to_json_object()`,
-the object `json` takes, and reads it with `BuildPlan.from_json_object`.
+A bot that keeps several plans in one file of its own, a plan to a map say, writes each as `plan.to_dict()`, a dict
+that `json` takes, and reads it with `BuildPlan.from_dict`.
 
 ## Solving with Gurobi
 
