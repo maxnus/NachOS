@@ -882,6 +882,15 @@ file as it was at `807304c`.
         paid for yet (2026-12-27); I first called the missing charge a bug on main and proposed a fix, which the owner
         asked for as its own pull request, and dropped it on reading those pages, with nothing built. Not measured:
         whether the cost comes back in full when the bot gives the SCV another order.
+      - What the owner meant by not paid for (2026-12-27): "Any good bot will move command to the location before the
+        resources are ready and then only give the build command once the worker arrived. This is the optimal way to
+        play and what the planner should assume." The planner's own items already assume it: a structure is paid at
+        its start, and its builder walks before. AvocaDOS plays so too, on main and in #107
+        (`ConstructionHandler.build`: `fast_move` ahead, the build order within `construction_start_distance`), which
+        I first misread as ordering directly. Such a structure is not in the state during the walk, so a new plan
+        lists it again or drops it, and AvocaDOS then drops the planned construction: nothing to cancel in the
+        planner. Only `examples/terran_planner_bot.py` orders the build directly, and the guide does not say how to
+        carry a structure out.
       - Open for the owner: a cancel worth less than the solve's gap is the solver's choice, since the cancelled
         variable has no weight of its own; a small weight against cancelling would break the tie toward keeping.
       - Not measured yet: in games, how often a plan cancels and how often the next starts the same again. That
