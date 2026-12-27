@@ -12,7 +12,7 @@ from sc2nachos.gametime import GameTime
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 if TYPE_CHECKING:
-    from sc2nachos.extensions.planner._milp import Solver
+    from sc2nachos.extensions.planner._milp import ProgramSize, Solver
     from sc2nachos.extensions.planner._planner_state import PlannerState
     from sc2nachos.extensions.planner._production_kind import ProductionKind
 
@@ -135,12 +135,12 @@ class SolveReport:
     solver: Solver
     """The solver that found the plan: `Solver.HIGHS` where the planner was built with `Solver.GUROBI` but Gurobi
     refused the program, as one larger than its license allows."""
-    variable_count: int
-    """How many variables the plan's program has, as the planner wrote it, before any solver's presolve."""
-    integral_variable_count: int
-    """How many of those variables must be whole numbers, which is what makes a program slow to solve."""
-    constraint_count: int
-    """How many constraints the plan's program has, as the planner wrote it, before any solver's presolve."""
+    program_size: ProgramSize
+    """How large the plan's program is as the planner wrote it, before any solver's presolve."""
+    presolved_program_size: ProgramSize | None
+    """How large what HiGHS's presolve left of the program is, where the planner ran that presolve itself: for a plan
+    Gurobi found, unless the planner was built with `gurobi_presolve_with_highs=False`. `None` for a plan HiGHS found,
+    which presolves the program within its solve and does not say what it left."""
 
 
 @final

@@ -189,9 +189,12 @@ more, and `gurobi_presolve_with_highs=False` hands it the program as it is, for 
 - **A plan Gurobi refuses** is found by HiGHS within what is left of the time limit, with a warning in the log, and
   `plan.solve_report.solver` says which solver found it. HiGHS prints its banner once, the first time it presolves.
 
-`plan.solve_report` also holds how long the solve took, in `seconds`, and how large the plan's program was as the
-planner wrote it, before the presolve: `variable_count`, `integral_variable_count` and `constraint_count`. A bot that
-logs them with each plan can tell a slow solve of a large program from a slow machine.
+`plan.solve_report` also holds how long the solve took, in `seconds`, and how large the plan's program is as the
+planner wrote it, in `program_size`: its `variable_count`, its `integral_variable_count`, the variables that must be
+whole numbers, and its `constraint_count`. For a plan Gurobi found on what HiGHS's presolve left,
+`presolved_program_size` is the size of that, which is what Gurobi's license counts; for a plan HiGHS found it is
+`None`. A bot that logs `program_size.to_string()` with each plan can tell a slow solve of a large program from a slow
+machine.
 
 ## How far a plan was off
 

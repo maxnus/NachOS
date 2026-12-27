@@ -23,6 +23,7 @@ from sc2nachos.extensions.planner import (
     PlanItem,
     PlanMoment,
     ProductionKind,
+    ProgramSize,
     Reward,
     Solver,
     SolveReport,
@@ -46,9 +47,8 @@ def _solve_report(*, gap: float = 0.0, is_optimal: bool = True, seconds: float =
         is_optimal=is_optimal,
         seconds=seconds,
         solver=Solver.HIGHS,
-        variable_count=0,
-        integral_variable_count=0,
-        constraint_count=0,
+        program_size=ProgramSize(variable_count=0, integral_variable_count=0, constraint_count=0),
+        presolved_program_size=None,
     )
 
 
@@ -73,12 +73,21 @@ class TestPlan:
             start_limits={},
             planned_expansions=(),
         ).linear_program
-        report = plan_of_scvs_from_30_seconds.solve_report
+        size = plan_of_scvs_from_30_seconds.solve_report.program_size
 
-        assert report.variable_count == program.variable_count > 0
-        assert report.integral_variable_count == program.integral_count
-        assert 0 < report.integral_variable_count < report.variable_count
-        assert report.constraint_count == program.row_count > 0
+        assert size == program.size
+        assert size.variable_count == program.variable_count > 0
+        assert size.integral_variable_count == program.integral_count
+        assert 0 < size.integral_variable_count < size.variable_count
+        assert size.constraint_count == program.row_count > 0
+
+    def test_a_plan_highs_found_has_no_presolved_size(self, plan_of_scvs_from_30_seconds: BuildPlan) -> None:
+        assert plan_of_scvs_from_30_seconds.solve_report.presolved_program_size is None
+
+    def test_a_program_s_size_reads_as_its_three_counts(self) -> None:
+        size = ProgramSize(variable_count=1487, integral_variable_count=457, constraint_count=2795)
+
+        assert size.to_string() == "1487 variables, 457 of them whole, 2795 constraints"
 
     def test_a_plan_of_no_intervals_is_refused(self) -> None:
         with pytest.raises(ValueError, match="no intervals"):

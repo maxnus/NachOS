@@ -85,10 +85,12 @@ def make_best_plan(
     unlock_fraction: float = 1.0,
     spendable_income_fraction: float = 0.5,
     solver: Solver = Solver.HIGHS,
+    gurobi_presolve_with_highs: bool = True,
 ) -> BuildPlan:
     """The best plan for `reward` from `state`, over `horizon_seconds` on `grid`, each item whole for what `fluid_after`
     gives, by `economy`, with `start_limits`, `planned_expansions`, `max_ignored_overrun_fraction`, `unlock_fraction`
-    and `spendable_income_fraction`, which `solver` proves the best."""
+    and `spendable_income_fraction`, which `solver` proves the best, Gurobi on what HiGHS's presolve leaves unless
+    `gurobi_presolve_with_highs` is off."""
     planner = StatePlanner(
         GAME_DATA,
         grid=grid,
@@ -97,6 +99,7 @@ def make_best_plan(
         unlock_fraction=unlock_fraction,
         spendable_income_fraction=spendable_income_fraction,
         solver=solver,
+        gurobi_presolve_with_highs=gurobi_presolve_with_highs,
     )
     plan = planner.plan(
         reward,

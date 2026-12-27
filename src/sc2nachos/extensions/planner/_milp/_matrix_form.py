@@ -14,7 +14,7 @@ from numpy.typing import NDArray
 from scipy.optimize import milp
 from scipy.sparse import csc_array, csr_array
 
-from sc2nachos.extensions.planner._milp._solver import Solver
+from sc2nachos.extensions.planner._milp._solver import ProgramSize, Solver
 
 if TYPE_CHECKING:
     import highspy
@@ -43,6 +43,9 @@ class SolverResult:
     """The solver's own words for how the solve ended, as `TIME_LIMIT`."""
     solver: Solver
     """The solver that was used."""
+    presolved_size: ProgramSize | None = None
+    """The size of what HiGHS's presolve left of the program, where the solver was handed that rather than the program
+    itself: Gurobi, by default. `None` otherwise."""
 
     @classmethod
     def not_found(cls, *, seconds: float, message: str, solver: Solver) -> SolverResult:
@@ -80,6 +83,15 @@ class MatrixForm:
     """Each variable's upper bound, `inf` for none."""
     is_integral: BoolArray
     """Whether each variable is integral."""
+
+    @property
+    def size(self) -> ProgramSize:
+        """How large the program is."""
+        return ProgramSize(
+            variable_count=len(self.objective_coefficients),
+            integral_variable_count=int(self.is_integral.sum()),
+            constraint_count=len(self.row_lower_bounds),
+        )
 
     @classmethod
     def from_highs_lp(cls, program: highspy.HighsLp) -> Self:
@@ -205,7 +217,7 @@ class MatrixForm:
                     display=display,
                 )
             except gp.GurobiError as error:
-                logger.warning("Gurobi refused the program: {}", error)
+                logger.warning("Gurobi refused the program of {}: {}", self.size.to_string(), error)
                 return None
 
             return dataclasses.replace(result, seconds=time.perf_counter() - started)
@@ -231,6 +243,7 @@ class MatrixForm:
         if result is None:
             return None
 
+        result = dataclasses.replace(result, presolved_size=presolve.presolved_matrix_form.size)
         if result.values is None:
             return dataclasses.replace(result, seconds=time.perf_counter() - started)
 

@@ -21,7 +21,7 @@ from sc2nachos.extensions.planner._milp._matrix_form import (
     MatrixForm,
     SolverResult,
 )
-from sc2nachos.extensions.planner._milp._solver import Solver
+from sc2nachos.extensions.planner._milp._solver import ProgramSize, Solver
 
 
 @final
@@ -157,6 +157,15 @@ class LinearProgram:
     def integral_count(self) -> int:
         """How many of its variables are integral."""
         return int(sum(is_integral.sum() for is_integral in self._is_integral))
+
+    @property
+    def size(self) -> ProgramSize:
+        """How large it is."""
+        return ProgramSize(
+            variable_count=self.variable_count,
+            integral_variable_count=self.integral_count,
+            constraint_count=self.row_count,
+        )
 
     def add_variables(
         self,
