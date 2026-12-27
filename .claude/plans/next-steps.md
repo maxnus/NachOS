@@ -12,13 +12,14 @@ stood before they were cut to that, are `git show 582149c:.claude/plans/next-ste
 
 ## Where things stand
 
-As of 2026-12-26:
+As of 2026-12-27:
 
 - **The build planner is the work in progress**: `sc2nachos.extensions.planner`, a solver of build orders any bot hands
   its reward. [planner-plan.md](planner-plan.md) holds its decisions, the measurements behind them, its design and its
-  phases. Phase 1, the extension for Terran, synchronous, is on main (#239, 2026-12-26); phase 2 plays it in AvocaDOS,
-  which first has to take #265's and #273's renames with 0.10.0 (below). `examples/terran_planner_bot.py` plays it
-  already, a whole bot in one file held to the demo bots' bar.
+  phases. Phase 1, the extension for Terran, synchronous, is on main (#239, 2026-12-26) and in 0.10.0; phase 2 plays
+  it in AvocaDOS, as a build of its own beside the hand-written ones (AvocaDOS #107, open). Phase 3, replanning in a
+  background process, is next. `examples/terran_planner_bot.py` plays it too, a whole bot in one file held to the
+  demo bots' bar.
 - **M4 is done**: its slice 7 became `OwnUnit.issue` (#240), and shortcuts for common orders wait (section 1).
 - **M5's swap is done**: AvocaDOS runs on NachOS, on the ladder since its v1.4.0 (2026-11-01). Its exit gate, a day
   on the ladder and the comparison of `AverageStepTime` with the baseline (AvocaDOS's plan, the first of "Open"), is
@@ -67,10 +68,10 @@ As of 2026-12-26:
   `TimeSeries` read by a call and by `start` and `end`; `py.typed`, Python 3.14 in CI, a creep tumor's own burrow as
   `CREEP_TUMOR_BURROW` and the collapsible towers' buffs skipped, the first of "Toward 1.0" (Next); and the Zerg demo
   bot, the Terran one renamed. AvocaDOS #105 takes it.
-- **Since 0.9.0**, on main: #270 (`api.techs`, `api.is_unlocked`, totals on `Units`), #271 (`ResourcesAndSupply` and
-  `api.budget`), #265 (commands, above), #273 (each id enum its own range of values, and `game_id`), #274 (the buffs
-  and combat sweeps) and #239 (the build planner). Proposed: 0.10.0, since #265 and #273 break a bot's code. AvocaDOS
-  pins 0.9.0 and does not run on main until it takes that release.
+- **0.10.0 is out** (2026-12-27, from ee0bea4), with #270 (`api.techs`, `api.is_unlocked`, totals on `Units`), #271
+  (`ResourcesAndSupply` and `api.budget`), #265 (commands, above), #273 (each id enum its own range of values, and
+  `game_id`), #274 (the buffs and combat sweeps), #239 (the build planner) and #275. #265 and #273 break a bot's
+  code. AvocaDOS #106 takes it.
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no

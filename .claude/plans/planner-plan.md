@@ -196,12 +196,12 @@ class Extensions:
 The planner orders nothing. It never touches a unit, and it holds nothing a `UnitDict` should, since a game state
 holds plain values. It handles no event: it reads the game when `plan_now` asks.
 
-In AvocaDOS, `Extensions` in `core/api.py` builds the planner, and a `PlanManager` extending `BotManager` builds
-the reward from the strategy, raises the triggers, keeps the current plan, sets the priorities of the next items'
-objectives, and draws the plan in the debug overlay. A build order becomes a reward with constraints: `cc_first` is a
-command center before any barracks and a worker-heavy discount, beside the hand-written objectives it keeps for
-bunkers and scouting. Until a NachOS release carries the planner, AvocaDOS plays it from the checkout with
-`uv run --with-editable ~/git/NachOS python scripts/run.py`, as its `AGENTS.md` says.
+In AvocaDOS, `Extensions` in `core/api.py` builds the planner, and a `PlanManager` extending `BotManager` takes
+the reward from the build, asks for a plan every 10 seconds of game time, keeps the last one, sets the priorities of
+the due items' objectives, and draws the plan in the debug overlay (phase 2, Open 25). A build order becomes a reward
+with constraints: `cc_first` is a command center before any barracks and a worker-heavy discount, beside the
+hand-written objectives it keeps for scouting. The triggers and the reward from the strategy come with phases 3 and 4.
+AvocaDOS plays the planner from the release that carries it, 0.10.0.
 
 ## Working in NachOS
 
@@ -223,10 +223,11 @@ strategy stays the bot's. The quality bar is NachOS's from the first line, met w
    `sc2nachos.testing` for the snapshot. A section under "NachOS's own" in `docs/extensions.md`, this plan moved
    in, and `next-steps.md` pointing here. Exit: the toy's results reproduced from the game's data, and the
    reference configuration, doubling grid with the windows above, solved within 3 seconds on a developer machine.
-2. **Playing it**, in AvocaDOS against the checkout. `PlanManager` driving objective priorities, the overlay, and a
-   build `BuildOrderName.PLANNER` in `enabled_builds` with a static reward. Games against the built-in AI through
-   `scripts/run.py`. Exit: it wins against VeryHard on the pool's maps as the current builds do, and plays a
-   recorded game to the end without an error logged. Then a NachOS release and the pin bump, and `/sc2-match`.
+2. **Playing it**, in AvocaDOS on 0.10.0, built as AvocaDOS #107 (Open 25). `PlanManager` driving objective
+   priorities, the overlay, and a build `BuildOrderName.PLANNER` in `enabled_builds` with a static reward. Games
+   against the built-in AI through `scripts/run.py`. Exit: it wins against VeryHard on the pool's maps as the current
+   builds do, and plays a recorded game to the end without an error logged; both met on #107's branch. Then an
+   AvocaDOS release, and `/sc2-match`.
 3. **Replanning**, in NachOS. The background process, the interval and continuous mode, the triggers, a hysteresis bonus
    again if its games show plans flipping (decision 9), and the old plan kept as a candidate by re-scoring: its starts
    delayed until the new state can afford them, by the planner's own program through scipy, and the better of it and the
@@ -746,6 +747,31 @@ file as it was at `807304c`.
     - **The programs**: the round left all 42 programs of the benchmark's nine cases what they were at d71fab27,
       compared by a hash of each program's matrices, with the nine cases run on the changed planner before the six
       were removed.
+
+25. **Phase 2 as the owner settled it, 2026-12-27**, and what its games showed (AvocaDOS #107):
+    - **The planner build is an interim, to compare** (the owner: "To be clear, later on we want to they rid of all
+      the existing curves etc. but I think you are suggesting the planner as a build only as an interim solution so
+      can we can easily compare?"). `BuildOrderName.PLANNER` is one of the builds AvocaDOS draws, beside the
+      hand-written ones, whose curves go once the planner covers what they do.
+    - **Enabled, a plan every 10 seconds, the turn waiting up to 3, and no hybrid** (the owner: "You can enable it, it
+      only goes onto the ladder once we make a release anyway. I think we can plan every 10 seconds and block for up
+      to 3s. However, I think medivaca should also be done via the planner, rather than a hybrid"; then "Yes, build
+      it"). The reward is the example bot's and a term for a medivac to each 8 supply of marines and marauders, so
+      that factory, starport and medivacs are the plan's.
+    - **How a plan is carried out.** Each standing objective's utility curve gives the plan's items of its type a
+      priority once each is due, 5 seconds before its planned start, the earliest due the highest, so decision 8
+      holds: an order, not a timetable. An item counts as started once its objective counts one more than when the
+      plan was made, so the bot's own counts must hold what `PlannerState` holds: the games showed an SCV inside a
+      refinery, an add-on going up, and a command not shown yet each missing from them, and the review of #107 a
+      structure whose SCV left, which the plan takes as going up and no objective then resumed.
+    - **The expansions offered are those the bot would build on.** With none offered a plan starts no command
+      center, which the first four games played: three won, one lost to Terran at 8:02.
+    - **Against VeryHard, six games on six of the pool's maps, two against each race**: the planner build won 6 of 6
+      in 9:43 on average, `cc_first` 6 of 6 in 10:03, neither logging an error. A plan was found every time, 353 of
+      353, 5 to 30 of a game's plans proven the best within the 3 seconds, and items started a median of -0.1 to
+      0.2 s from their planned start, at most 8.6 s late.
+    - **A step takes 13.5 to 16.1 ms on average with planning, where `cc_first` takes 4.5 to 5.3**: the 3 seconds a
+      plan blocks, every 10 seconds of game time. Phase 3's background process is what takes it back.
 
 ## Risks
 
