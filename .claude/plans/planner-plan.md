@@ -842,7 +842,7 @@ file as it was at `807304c`.
       after a walk (`WorkerBuild.builder_walks_there`), and each enters the program as constants: when it counts,
       when its builder is free, the supply, fields and geysers it brings. A game's plan has about 1,490 variables,
       450 of them whole, and 2,800 constraints, and one to three structures going up.
-    - **Proposed for cancelling, and not answered yet**:
+    - **Proposed for cancelling, which the owner answered "Yes, build it" (2026-12-27)**:
       - In the program, everything under way is kept or not, and what it brings is multiplied by that: 1 for what
         cannot be cancelled, a whole variable of 0 or 1 for what can. A structure not kept brings nothing, frees its
         builder at the plan's start and adds three quarters of its cost to the stock there, as the game refunds
@@ -859,6 +859,26 @@ file as it was at `807304c`.
       - To measure before AvocaDOS turns it on: the same states planned with and without, cold; and in games how
         often a plan cancels and how often the next starts the same again (Risks, churn), since under a third of a
         game's plans are proven the best.
+    - **Built as #280** (open), with what differs from the proposal and what it found:
+      - The variable is whether a structure is cancelled, not whether it is kept, so that every constant of the
+        program stays what it is: with "kept", a state that already uses more than it has, more supply than cap or
+        more builders than SCVs, would have pushed the plan to cancel. The price: such a state cannot cancel a depot
+        unless the plan adds as much supply.
+      - The refund comes back in the plan's first interval, not into the stock at its start, so the plan's first
+        moment still reads the state's stock. A cancelled refinery's geyser is free again; a cancelled command
+        center's expansion is free only for the next plan, since the bot hands over expansions without those being
+        built on. `cancellable_types` takes one type or a collection.
+      - Measured (`tools/benchmark_planner.py cancellations --time-limit 10`, sixteen solves, all proven): three
+        whole variables more; 22.0 s without and 24.9 s with over the sixteen, one solve three times as long (2.05 to
+        6.12 s); 0.7 to 1.0 % more reward. With nothing cancellable the program hashes as main's.
+      - **A plan on army units alone cancels a command center going up**, as it takes no expansion either: at 6:00
+        the benchmark's plan cancelled the armory, the factory and the command center. A bot on such a reward leaves
+        `UnitTypeId.COMMAND_CENTER` out of the types it hands over, which the guide says. It is the same gap as the
+        plans that stop at two bases.
+      - Open for the owner: a cancel worth less than the solve's gap is the solver's choice, since the cancelled
+        variable has no weight of its own; a small weight against cancelling would break the tie toward keeping.
+      - Not measured yet: in games, how often a plan cancels and how often the next starts the same again. That
+        comes with AvocaDOS #107 taking it up, after the release that carries #280.
     - **Proposed to the owner, and not answered yet**:
       - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
       - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in
