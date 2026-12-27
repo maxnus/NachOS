@@ -875,6 +875,13 @@ file as it was at `807304c`.
         the benchmark's plan cancelled the armory, the factory and the command center. A bot on such a reward leaves
         `UnitTypeId.COMMAND_CENTER` out of the types it hands over, which the guide says. It is the same gap as the
         plans that stop at two bases.
+      - A structure not begun stays left out, and the reason given above was wrong: the game-behavior pages do say
+        what the game has taken for it, its whole cost, when the build order was given and not when the builder
+        arrives (`abilities-and-orders.md`, builds and work lost; `sweep_orders`). So the state's stock is right for
+        one, and the planner charges nothing more. The owner asked what cancelling one would cost, taking it as not
+        paid for yet (2026-12-27); I first called the missing charge a bug on main and proposed a fix, which the owner
+        asked for as its own pull request, and dropped it on reading those pages, with nothing built. Not measured:
+        whether the cost comes back in full when the bot gives the SCV another order.
       - Open for the owner: a cancel worth less than the solve's gap is the solver's choice, since the cancelled
         variable has no weight of its own; a small weight against cancelling would break the tie toward keeping.
       - Not measured yet: in games, how often a plan cancels and how often the next starts the same again. That
