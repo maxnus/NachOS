@@ -88,21 +88,21 @@ class PlanItem:
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PlanCancellation:
-    """One structure going up that a plan cancels as it starts, for what that gives back."""
+    """A structure going up that a plan cancels at the plan's start, to get part of its cost back."""
 
     product: UnitTypeId
     """The unit type of the structure, as the type it counts as."""
     kind: ProductionKind
-    """How it is made, which says what a bot commands to cancel it: a structure a worker builds."""
+    """How the structure is made: `ProductionKind.BUILD`, by a worker, for every cancellation a plan holds."""
     time_left: GameTime
-    """The building it had left when the plan was made."""
+    """The build time the structure had left when the plan was made."""
     refund: Resources
-    """The minerals and vespene the plan counts on getting back for it, as the plan starts."""
+    """The minerals and vespene the plan counts on getting back for it, at the plan's start."""
     unit_id: int
     """The `Unit.id` of the structure, as the planner's state held it."""
 
     def to_string(self) -> str:
-        """What it cancels and how much building that had left, for a log: `"cancel BARRACKS with 0:27 left"`."""
+        """The type cancelled and the build time it had left, for a log: `"cancel BARRACKS with 0:27 left"`."""
         return f"cancel {self.product.name} with {self.time_left.to_string(0)} left"
 
     def to_dict(self) -> dict[str, Any]:
@@ -286,7 +286,7 @@ class BuildPlan:
 
     Of plans worth the same to within the solver's gap, which one it is is the solver's choice. So it may start an item
     worth nothing to the reward, a unit that would not be done by the horizon, say, where nothing else needs what it
-    costs.
+    costs. And it may cancel a structure whose refund is worth next to nothing to the reward, or keep it.
 
     Raises `ValueError` for no intervals: a plan runs from its `time` to a horizon after it.
     """
@@ -296,16 +296,16 @@ class BuildPlan:
     items: tuple[PlanItem, ...]
     """What to make, in the order the planner expects each to start; of those expected at one time, in the order the
     game's data lists their types, then the upgrades."""
+    cancellations: tuple[PlanCancellation, ...]
+    """The structures going up that the plan cancels at its start, for a bot to cancel: none unless the plan was asked
+    for with `cancellable_types`. The plan counts each one's refund from its start, and no longer counts the
+    structure."""
     intervals: tuple[PlanInterval, ...]
     """The intervals of its grid in order, the first from `time` and the last to the horizon."""
     reward: float
     """What the plan is worth by the `Reward` it was planned for: what the solver made as large as it could."""
     solve_report: SolveReport
     """What the solver says of the solve: how near the best the plan is proven, and how long it took."""
-    cancellations: tuple[PlanCancellation, ...] = ()
-    """The structures going up that the plan cancels as it starts, for a bot to cancel: none unless the plan was asked
-    for with `cancellable_types`. The plan counts what each gives back from its start, and no longer counts the
-    structure."""
 
     def __post_init__(self) -> None:
         self._validate()
@@ -323,6 +323,7 @@ class BuildPlan:
 
         ```
         plan from 0:00 to 5:00, reward 2981.9, proven the best in 1.62 s
+        cancel ENGINEERING_BAY with 0:20 left
         0:00 SCV
         0:07 SUPPLY_DEPOT
         4:38 MARINE (fluid)

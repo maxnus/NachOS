@@ -103,17 +103,17 @@ class PlanProgram:
         cancellations: list[PlanCancellation] = []
         for unit_under_way in variables.units_under_way:
             build = unit_under_way.worker_build
-            if unit_under_way.is_cancelled is None or build is None or build.unit_id is None:
+            cancelled_variable = unit_under_way.cancelled_variable
+            if cancelled_variable is None or build is None or build.unit_id is None:
                 continue
 
-            if values[unit_under_way.is_cancelled.start] > 0.5:
-                item = variables.inputs.model.unit_items[unit_under_way.unit_type]
+            if values[cancelled_variable.start] > 0.5:
                 cancellations.append(
                     PlanCancellation(
                         product=unit_under_way.unit_type,
-                        kind=item.kind,
+                        kind=unit_under_way.item.kind,
                         time_left=build.time_left,
-                        refund=item.cancel_refund,
+                        refund=unit_under_way.item.cancel_refund,
                         unit_id=build.unit_id,
                     )
                 )

@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+from pathlib import Path
 
 import pytest
 
@@ -101,7 +102,33 @@ class TestCancellations:
 
         assert plan.cancellations == ()
 
-    def test_a_structure_whose_scv_is_on_its_way_is_not_cancelled(self) -> None:
+    def test_a_plan_handed_every_structure_but_the_command_centers_keeps_a_command_center(self) -> None:
+        """A flying command center counts as a command center, so leaving `UnitTypeId.COMMAND_CENTER` alone out would
+        still cancel it."""
+        command_center = WorkerBuild(
+            unit_type=UnitTypeId.COMMAND_CENTER, time_left=GameTime(seconds=60), builder_walks_there=False, unit_id=5
+        )
+        state = _make_state_of_one_scv_building(command_center)
+        every_structure = UnitType.Structure.type_ids
+
+        plan_of_every_structure = make_best_plan(
+            state, _SCV_REWARD, horizon_seconds=30, cancellable_types=every_structure
+        )
+        plan_without_one_type = make_best_plan(
+            state, _SCV_REWARD, horizon_seconds=30, cancellable_types=every_structure - {UnitTypeId.COMMAND_CENTER}
+        )
+        plan_without_command_centers = make_best_plan(
+            state,
+            _SCV_REWARD,
+            horizon_seconds=30,
+            cancellable_types=every_structure - UnitType.AnyCommandCenter.type_ids,
+        )
+
+        assert [cancellation.unit_id for cancellation in plan_of_every_structure.cancellations] == [5]
+        assert [cancellation.unit_id for cancellation in plan_without_one_type.cancellations] == [5]
+        assert plan_without_command_centers.cancellations == ()
+
+    def test_a_structure_not_begun_is_not_cancelled(self) -> None:
         """Such a structure has no unit yet, so the state holds no id for it."""
         not_begun = WorkerBuild(unit_type=UnitTypeId.BARRACKS, time_left=GameTime(seconds=46), builder_walks_there=True)
         state = _make_state_of_one_scv_building(not_begun)
@@ -144,7 +171,9 @@ class TestCancellations:
         at_the_cap = make_game_start_state(minerals=400.0, supply_used=15.0)
         with_a_depot_going_up = dataclasses.replace(at_the_cap, worker_builds=(depot,))
 
-        without = make_best_plan(at_the_cap, _SCV_REWARD, horizon_seconds=30, start_limits={UnitTypeId.SUPPLY_DEPOT: 0})
+        plan_without_the_depot = make_best_plan(
+            at_the_cap, _SCV_REWARD, horizon_seconds=30, start_limits={UnitTypeId.SUPPLY_DEPOT: 0}
+        )
         plan = make_best_plan(
             with_a_depot_going_up,
             _SCV_REWARD,
@@ -153,7 +182,7 @@ class TestCancellations:
             cancellable_types=UnitTypeId.SUPPLY_DEPOT,
         )
 
-        assert start_seconds(without, UnitTypeId.SCV) == []
+        assert start_seconds(plan_without_the_depot, UnitTypeId.SCV) == []
         assert plan.cancellations == ()
         assert start_seconds(plan, UnitTypeId.SCV)[0] == 4.0
 
@@ -166,9 +195,10 @@ class TestCancellations:
         assert kept.units_at_horizon().get(UnitTypeId.BARRACKS) == 1
         assert UnitTypeId.BARRACKS not in cancelled.units_at_horizon()
 
-    def test_the_scv_of_a_cancelled_structure_works_from_the_plans_start(self) -> None:
+    def test_the_scv_of_a_cancelled_structure_works_once_it_has_walked_back(self) -> None:
         """The only SCV builds an engineering bay that is not done by the horizon. Kept, nobody mines and nothing pays
-        for a marine; cancelled, the SCV mines, and the 94 minerals back pay for a marine as the plan starts."""
+        for a marine. Cancelled, the 94 minerals back pay for a marine at the plan's start, and the SCV mines after
+        its walk back, as the SCV of a finished structure does: 6 seconds, less the 3 it would wait to start mining."""
         engineering_bay = WorkerBuild(
             unit_type=UnitTypeId.ENGINEERING_BAY, time_left=GameTime(seconds=25), builder_walks_there=False, unit_id=4
         )
@@ -187,7 +217,7 @@ class TestCancellations:
         assert [interval.miners for interval in kept.intervals] == [0.0] * 10
         assert start_seconds(kept, UnitTypeId.MARINE) == []
         assert [cancellation.product for cancellation in cancelled.cancellations] == [UnitTypeId.ENGINEERING_BAY]
-        assert [interval.miners for interval in cancelled.intervals] == pytest.approx([1.0] * 10)
+        assert [interval.miners for interval in cancelled.intervals] == pytest.approx([0.0, 0.5] + [1.0] * 8)
         assert start_seconds(cancelled, UnitTypeId.MARINE)[0] == 0.0
 
     def test_a_cancelled_refinery_leaves_its_geyser_free_for_another(self) -> None:
@@ -251,6 +281,17 @@ class TestCancellationsOfAPlanWrittenAndRead:
         assert read.cancellations == plan_cancelling_a_barracks.cancellations
         assert read == plan_cancelling_a_barracks
 
+    def test_a_plans_file_holds_a_cancellation_to_a_line_and_is_read_back(
+        self, plan_cancelling_a_barracks: BuildPlan, tmp_path: Path
+    ) -> None:
+        plan_cancelling_a_barracks.to_file(tmp_path / "plan.json")
+        lines = (tmp_path / "plan.json").read_text(encoding="utf-8").splitlines()
+        lines_of_cancellations = [line for line in lines if '"unit_id": 7' in line]
+
+        assert len(lines_of_cancellations) == 1
+        assert lines_of_cancellations[0].startswith('{"product": "BARRACKS"')
+        assert BuildPlan.from_file(tmp_path / "plan.json") == plan_cancelling_a_barracks
+
     def test_a_plan_written_before_plans_could_cancel_is_read_with_no_cancellation(
         self, plan_cancelling_a_barracks: BuildPlan
     ) -> None:
@@ -294,7 +335,7 @@ class TestCancellationsInAGame:
         api = Api(extensions=Planner)
         ids_of_the_engineering_bay: list[int] = []
         ids_in_the_state: list[int | None] = []
-        poor_states: list[PlannerState] = []
+        states_planned_from: list[PlannerState] = []
         plans: list[BuildPlan | None] = []
 
         @api.on(TurnEvent)
@@ -307,13 +348,15 @@ class TestCancellationsInAGame:
             ids_in_the_state.extend(
                 build.unit_id for build in state.worker_builds if build.unit_type is UnitTypeId.ENGINEERING_BAY
             )
-            poor = dataclasses.replace(state, resources=Resources(0, 0), mineral_fields=0, mineral_field_contents=())
-            poor_states.append(poor)
+            state_with_nothing_coming_in = dataclasses.replace(
+                state, resources=Resources(0, 0), mineral_fields=0, mineral_field_contents=()
+            )
+            states_planned_from.append(state_with_nothing_coming_in)
             plans.append(
                 api.extensions.plan_now(
                     _SCV_REWARD,
                     horizon=GameTime(seconds=30),
-                    state=poor,
+                    state=state_with_nothing_coming_in,
                     cancellable_types=UnitType.Structure.type_ids,
                     time_limit=None,
                     node_limit=NODE_LIMIT,
@@ -327,5 +370,5 @@ class TestCancellationsInAGame:
         assert len(ids_of_the_engineering_bay) == 1
         assert ids_in_the_state == ids_of_the_engineering_bay
         assert [cancellation.unit_id for cancellation in plan.cancellations] == ids_of_the_engineering_bay
-        ids_by_type = {build.unit_type: build.unit_id for build in poor_states[0].worker_builds}
+        ids_by_type = {build.unit_type: build.unit_id for build in states_planned_from[0].worker_builds}
         assert ids_by_type == {UnitTypeId.SUPPLY_DEPOT: None, UnitTypeId.ENGINEERING_BAY: ids_of_the_engineering_bay[0]}

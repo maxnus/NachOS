@@ -198,6 +198,7 @@ class TestPlan:
             BuildPlan(
                 time=GameTime.ZERO,
                 items=(),
+                cancellations=(),
                 intervals=(),
                 reward=0.0,
                 solve_report=_solve_report(),
@@ -276,6 +277,7 @@ class TestPlan:
                     is_fluid=True,
                 ),
             ),
+            cancellations=(),
             intervals=(PlanInterval(start=start, end=end, miners=12.0, collectors=0.0),),
             reward=2981.94,
             solve_report=solve_report,
@@ -303,6 +305,7 @@ class TestPlan:
         plan = BuildPlan(
             time=GameTime.ZERO,
             items=(),
+            cancellations=(),
             intervals=(PlanInterval(start=start, end=end, miners=12.0, collectors=0.0),),
             reward=0.0,
             solve_report=_solve_report(),

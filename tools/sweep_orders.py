@@ -33,7 +33,7 @@ and runs its trials in turn::
 - `slots-terran`, `-protoss` and `-zerg` give a structure with a reactor more than it makes at once, a research
   structure every research it has, a larva three morphs and a warp gate two warp-ins.
 - `cancels-offered` asks a morph, an add-on, a research, a train and a part-built structure what cancels them, at real
-  prices, so that the refund is recorded too.
+  prices, so that the refund is recorded too: of a supply depot, an engineering bay and a barracks going up.
 - `producer-dies` kills what is making something, and reads what the observations after say.
 - `one-command-many-makers` plays without `free`, and gives one train, one research and one add-on to several
   structures at once, to find whether each carries it out or only one, and one merge to two high templar, to find what
@@ -2519,32 +2519,50 @@ def _cancels_offered(game: _Game) -> list[Trial]:
     ):
         trials.append(game.trial(f"{label}, cancelled part way through", cancelling(start, ability, wait)))
 
-    def building(threshold: float) -> Callable[[Trial], None]:
+    def building(
+        structure_type: UnitTypeId, build_ability: AbilityId, threshold: float, *, needs_supply_depot: bool = False
+    ) -> Callable[[Trial], None]:
         def run(trial: Trial) -> None:
-            _part_built(game, purse, threshold, trial)
+            if needs_supply_depot:
+                game.create(UnitTypeId.SUPPLY_DEPOT, game.spot(game.toward(12), 3))
+            _part_built(game, purse, structure_type, build_ability, threshold, trial)
 
         return run
 
     for threshold, label in ((0.0, "as it starts"), (0.5, "half way up")):
-        trials.append(game.trial(f"a supply depot cancelled {label}", building(threshold)))
+        run_depot = building(UnitTypeId.SUPPLY_DEPOT, AbilityId.SCV_BUILD_SUPPLY_DEPOT, threshold)
+        trials.append(game.trial(f"a supply depot cancelled {label}", run_depot))
+    # Structures whose three quarters are no whole number, to find which way the refund is rounded: 125 and 150.
+    run_engineering_bay = building(UnitTypeId.ENGINEERING_BAY, AbilityId.SCV_BUILD_ENGINEERING_BAY, 0.0)
+    trials.append(game.trial("an engineering bay cancelled as it starts", run_engineering_bay))
+    run_barracks = building(UnitTypeId.BARRACKS, AbilityId.SCV_BUILD_BARRACKS, 0.0, needs_supply_depot=True)
+    trials.append(game.trial("a barracks cancelled as it starts", run_barracks))
     return trials
 
 
-def _part_built(game: _Game, purse: Callable[[], list[int]], threshold: float, trial: Trial) -> None:
-    """Have an SCV put up a supply depot, and cancel it once it stands `threshold` of the way up."""
+def _part_built(
+    game: _Game,
+    purse: Callable[[], list[int]],
+    structure_type: UnitTypeId,
+    build_ability: AbilityId,
+    threshold: float,
+    trial: Trial,
+) -> None:
+    """Have an SCV put up a `structure_type` with `build_ability`, and cancel it once it stands `threshold` of the way
+    up."""
     scv = next(iter(game.own(UnitTypeId.SCV)), None)
     if scv is None:
         trial.notes["class"] = "no SCV"
         return
 
     def standing() -> raw_pb2.Unit | None:
-        """The depot going up, once its progress is at least `threshold` and it is not finished."""
+        """The structure going up, once its progress is at least `threshold` and it is not finished."""
         return next(
             (
                 unit
                 for unit in game.units.values()
                 if unit.alliance == _OWN
-                and unit.unit_type == UnitTypeId.SUPPLY_DEPOT.game_id
+                and unit.unit_type == structure_type.game_id
                 and 0 < unit.build_progress < 1
                 and unit.build_progress >= threshold
             ),
@@ -2556,7 +2574,7 @@ def _part_built(game: _Game, purse: Callable[[], list[int]], threshold: float, t
     # The game answers `Success` to a placement it will not take and refuses it by action error a step later, so spots
     # are tried until one is built on.
     for attempt in range(3):
-        given.append(game.order(AbilityId.SCV_BUILD_SUPPLY_DEPOT, [scv], game.spot(game.toward(12 + 4 * attempt), 3)))
+        given.append(game.order(build_ability, [scv], game.spot(game.toward(12 + 4 * attempt), 3)))
         if attempt == 0:
             game.turn(2)
             spent.append(purse())

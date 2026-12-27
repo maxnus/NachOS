@@ -201,9 +201,10 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
 - A cancel's refund follows a fixed rule and does not depend on progress: all of a train or a research, three
   quarters of a morph, an add-on or a structure going up, rounded up. Seen at real prices, as the jump in the bank
   over the observation the cancel landed in: an SCV 50 of 50 and a research 100/100 of 100/100; an orbital command
-  113 of 150, a planetary fortress 113/113 of 150/150, a tech lab 38/19 of 50/25, and a supply depot 75 of 100. An
-  orbital cancelled 400 steps into its morph refunds the same 113 as one cancelled 40 steps in, and a depot
-  cancelled half way up the same 75 as one barely started (tool `sweep_orders`).
+  113 of 150, a planetary fortress 113/113 of 150/150, a tech lab 38/19 of 50/25, and of structures going up a supply
+  depot 75 of 100, an engineering bay 94 of 125 and a barracks 113 of 150. An orbital cancelled 400 steps into its
+  morph refunds the same 113 as one cancelled 40 steps in, and a depot cancelled half way up the same 75 as one
+  barely started (tool `sweep_orders`).
 - A cancelled SCV refunds its 50 minerals by the next observation, whether half made or only queued, and the refund
   pays for nothing sent in the same step, to the same structure or another. With 5 minerals, a cancel and then an
   SCV to a command center: the SCV is refused `NotEnoughMinerals`, and a step later the 55 the cancel leaves pay for

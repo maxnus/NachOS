@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, final
 
 import numpy as np
 
-from sc2nachos.extensions.planner._milp import RowExpression, VariableBlock
+from sc2nachos.extensions.planner._milp import FloatArray, RowExpression, VariableBlock
 from sc2nachos.extensions.planner._time_grid import SECONDS_TOLERANCE
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.state import Supply
@@ -17,7 +17,7 @@ from sc2nachos.units import UnitType
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._mule_income import MuleIncome
     from sc2nachos.extensions.planner._plan_inputs import PlannedExpansion
-    from sc2nachos.extensions.planner._plan_variables import PlanVariables, WorkerTier
+    from sc2nachos.extensions.planner._plan_variables import PlanVariables, UnitUnderWay, WorkerTier
 
 
 @final
@@ -127,7 +127,7 @@ class PlanConstraints:
         """Miners, collectors and each builder's share of an interval at most the SCVs alive at its start; with no
         walks, the builders counted whole where an interval is shorter than every build; and the workers that start to
         mine or to collect held at what the miners and collectors rise by. The builder of a structure the plan cancels
-        is free from the plan's start."""
+        is away for its walk back alone."""
         variables = self._variables
         walks = variables.builder_walks
         intervals = variables.interval_count
@@ -141,13 +141,13 @@ class PlanConstraints:
                 variables.busy_seconds(index, before=walk_there, after=away_after) / variables.interval_seconds[:, None]
             )
             variables.add_starts_to(builders, index, busy_fraction)
-        builders_under_way = [
-            (unit_under_way, variables.busy_seconds_until(unit_under_way.builder_free_after_seconds))
-            for unit_under_way in variables.units_under_way
-            if unit_under_way.builder_free_after_seconds is not None
-        ]
-        for unit_under_way, busy_seconds in builders_under_way:
-            unit_under_way.add_to(builders, busy_seconds / variables.interval_seconds)
+        busy_seconds_of_builders = self._busy_seconds_of_builders_under_way()
+        for unit_under_way, if_kept, if_cancelled in busy_seconds_of_builders:
+            unit_under_way.add_amount_to(
+                builders,
+                if_kept=if_kept / variables.interval_seconds,
+                if_cancelled=if_cancelled / variables.interval_seconds,
+            )
         self._constrain_work_starts()
         workers = variables.count_alive(UnitTypeId.SCV, at_end=False)
         working_or_building = RowExpression(intervals)
@@ -163,10 +163,30 @@ class PlanConstraints:
         for index, _ in built:
             is_busy = (variables.busy_seconds(index) > SECONDS_TOLERANCE).astype(float)
             variables.add_starts_to(builders_whole, index, is_busy)
-        for unit_under_way, busy_seconds in builders_under_way:
-            is_busy = (busy_seconds > SECONDS_TOLERANCE).astype(float)
-            unit_under_way.add_to(builders_whole, is_busy)
+        for unit_under_way, if_kept, if_cancelled in busy_seconds_of_builders:
+            unit_under_way.add_amount_to(
+                builders_whole,
+                if_kept=(if_kept > SECONDS_TOLERANCE).astype(float),
+                if_cancelled=(if_cancelled > SECONDS_TOLERANCE).astype(float),
+            )
         self._constrain_at_most(builders_whole.selected_rows(short_and_whole), workers.selected_rows(short_and_whole))
+
+    def _busy_seconds_of_builders_under_way(self) -> list[tuple[UnitUnderWay, FloatArray, FloatArray]]:
+        """Each structure under way that a worker builds, with the seconds of each interval its builder is away if the
+        plan keeps it and if the plan cancels it: until the structure is done and the worker has walked back, or for
+        the walk back alone, each less the economy's `initial_harvest_delay`, which the worker pays as it starts
+        work."""
+        variables = self._variables
+        busy_seconds_of_builders: list[tuple[UnitUnderWay, FloatArray, FloatArray]] = []
+        for unit_under_way in variables.units_under_way:
+            if unit_under_way.worker_build is None:
+                continue
+
+            away_after = variables.builder_walks.seconds_away_after(unit_under_way.unit_type)
+            if_kept = variables.busy_seconds_until(unit_under_way.done_after_seconds + away_after)
+            if_cancelled = variables.busy_seconds_until(away_after)
+            busy_seconds_of_builders.append((unit_under_way, if_kept, if_cancelled))
+        return busy_seconds_of_builders
 
     def _constrain_work_starts(self) -> None:
         """Hold the workers that start to mine or to collect in each interval at no fewer than those of each tier rise
@@ -234,9 +254,9 @@ class PlanConstraints:
             if item.supply_provided:
                 cap.add_expression(variables.starts_done(index, at_end=False), item.supply_provided)
         for unit_under_way in variables.units_under_way:
-            if provided := inputs.model.unit_items[unit_under_way.unit_type].supply_provided:
+            if provided := unit_under_way.item.supply_provided:
                 is_done = variables.done_by(unit_under_way.done_after_seconds, at_end=False)
-                unit_under_way.add_to(cap, provided * is_done)
+                unit_under_way.add_amount_to(cap, if_kept=provided * is_done)
         self._constrain_at_most(used, cap, most_used=Supply.LIMIT)
         limit = RowExpression(intervals)
         limit.constant += Supply.LIMIT
@@ -328,7 +348,7 @@ class PlanConstraints:
             geysers.constant += inputs.state.free_geysers
             for unit_under_way in variables.units_under_way:
                 if unit_under_way.unit_type is UnitTypeId.REFINERY:
-                    unit_under_way.add_to(geysers, 0.0, amount_if_cancelled=1.0)
+                    unit_under_way.add_amount_to(geysers, if_kept=0.0, if_cancelled=1.0)
             self._constrain_at_most(variables.started_so_far(refinery), geysers)
         for index, item in enumerate(inputs.items):
             if item.upgrade is not None:
@@ -354,9 +374,9 @@ class PlanConstraints:
 
             done_after = unit_under_way.done_after_seconds
             fields_added = build.mineral_fields_added * variables.done_by(done_after + walk, at_end=False)
-            unit_under_way.add_to(fields, fields_added)
+            unit_under_way.add_amount_to(fields, if_kept=fields_added)
             geysers_added = build.geysers_added * variables.done_by(done_after, at_end=False)
-            unit_under_way.add_to(geysers, geysers_added)
+            unit_under_way.add_amount_to(geysers, if_kept=geysers_added)
         command_center = variables.item_index_by_unit_type.get(UnitTypeId.COMMAND_CENTER)
         if command_center is None:
             return fields, geysers
@@ -459,7 +479,7 @@ class PlanConstraints:
                 started.add_expression(variables.started_so_far(index))
             for unit_under_way in variables.units_under_way:
                 if unit_under_way.unit_type in taking_it:
-                    unit_under_way.add_to(started, 1.0)
+                    unit_under_way.add_amount_to(started, if_kept=1.0)
             if is_host:
                 started.constant += sum(inputs.state.units.get(add_on, 0) for add_on in taking_it)
             available = variables.made_since_start(source)

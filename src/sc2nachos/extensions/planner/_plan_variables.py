@@ -44,35 +44,39 @@ class UnitUnderWay:
 
     unit_type: UnitTypeId
     """The type it counts as."""
+    item: ProductionItem
+    """The model's item that makes a unit of its type."""
     done_after_seconds: float
     """The seconds from the plan's start until it is done: for a structure a worker builds, after any walk there."""
     worker_build: WorkerBuild | None
     """What the state says of it if a worker builds it, and `None` for a train, a morph or an add-on."""
-    builder_free_after_seconds: float | None
-    """The seconds from the plan's start until the worker that builds it, or walks to build it, is free again: after its
-    walk back, less the economy's `initial_harvest_delay`, which it pays as it starts work. `None` for what no worker
-    builds."""
-    is_cancelled: VariableBlock | None
-    """The variable of whether the plan cancels it as the plan starts, 1, or keeps it, 0. `None` for one the plan
-    cannot cancel."""
+    cancelled_variable: VariableBlock | None
+    """The variable that is 1 if the plan cancels it at the plan's start and 0 if the plan keeps it. `None` for one the
+    plan cannot cancel."""
 
-    def add_to(
+    @property
+    def is_cancellable(self) -> bool:
+        """Whether the plan may cancel it."""
+        return self.cancelled_variable is not None
+
+    def add_amount_to(
         self,
         expression: RowExpression,
-        amount_if_kept: FloatArray | float,
         *,
-        amount_if_cancelled: FloatArray | float = 0.0,
+        if_kept: FloatArray | float,
+        if_cancelled: FloatArray | float = 0.0,
     ) -> None:
-        """Add to each row of `expression` its `amount_if_kept` if the plan keeps this unit, and its
-        `amount_if_cancelled` if the plan cancels it, each one number or one a row.
+        """Add to `expression` what this unit brings: `if_kept` if the plan keeps the unit, and `if_cancelled` if it
+        cancels it. Each is one number for every row, or an array with a number for each row. A unit the plan cannot
+        cancel always brings `if_kept`.
 
         The constant takes the amount if kept, so it is what it would be if the plan could cancel nothing, and the
         variable of whether the unit is cancelled takes the difference."""
-        if_kept = np.broadcast_to(np.asarray(amount_if_kept, dtype=float), (expression.row_count,))
-        expression.constant += if_kept
-        if self.is_cancelled is not None:
-            if_cancelled = np.broadcast_to(np.asarray(amount_if_cancelled, dtype=float), (expression.row_count,))
-            expression.add_coefficients(self.is_cancelled, (if_cancelled - if_kept)[:, None])
+        amount_if_kept = np.broadcast_to(np.asarray(if_kept, dtype=float), (expression.row_count,))
+        expression.constant += amount_if_kept
+        if self.cancelled_variable is not None:
+            amount_if_cancelled = np.broadcast_to(np.asarray(if_cancelled, dtype=float), (expression.row_count,))
+            expression.add_coefficients(self.cancelled_variable, (amount_if_cancelled - amount_if_kept)[:, None])
 
 
 @final
@@ -210,32 +214,34 @@ class PlanVariables:
         Raises `ValueError` for a unit in production of a type that is no item of the model's."""
         inputs = self.inputs
         state = inputs.state
-        for in_production in (*state.unit_completions, *state.worker_builds):
-            if in_production.unit_type not in inputs.model.unit_items:
+        unit_items = inputs.model.unit_items
+        for completion_or_build in (*state.unit_completions, *state.worker_builds):
+            if completion_or_build.unit_type not in unit_items:
                 raise ValueError(
-                    f"the state holds a {in_production.unit_type.name} in production, which the planner cannot make "
-                    "for Terran"
+                    f"the state holds a {completion_or_build.unit_type.name} in production, which the planner cannot "
+                    "make for Terran"
                 )
         units_under_way = [
             UnitUnderWay(
                 unit_type=completion.unit_type,
+                item=unit_items[completion.unit_type],
                 done_after_seconds=completion.time_left.seconds,
                 worker_build=None,
-                builder_free_after_seconds=None,
-                is_cancelled=None,
+                cancelled_variable=None,
             )
             for completion in state.unit_completions
         ]
         for build in state.worker_builds:
-            done_after = self.builder_walks.seconds_until_built(build)
             is_cancellable = build.unit_id is not None and build.unit_type in inputs.cancellable_types
             units_under_way.append(
                 UnitUnderWay(
                     unit_type=build.unit_type,
-                    done_after_seconds=done_after,
+                    item=unit_items[build.unit_type],
+                    done_after_seconds=self.builder_walks.seconds_until_built(build),
                     worker_build=build,
-                    builder_free_after_seconds=done_after + self.builder_walks.seconds_away_after(build.unit_type),
-                    is_cancelled=self.program.add_variables(1, upper=1.0, integral=True) if is_cancellable else None,
+                    cancelled_variable=(
+                        self.program.add_variables(1, upper=1.0, integral=True) if is_cancellable else None
+                    ),
                 )
             )
         return tuple(units_under_way)
@@ -370,7 +376,7 @@ class PlanVariables:
             geysers_of_planned_expansions = sum(base.geysers for base in planned_expansions)
             geysers_coming = geysers_of_planned_expansions + sum(build.geysers_added for build in state.worker_builds)
             geysers_of_cancellable_refineries = sum(
-                unit_under_way.unit_type is UnitTypeId.REFINERY and unit_under_way.is_cancelled is not None
+                unit_under_way.unit_type is UnitTypeId.REFINERY and unit_under_way.is_cancellable
                 for unit_under_way in self.units_under_way
             )
             most = float(state.free_geysers + geysers_coming + geysers_of_cancellable_refineries)
@@ -416,10 +422,10 @@ class PlanVariables:
         all in the first, as the plan starts."""
         refunds = RowExpression(self.interval_count)
         for unit_under_way in self.units_under_way:
-            refund = self.inputs.model.unit_items[unit_under_way.unit_type].cancel_refund
+            refund = unit_under_way.item.cancel_refund
             in_first_interval = np.zeros(self.interval_count)
             in_first_interval[0] = refund.minerals if is_minerals else refund.vespene
-            unit_under_way.add_to(refunds, 0.0, amount_if_cancelled=in_first_interval)
+            unit_under_way.add_amount_to(refunds, if_kept=0.0, if_cancelled=in_first_interval)
         return refunds
 
     def started_so_far(self, index: int) -> RowExpression:
@@ -468,9 +474,9 @@ class PlanVariables:
         for unit_under_way in self.units_under_way:
             is_done = self.done_by(unit_under_way.done_after_seconds, at_end=at_end)
             if unit_under_way.unit_type is unit_type:
-                unit_under_way.add_to(count, is_done)
-            elif inputs.model.unit_items[unit_under_way.unit_type].morphed_from is unit_type:
-                unit_under_way.add_to(count, -is_done)
+                unit_under_way.add_amount_to(count, if_kept=is_done)
+            elif unit_under_way.item.morphed_from is unit_type:
+                unit_under_way.add_amount_to(count, if_kept=-is_done)
         for index, item in enumerate(inputs.items):
             if item.unit_type is unit_type:
                 count.add_expression(self.starts_done(index, at_end=at_end))
@@ -485,7 +491,7 @@ class PlanVariables:
         for unit_under_way in self.units_under_way:
             if unit_under_way.unit_type is unit_type:
                 is_done = self.done_by(unit_under_way.done_after_seconds, at_end=False)
-                unit_under_way.add_to(made, is_done)
+                unit_under_way.add_amount_to(made, if_kept=is_done)
         if (index := self.item_index_by_unit_type.get(unit_type)) is not None:
             made.add_expression(self.starts_done(index, at_end=False))
         return made

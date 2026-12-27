@@ -237,7 +237,7 @@ def _mid_game_states_with_structures_going_up() -> dict[str, PlannerState]:
     """The states of `_mid_game_states`, each with three structures going up that have an SCV and a unit id: at 3:00 a
     supply depot, a barracks and an engineering bay, and at 6:00 an armory, a factory and a command center at a full
     base. The reward of `replans` values none of them, and needs the factory for its medivacs."""
-    seconds_left_of_structures = {
+    seconds_left_by_structure = {
         "3:00": {UnitTypeId.SUPPLY_DEPOT: 13.0, UnitTypeId.BARRACKS: 30.0, UnitTypeId.ENGINEERING_BAY: 20.0},
         "6:00": {UnitTypeId.ARMORY: 40.0, UnitTypeId.FACTORY: 25.0, UnitTypeId.COMMAND_CENTER: 60.0},
     }
@@ -252,7 +252,7 @@ def _mid_game_states_with_structures_going_up() -> dict[str, PlannerState]:
                 geysers_added=2 if unit_type is UnitTypeId.COMMAND_CENTER else 0,
                 unit_id=unit_id,
             )
-            for unit_id, (unit_type, seconds_left) in enumerate(seconds_left_of_structures[name].items(), start=1)
+            for unit_id, (unit_type, seconds_left) in enumerate(seconds_left_by_structure[name].items(), start=1)
         )
         states[name] = dataclasses.replace(state, worker_builds=worker_builds)
     return states
@@ -420,10 +420,10 @@ def _half_life_label(half_life: GameTime | None) -> str:
 
 
 _CASE_RUNNERS: Mapping[str, Callable[..., None]] = {
-    "cancellations": _run_cancellations,
     "reference": _run_reference,
     "replans": _run_replans,
     "items": _run_items,
+    "cancellations": _run_cancellations,
 }
 
 
