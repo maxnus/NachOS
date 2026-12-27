@@ -70,8 +70,9 @@ class PlanConstraints:
         variables.program.add_constraints(excess, upper=limit)
 
     def _constrain_resources(self) -> None:
-        """Each interval's stock of minerals and vespene: the stock before, plus what was mined, less what started; and
-        what starts paid from the stock at the interval's start and the spendable fraction of its income."""
+        """Each interval's stock of minerals and vespene: the stock before, plus what was mined and what came back for
+        what the plan cancels, less what started; and what starts paid from the stock at the interval's start, what
+        came back and the spendable fraction of the interval's income."""
         variables = self._variables
         spendable_seconds = variables.inputs.spendable_income_fraction * variables.interval_seconds
         intervals = variables.interval_count
@@ -88,10 +89,13 @@ class PlanConstraints:
             flow.add_coefficients(stock, np.eye(intervals, intervals + 1, k=1) - np.eye(intervals, intervals + 1))
             flow.add_expression(income, -variables.interval_seconds)
             flow.add_expression(spent)
+            refunds = variables.refunds_in_interval(is_minerals=is_minerals)
+            flow.add_expression(refunds, -1.0)
             variables.program.add_constraints(flow, lower=0.0, upper=0.0)
             paid = RowExpression(intervals)
             paid.add_coefficients(stock, np.eye(intervals, intervals + 1))
             paid.add_expression(income, spendable_seconds)
+            paid.add_expression(refunds)
             paid.add_expression(spent, -1.0)
             variables.program.add_constraints(paid, lower=0.0)
 
@@ -122,7 +126,8 @@ class PlanConstraints:
     def _constrain_workers(self) -> None:
         """Miners, collectors and each builder's share of an interval at most the SCVs alive at its start; with no
         walks, the builders counted whole where an interval is shorter than every build; and the workers that start to
-        mine or to collect held at what the miners and collectors rise by."""
+        mine or to collect held at what the miners and collectors rise by. The builder of a structure the plan cancels
+        is free from the plan's start."""
         variables = self._variables
         walks = variables.builder_walks
         intervals = variables.interval_count
@@ -136,8 +141,13 @@ class PlanConstraints:
                 variables.busy_seconds(index, before=walk_there, after=away_after) / variables.interval_seconds[:, None]
             )
             variables.add_starts_to(builders, index, busy_fraction)
-        for free_after in variables.builders_free_after:
-            builders.constant += variables.busy_seconds_until(free_after) / variables.interval_seconds
+        builders_under_way = [
+            (unit_under_way, variables.busy_seconds_until(unit_under_way.builder_free_after_seconds))
+            for unit_under_way in variables.units_under_way
+            if unit_under_way.builder_free_after_seconds is not None
+        ]
+        for unit_under_way, busy_seconds in builders_under_way:
+            variables.add_unit_under_way_to(builders, unit_under_way, busy_seconds / variables.interval_seconds)
         self._constrain_work_starts()
         workers = variables.count_alive(UnitTypeId.SCV, at_end=False)
         working_or_building = RowExpression(intervals)
@@ -153,21 +163,23 @@ class PlanConstraints:
         for index, _ in built:
             is_busy = (variables.busy_seconds(index) > SECONDS_TOLERANCE).astype(float)
             variables.add_starts_to(builders_whole, index, is_busy)
-        for free_after in variables.builders_free_after:
-            builders_whole.constant += variables.busy_seconds_until(free_after) > SECONDS_TOLERANCE
+        for unit_under_way, busy_seconds in builders_under_way:
+            is_busy = (busy_seconds > SECONDS_TOLERANCE).astype(float)
+            variables.add_unit_under_way_to(builders_whole, unit_under_way, is_busy)
         self._constrain_at_most(builders_whole.selected_rows(short_and_whole), workers.selected_rows(short_and_whole))
 
     def _constrain_work_starts(self) -> None:
         """Hold the workers that start to mine or to collect in each interval at no fewer than those of each tier rise
         by: over those of the interval before, or over those of the state, where every SCV that neither collects nor
-        builds mines. A builder back from its structure is one of them, at minerals or vespene alike."""
+        builds mines. A builder back from its structure is one of them, at minerals or vespene alike, and so is the
+        builder of a structure the plan cancels."""
         variables = self._variables
         if not variables.workers.started_mining and not variables.workers.started_collecting:
             return
 
         state = variables.inputs.state
         collecting_now = float(state.vespene_collectors)
-        building_now = len(variables.builders_free_after)
+        building_now = len(state.worker_builds)
         mining_now = max(state.units.get(UnitTypeId.SCV, 0) - collecting_now - building_now, 0.0)
         self._hold_starts_at_rises(
             variables.workers.collecting,
@@ -221,9 +233,10 @@ class PlanConstraints:
                 used.add_expression(variables.started_so_far(index), item.cost.supply)
             if item.supply_provided:
                 cap.add_expression(variables.starts_done(index, at_end=False), item.supply_provided)
-        for completion_type, seconds in variables.unit_completion_seconds:
-            if provided := inputs.model.unit_items[completion_type].supply_provided:
-                cap.constant += provided * variables.done_by(seconds, at_end=False)
+        for unit_under_way in variables.units_under_way:
+            if provided := inputs.model.unit_items[unit_under_way.unit_type].supply_provided:
+                is_done = variables.done_by(unit_under_way.done_after_seconds, at_end=False)
+                variables.add_unit_under_way_to(cap, unit_under_way, provided * is_done)
         self._constrain_at_most(used, cap, most_used=Supply.LIMIT)
         limit = RowExpression(intervals)
         limit.constant += Supply.LIMIT
@@ -285,7 +298,8 @@ class PlanConstraints:
     def _constrain_counts(self) -> None:
         """What the game's counts bound: workers at the fields and refineries there are, the state's fields until each
         runs out, each tier its share of each, an add-on a host, a morph a townhall, an item its limit of starts, a
-        refinery a geyser, and an upgrade once."""
+        refinery a geyser, and an upgrade once. A refinery the plan cancels leaves its geyser free from the plan's
+        start."""
         variables = self._variables
         inputs = variables.inputs
         intervals = variables.interval_count
@@ -312,6 +326,9 @@ class PlanConstraints:
             )
         if (refinery := variables.item_index_by_unit_type.get(UnitTypeId.REFINERY)) is not None:
             geysers.constant += inputs.state.free_geysers
+            for unit_under_way in variables.units_under_way:
+                if unit_under_way.unit_type is UnitTypeId.REFINERY:
+                    variables.add_unit_under_way_to(geysers, unit_under_way, 0.0, amount_if_cancelled=1.0)
             self._constrain_at_most(variables.started_so_far(refinery), geysers)
         for index, item in enumerate(inputs.items):
             if item.upgrade is not None:
@@ -319,9 +336,10 @@ class PlanConstraints:
 
     def _fields_and_geysers_of_planned_expansions(self) -> tuple[RowExpression, RowExpression]:
         """The mineral fields and the geysers that the townhalls done since the plan's start bring by each interval's
-        start. One in production brings what the state says of it, from when it is done. Of those the plan starts, the
-        first done brings the first planned expansion's, and so on. A townhall's fields count only from the economy's
-        `new_base_walk_time` after it is done: of expansions that bring different fields, the fewest any brings.
+        start. One in production that the plan keeps brings what the state says of it, from when it is done. Of those
+        the plan starts, the first done brings the first planned expansion's, and so on. A townhall's fields count only
+        from the economy's `new_base_walk_time` after it is done: of expansions that bring different fields, the fewest
+        any brings.
 
         Expansions that all bring the same take no variable."""
         variables = self._variables
@@ -329,10 +347,16 @@ class PlanConstraints:
         walk = variables.inputs.economy.new_base_walk_time.seconds
         fields = RowExpression(intervals)
         geysers = RowExpression(intervals)
-        for build in variables.inputs.state.worker_builds:
-            done_after = variables.builder_walks.seconds_until_built(build)
-            fields.constant += build.mineral_fields_added * variables.done_by(done_after + walk, at_end=False)
-            geysers.constant += build.geysers_added * variables.done_by(done_after, at_end=False)
+        for unit_under_way in variables.units_under_way:
+            build = unit_under_way.worker_build
+            if build is None:
+                continue
+
+            done_after = unit_under_way.done_after_seconds
+            fields_added = build.mineral_fields_added * variables.done_by(done_after + walk, at_end=False)
+            variables.add_unit_under_way_to(fields, unit_under_way, fields_added)
+            geysers_added = build.geysers_added * variables.done_by(done_after, at_end=False)
+            variables.add_unit_under_way_to(geysers, unit_under_way, geysers_added)
         command_center = variables.item_index_by_unit_type.get(UnitTypeId.COMMAND_CENTER)
         if command_center is None:
             return fields, geysers
@@ -433,7 +457,9 @@ class PlanConstraints:
             started = RowExpression(variables.interval_count)
             for index in indices:
                 started.add_expression(variables.started_so_far(index))
-            started.constant += sum(unit_type in taking_it for unit_type, _ in variables.unit_completion_seconds)
+            for unit_under_way in variables.units_under_way:
+                if unit_under_way.unit_type in taking_it:
+                    variables.add_unit_under_way_to(started, unit_under_way, 1.0)
             if is_host:
                 started.constant += sum(inputs.state.units.get(add_on, 0) for add_on in taking_it)
             available = variables.made_since_start(source)

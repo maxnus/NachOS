@@ -174,6 +174,7 @@ class TestPlan:
             economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
             expected_losses={},
             start_limits={},
+            cancellable_types=(),
             planned_expansions=(),
         ).linear_program
         size = plan_of_scvs_from_30_seconds.solve_report.program_size

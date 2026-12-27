@@ -87,6 +87,50 @@ class PlanItem:
 
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
+class PlanCancellation:
+    """One structure going up that a plan cancels as it starts, for what that gives back."""
+
+    product: UnitTypeId
+    """The unit type of the structure, as the type it counts as."""
+    kind: ProductionKind
+    """How it is made, which says what a bot commands to cancel it: a structure a worker builds."""
+    time_left: GameTime
+    """The building it had left when the plan was made."""
+    refund: Resources
+    """The minerals and vespene the plan counts on getting back for it, as the plan starts."""
+    unit_id: int
+    """The `Unit.id` of the structure, as the planner's state held it."""
+
+    def to_string(self) -> str:
+        """What it cancels and how much building that had left, for a log: `"cancel BARRACKS with 0:27 left"`."""
+        return f"cancel {self.product.name} with {self.time_left.to_string(0)} left"
+
+    def to_dict(self) -> dict[str, Any]:
+        """The cancellation as a dict that `json` writes, as `BuildPlan.to_dict` holds it: its product by its member's
+        name, and its time in steps."""
+        return {
+            "product": self.product.name,
+            "kind": self.kind.value,
+            "time_left": self.time_left.steps,
+            "refund": [self.refund.minerals, self.refund.vespene],
+            "unit_id": self.unit_id,
+        }
+
+    @classmethod
+    def from_dict(cls, cancellation_dict: Mapping[str, Any]) -> PlanCancellation:
+        """The cancellation that `to_dict` gave `cancellation_dict` for. Raises `KeyError` for a product this NachOS
+        has no member for, or for a dict that lacks a field, and `ValueError` for a kind this NachOS does not have."""
+        return cls(
+            product=UnitTypeId[cancellation_dict["product"]],
+            kind=ProductionKind(cancellation_dict["kind"]),
+            time_left=GameTime(steps=cancellation_dict["time_left"]),
+            refund=Resources(*cancellation_dict["refund"]),
+            unit_id=cancellation_dict["unit_id"],
+        )
+
+
+@final
+@dataclass(frozen=True, slots=True, kw_only=True)
 class PlanMoment:
     """What the planner expects at one game time. A plan holds one for each edge of its grid: the first is the state
     it planned from, and the last is at the horizon."""
@@ -258,6 +302,10 @@ class BuildPlan:
     """What the plan is worth by the `Reward` it was planned for: what the solver made as large as it could."""
     solve_report: SolveReport
     """What the solver says of the solve: how near the best the plan is proven, and how long it took."""
+    cancellations: tuple[PlanCancellation, ...] = ()
+    """The structures going up that the plan cancels as it starts, for a bot to cancel: none unless the plan was asked
+    for with `cancellable_types`. The plan counts what each gives back from its start, and no longer counts the
+    structure."""
 
     def __post_init__(self) -> None:
         self._validate()
@@ -270,7 +318,8 @@ class BuildPlan:
     def to_string(self) -> str:
         """The plan as text, for a log: a line that says from when to when it runs, what it is worth and how the solve
         ended, a line for each item as `PlanItem.to_string` writes it, and a line with the units expected at the
-        horizon, those of none left out.
+        horizon, those of none left out. A plan that cancels a structure has a line for each before its items, as
+        `PlanCancellation.to_string` writes it.
 
         ```
         plan from 0:00 to 5:00, reward 2981.9, proven the best in 1.62 s
@@ -293,6 +342,7 @@ class BuildPlan:
         return "\n".join(
             (
                 f"plan from {self.time.to_string(0)} to {horizon.time.to_string(0)}, reward {self.reward:.1f}, {solve}",
+                *(cancellation.to_string() for cancellation in self.cancellations),
                 *(item.to_string() for item in self.items),
                 f"at {horizon.time.to_string(0)}: {units}",
             )
@@ -321,6 +371,7 @@ class BuildPlan:
             "time": self.time.steps,
             "reward": self.reward,
             "solve_report": self.solve_report.to_dict(),
+            "cancellations": [cancellation.to_dict() for cancellation in self.cancellations],
             "items": [item.to_dict() for item in self.items],
             "moments": [moment.to_dict() for moment in moments],
             "intervals": [
@@ -355,18 +406,22 @@ class BuildPlan:
                 intervals=intervals,
                 reward=plan_dict["reward"],
                 solve_report=SolveReport.from_dict(plan_dict["solve_report"]),
+                # A plan written before plans could cancel holds none.
+                cancellations=tuple(
+                    PlanCancellation.from_dict(cancellation) for cancellation in plan_dict.get("cancellations", ())
+                ),
             )
         except (KeyError, TypeError, AttributeError, ValueError) as error:
             raise ValueError(f"a plan that cannot be read: {error!r}") from error
 
     def to_file(self, path: Path | str) -> None:
-        """Write the plan to `path` as JSON, which `from_file` reads back: what `to_dict` gives, an item and a moment
-        each on a line.
+        """Write the plan to `path` as JSON, which `from_file` reads back: what `to_dict` gives, a cancellation, an item
+        and a moment each on a line.
 
         Raises `ValueError` as `to_dict` does, and `OSError` as writing a file does.
         """
         parts = {
-            name: _json_array_with_a_line_each(part) if name in ("items", "moments", "intervals") else json.dumps(part)
+            name: _json_array_with_a_line_each(part) if isinstance(part, list) and part else json.dumps(part)
             for name, part in self.to_dict().items()
         }
         text = "{\n" + ",\n".join(f'"{name}": {part}' for name, part in parts.items()) + "\n}\n"

@@ -6,7 +6,14 @@ from typing import TYPE_CHECKING, final
 
 import numpy as np
 
-from sc2nachos.extensions.planner._build_plan import BuildPlan, PlanInterval, PlanItem, PlanMoment, SolveReport
+from sc2nachos.extensions.planner._build_plan import (
+    BuildPlan,
+    PlanCancellation,
+    PlanInterval,
+    PlanItem,
+    PlanMoment,
+    SolveReport,
+)
 from sc2nachos.extensions.planner._mule_income import MuleIncome
 from sc2nachos.extensions.planner._plan_constraints import PlanConstraints
 from sc2nachos.extensions.planner._plan_reward import PlanReward
@@ -87,7 +94,30 @@ class PlanProgram:
                 program_size=self._variables.program.size,
                 presolved_program_size=solver_result.presolved_size,
             ),
+            cancellations=self._planned_cancellations(solver_result.values),
         )
+
+    def _planned_cancellations(self, values: FloatArray) -> tuple[PlanCancellation, ...]:
+        """Each structure going up that the plan cancels, in the state's order."""
+        variables = self._variables
+        cancellations: list[PlanCancellation] = []
+        for unit_under_way in variables.units_under_way:
+            build = unit_under_way.worker_build
+            if unit_under_way.is_cancelled is None or build is None or build.unit_id is None:
+                continue
+
+            if values[unit_under_way.is_cancelled.start] > 0.5:
+                item = variables.inputs.model.unit_items[unit_under_way.unit_type]
+                cancellations.append(
+                    PlanCancellation(
+                        product=unit_under_way.unit_type,
+                        kind=item.kind,
+                        time_left=build.time_left,
+                        refund=item.cancel_refund,
+                        unit_id=build.unit_id,
+                    )
+                )
+        return tuple(cancellations)
 
     def _planned_items(self, values: FloatArray) -> tuple[PlanItem, ...]:
         """Each item started, in order of start, those of one interval in the order of the items: of fractional starts,
@@ -139,7 +169,7 @@ class PlanProgram:
             np.concatenate([[0.0], np.cumsum(income.values_at(values) * variables.interval_seconds)])
             for income in incomes
         )
-        types_in_production = {completion_type for completion_type, _ in variables.unit_completion_seconds}
+        types_in_production = {unit_under_way.unit_type for unit_under_way in variables.units_under_way}
         unit_types = sorted(variables.item_index_by_unit_type.keys() | state.units.keys() | types_in_production)
         upgrades = sorted(state.upgrades | state.upgrade_completions.keys() | variables.item_index_by_upgrade.keys())
         # A row to each edge: the first interval's start, then every interval's end.

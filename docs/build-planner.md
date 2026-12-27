@@ -74,6 +74,15 @@ commands, refineries and add-ons.
 - **Not right after a command.** A plan starts from what the game shows, and a command takes an observation or two to
   show there. A plan made in between knows nothing of what was just commanded and makes it again. A bot plans once
   `planner.has_production_not_shown()` is false.
+- **Cancellations first.** A plan asked for with `cancellable_types`, `UnitType.Structure.type_ids` for every
+  structure, may give up a structure that is going up for the three quarters of its cost the game gives back
+  ([game behavior](reference/game-behavior/abilities-and-orders.md#cancels-and-refunds)): one the reward no longer
+  pays for, since the game went another way. `plan.cancellations` lists each with the `unit_id` of the structure. The
+  plan spends what they give back from its start, so a bot cancels them before it starts the plan's items, with
+  `api.units.own.with_ids(cancellation.unit_id).command(AbilityId.CANCEL)`. Every other structure going up the plan
+  counts on, so a bot sends an SCV to one that has none. A plan cancels what does not pay back within its horizon, as
+  it starts nothing that does not: on a reward of army units alone that is a command center going up, so such a bot
+  hands over the types without `UnitTypeId.COMMAND_CENTER`.
 - **Workers.** `plan.interval_at(api.time)` is the interval the game is in, `None` once the plan has run out, and its
   `collectors` how many workers the plan has collecting vespene now. A bot keeps that many at its refineries and has
   every other worker mine.
@@ -102,6 +111,7 @@ the bot's to read and change:
 | `economy` | An `EconomyModel`: what workers and MULEs bring in, how long a worker walks to build, and how long after a new base is done its fields can be mined. |
 | `expected_losses` | The units the bot is sure to lose shortly, how many of each type: a barracks about to fall. The plan starts without them. |
 | `start_limits` | The most a plan may start of a type, for what the bot will not make. |
+| `cancellable_types` | The unit types of which a plan may cancel a structure that is going up, none by default. |
 | `time_limit`, `node_limit`, `relative_gap` | When the solve may stop. A node limit gives the same plan on every machine, for tests and recorded games. |
 
 A plan for a natural about to fall, with its command center, its refineries and the barracks beside it. The state

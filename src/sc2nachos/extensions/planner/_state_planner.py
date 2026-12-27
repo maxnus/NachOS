@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from types import MappingProxyType
 from typing import TYPE_CHECKING, final
 
@@ -114,6 +114,7 @@ class StatePlanner:
         economy: EconomyModel = EconomyModel(),
         expected_losses: Mapping[UnitTypeId, int] = NO_EXPECTED_LOSSES,
         start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
+        cancellable_types: Collection[UnitTypeId] = (),
         planned_expansions: Sequence[PlannedExpansion] = (),
         time_limit: float | None = 3.0,
         node_limit: int | None = None,
@@ -142,6 +143,7 @@ class StatePlanner:
             economy=economy,
             expected_losses=expected_losses,
             start_limits=start_limits,
+            cancellable_types=cancellable_types,
             planned_expansions=planned_expansions,
         )
         return program.solve(
@@ -163,6 +165,7 @@ class StatePlanner:
         economy: EconomyModel,
         expected_losses: Mapping[UnitTypeId, int],
         start_limits: Mapping[UnitTypeId | UpgradeId, int],
+        cancellable_types: Collection[UnitTypeId],
         planned_expansions: Sequence[PlannedExpansion],
     ) -> PlanProgram:
         """The program of the plan `plan` solves for the same arguments, not yet solved.
@@ -181,6 +184,7 @@ class StatePlanner:
             reward=reward,
             economy=economy,
             start_limits=start_limits,
+            cancellable_types=frozenset(self._model.unit_type_counted_as(unit_type) for unit_type in cancellable_types),
             planned_expansions=planned_expansions,
             fluid_after_seconds=self._fluid_after_seconds_of(items, state=state, economy=economy),
             max_ignored_overrun_fraction=self._max_ignored_overrun_fraction,

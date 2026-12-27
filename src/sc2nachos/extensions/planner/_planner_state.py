@@ -55,6 +55,9 @@ class WorkerBuild:
     geysers_added: int = 0
     """The geysers it brings once done, each free for a gas building. For a townhall at an expansion, the expansion's
     geysers with no gas building on them; none for a townhall anywhere else, and for any other structure."""
+    unit_id: int | None = None
+    """The `Unit.id` of the structure, for one going up. `None` for one not begun, whose worker is on its way, and for
+    a state that does not say, as one made by hand. A plan cancels only a structure that has one."""
 
 
 @final

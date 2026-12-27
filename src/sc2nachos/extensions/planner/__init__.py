@@ -2,6 +2,7 @@
 
 from sc2nachos.extensions.planner._build_plan import (
     BuildPlan,
+    PlanCancellation,
     PlanDeviation,
     PlanInterval,
     PlanItem,
@@ -23,6 +24,7 @@ __all__ = [
     "WeightSegment",
     "EconomyModel",
     "GridSegment",
+    "PlanCancellation",
     "PlanDeviation",
     "PlanInterval",
     "PlanItem",

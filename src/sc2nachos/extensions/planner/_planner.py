@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import TYPE_CHECKING, final
 
 from sc2nachos.extensions.planner._economy_model import EconomyModel
@@ -106,6 +106,9 @@ class Planner:
       which it spends as any worker starting work does, at minerals or vespene alike.
     - A command center that morphs trains no SCV meanwhile. A reactor lets its host make two units at a time. A tech lab
       makes the units that need one, and researches by itself.
+    - A structure going up is done after the building it has left, and one with no SCV after an SCV has walked there.
+      One the plan cancels, of the `cancellable_types` handed to `plan_now`, gives back three quarters of its cost
+      as the plan starts, rounded up, and its SCV is free from then.
     - A new command center brings the mineral fields and the geysers of the next of the `expansions` handed to
       `plan_now`, its fields from the `EconomyModel`'s `new_base_walk_time` after it is done. With none, a plan starts
       no command center.
@@ -187,6 +190,7 @@ class Planner:
         economy: EconomyModel = EconomyModel(),
         expected_losses: Mapping[UnitTypeId, int] = NO_EXPECTED_LOSSES,
         start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
+        cancellable_types: Collection[UnitTypeId] = (),
         expansions: Sequence[Expansion] = (),
         time_limit: float | None = 3.0,
         node_limit: int | None = None,
@@ -213,6 +217,15 @@ class Planner:
         already in production. It is for what the bot will not make: a reactor it does not build, or an orbital command
         it does not morph. Two types that count as one unit take the lower of their limits, and a limit on something the
         plan would not make anyway does nothing.
+
+        `cancellable_types` is the unit types of which the plan may cancel a structure that is going up, none by
+        default: `UnitType.Structure.type_ids` for every structure. The plan cancels one where what that gives back is
+        worth more to the reward than the structure, and lists it in its `cancellations` for the bot to cancel. Every
+        other structure going up it counts on, so a bot sends an SCV to one that has none. A structure whose SCV is
+        still on its way is never cancelled, and a type that no worker builds does nothing. A cancelled refinery leaves
+        its geyser free for the plan, but a cancelled command center's expansion is free only for the next plan. A plan
+        cancels what pays back only after the horizon, as it starts no such thing: a command center going up, on a
+        reward of army units alone.
 
         `expansions` are the expansions the bot means to take next, from `api.expansions`, in the order it means to take
         them, without those already being built on. A plan starts at most that many command centers: the first brings
@@ -242,6 +255,7 @@ class Planner:
             economy=economy,
             expected_losses=expected_losses,
             start_limits=start_limits,
+            cancellable_types=cancellable_types,
             planned_expansions=self._state_reader.planned_expansions_of(expansions),
             time_limit=time_limit,
             node_limit=node_limit,

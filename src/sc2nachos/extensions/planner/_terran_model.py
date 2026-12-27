@@ -9,7 +9,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, final
 
 from sc2nachos.extensions.planner._production_kind import ProductionKind
-from sc2nachos.gamedata import Cost, Tech
+from sc2nachos.gamedata import Cost, Resources, Tech
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.match import Race
 from sc2nachos.units import UnitType
@@ -77,6 +77,15 @@ class ProductionItem:
     def build_seconds(self) -> float:
         """How long it takes, in seconds."""
         return self.cost.time.seconds
+
+    @property
+    def cancel_refund(self) -> Resources:
+        """The minerals and vespene the game gives back for one cancelled before it is done, whatever its progress: all
+        of a train or a research, and three quarters, rounded up, of a structure, an add-on or a morph (in game)."""
+        if self.kind in (ProductionKind.TRAIN, ProductionKind.RESEARCH):
+            return self.cost.resources
+
+        return Resources(math.ceil(0.75 * self.cost.minerals), math.ceil(0.75 * self.cost.vespene))
 
 
 @final

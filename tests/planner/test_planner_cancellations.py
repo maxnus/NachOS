@@ -1,0 +1,311 @@
+"""The build planner's cancellations: the structures going up that a plan gives up for what they give back."""
+
+import dataclasses
+import json
+
+import pytest
+
+from planner_support import (
+    GAME_DATA,
+    NODE_LIMIT,
+    TERRAN_MODEL,
+    make_best_plan,
+    make_game_start_state,
+    make_main_base_game,
+    make_main_base_observation,
+    start_seconds,
+)
+from sc2nachos import Api, GameTime, Resources
+from sc2nachos.events import TurnEvent
+from sc2nachos.extensions.planner import (
+    BuildPlan,
+    EconomyModel,
+    PlanCancellation,
+    Planner,
+    PlannerState,
+    ProductionKind,
+    Reward,
+    StatePlanner,
+    WorkerBuild,
+)
+from sc2nachos.ids import UnitTypeId, UpgradeId
+from sc2nachos.units import UnitType
+from support import make_observation, make_unit
+
+_SCV_REWARD = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
+
+
+_MARINE_REWARD = Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None)
+
+
+def _make_state_of_one_scv_building(
+    build: WorkerBuild, *, minerals: float = 0.0, mineral_fields: int = 0, barracks: int = 0
+) -> PlannerState:
+    """A state of a command center, `barracks` barracks and one SCV, which builds `build`, with `minerals` in stock and
+    `mineral_fields` fields to mine: by default it has nothing and brings in nothing, so what its plan spends, a
+    cancelled structure gave back."""
+    return make_game_start_state(
+        minerals=minerals,
+        supply_used=1.0,
+        units={UnitTypeId.SCV: 1, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.BARRACKS: barracks},
+        mineral_fields=mineral_fields,
+        free_geysers=0,
+        worker_builds=(build,),
+    )
+
+
+_BARRACKS_GOING_UP = WorkerBuild(
+    unit_type=UnitTypeId.BARRACKS, time_left=GameTime(seconds=40), builder_walks_there=False, unit_id=7
+)
+
+
+class TestCancellations:
+    def test_a_plan_cancels_a_structure_going_up_where_what_it_gives_back_is_worth_more(self) -> None:
+        """A barracks gives back 113 of its 150 minerals, which pay for two SCVs: the first starts with the plan."""
+        state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP)
+
+        plan = make_best_plan(state, _SCV_REWARD, horizon_seconds=30, cancellable_types=[UnitTypeId.BARRACKS])
+
+        assert plan.cancellations == (
+            PlanCancellation(
+                product=UnitTypeId.BARRACKS,
+                kind=ProductionKind.BUILD,
+                time_left=GameTime(seconds=40),
+                refund=Resources(113, 0),
+                unit_id=7,
+            ),
+        )
+        assert start_seconds(plan, UnitTypeId.SCV) == [0.0, 12.0]
+        assert plan.intervals[0].end.resources.minerals == pytest.approx(63.0)
+
+    def test_a_plan_keeps_a_structure_that_is_worth_more_than_what_it_gives_back(self) -> None:
+        state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP, minerals=50.0)
+
+        plan = make_best_plan(state, _MARINE_REWARD, horizon_seconds=70, cancellable_types=[UnitTypeId.BARRACKS])
+
+        assert plan.cancellations == ()
+        assert start_seconds(plan, UnitTypeId.MARINE) == [40.0]
+
+    def test_a_plan_cancels_nothing_by_default(self) -> None:
+        state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP)
+
+        plan = make_best_plan(state, _SCV_REWARD, horizon_seconds=30)
+
+        assert plan.cancellations == ()
+        assert start_seconds(plan, UnitTypeId.SCV) == []
+
+    def test_only_a_structure_of_a_cancellable_type_is_cancelled(self) -> None:
+        state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP)
+
+        plan = make_best_plan(state, _SCV_REWARD, horizon_seconds=30, cancellable_types=[UnitTypeId.SUPPLY_DEPOT])
+
+        assert plan.cancellations == ()
+
+    def test_a_structure_whose_scv_is_on_its_way_is_not_cancelled(self) -> None:
+        """Such a structure has no unit yet, so the state holds no id for it."""
+        not_begun = WorkerBuild(unit_type=UnitTypeId.BARRACKS, time_left=GameTime(seconds=46), builder_walks_there=True)
+        state = _make_state_of_one_scv_building(not_begun)
+
+        plan = make_best_plan(state, _SCV_REWARD, horizon_seconds=30, cancellable_types=[UnitTypeId.BARRACKS])
+
+        assert plan.cancellations == ()
+        assert start_seconds(plan, UnitTypeId.SCV) == []
+
+    def test_the_types_of_every_structure_may_be_handed_over_and_each_counts_as_the_type_its_unit_counts_as(
+        self,
+    ) -> None:
+        """A lowered supply depot counts as a supply depot, and the types of other races do nothing."""
+        depot = WorkerBuild(
+            unit_type=UnitTypeId.SUPPLY_DEPOT, time_left=GameTime(seconds=10), builder_walks_there=False, unit_id=3
+        )
+        state = _make_state_of_one_scv_building(depot)
+
+        of_every_structure = make_best_plan(
+            state, _SCV_REWARD, horizon_seconds=30, cancellable_types=UnitType.Structure.type_ids
+        )
+        of_the_lowered_depot = make_best_plan(
+            state, _SCV_REWARD, horizon_seconds=30, cancellable_types=[UnitTypeId.SUPPLY_DEPOT_LOWERED]
+        )
+
+        for plan in (of_every_structure, of_the_lowered_depot):
+            (cancellation,) = plan.cancellations
+            assert (cancellation.product, cancellation.refund, cancellation.unit_id) == (
+                UnitTypeId.SUPPLY_DEPOT,
+                Resources(75, 0),
+                3,
+            )
+
+    def test_a_cancelled_structure_is_never_done_and_a_kept_one_is(self) -> None:
+        state = _make_state_of_one_scv_building(dataclasses.replace(_BARRACKS_GOING_UP, time_left=GameTime(seconds=10)))
+
+        kept = make_best_plan(state, _SCV_REWARD, horizon_seconds=30)
+        cancelled = make_best_plan(state, _SCV_REWARD, horizon_seconds=30, cancellable_types=[UnitTypeId.BARRACKS])
+
+        assert kept.units_at_horizon().get(UnitTypeId.BARRACKS) == 1
+        assert UnitTypeId.BARRACKS not in cancelled.units_at_horizon()
+
+    def test_the_scv_of_a_cancelled_structure_works_from_the_plans_start(self) -> None:
+        """The only SCV builds an engineering bay that is not done by the horizon. Kept, nobody mines and nothing pays
+        for a marine; cancelled, the SCV mines, and the 94 minerals back pay for a marine as the plan starts."""
+        engineering_bay = WorkerBuild(
+            unit_type=UnitTypeId.ENGINEERING_BAY, time_left=GameTime(seconds=25), builder_walks_there=False, unit_id=4
+        )
+        state = _make_state_of_one_scv_building(engineering_bay, mineral_fields=8, barracks=1)
+        no_scvs: dict[UnitTypeId | UpgradeId, int] = {UnitTypeId.SCV: 0}
+
+        kept = make_best_plan(state, _MARINE_REWARD, horizon_seconds=20, start_limits=no_scvs)
+        cancelled = make_best_plan(
+            state,
+            _MARINE_REWARD,
+            horizon_seconds=20,
+            start_limits=no_scvs,
+            cancellable_types=[UnitTypeId.ENGINEERING_BAY],
+        )
+
+        assert [interval.miners for interval in kept.intervals] == [0.0] * 10
+        assert start_seconds(kept, UnitTypeId.MARINE) == []
+        assert [cancellation.product for cancellation in cancelled.cancellations] == [UnitTypeId.ENGINEERING_BAY]
+        assert [interval.miners for interval in cancelled.intervals] == pytest.approx([1.0] * 10)
+        assert start_seconds(cancelled, UnitTypeId.MARINE)[0] == 0.0
+
+    def test_a_cancelled_refinery_leaves_its_geyser_free_for_another(self) -> None:
+        """A refinery with more building left than it ever has, and no SCV: the one way to a refinery within the
+        horizon is to cancel it and build another on its geyser, the only one."""
+        refinery = WorkerBuild(
+            unit_type=UnitTypeId.REFINERY, time_left=GameTime(seconds=60), builder_walks_there=True, unit_id=9
+        )
+        state = make_game_start_state(free_geysers=0, worker_builds=(refinery,))
+        reward = Reward.from_unit_weights({UnitTypeId.REFINERY: 1.0}, half_life=None)
+
+        kept = make_best_plan(state, reward, horizon_seconds=40)
+        cancelled = make_best_plan(state, reward, horizon_seconds=40, cancellable_types=[UnitTypeId.REFINERY])
+
+        assert UnitTypeId.REFINERY not in kept.units_at_horizon()
+        assert [cancellation.unit_id for cancellation in cancelled.cancellations] == [9]
+        assert len(start_seconds(cancelled, UnitTypeId.REFINERY)) == 1
+        assert cancelled.units_at_horizon()[UnitTypeId.REFINERY] == 1
+
+    def test_a_program_with_nothing_to_cancel_is_the_size_of_one_that_may_cancel_nothing(self) -> None:
+        """A cancellable structure takes one whole number, and a type with no structure going up takes none."""
+        state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP)
+
+        def program_size(cancellable_types: list[UnitTypeId]) -> tuple[int, int]:
+            program = StatePlanner(GAME_DATA)._build_program(
+                _SCV_REWARD,
+                state,
+                horizon=GameTime(seconds=30),
+                economy=EconomyModel(),
+                expected_losses={},
+                start_limits={},
+                cancellable_types=cancellable_types,
+                planned_expansions=(),
+            )
+            size = program.linear_program.size
+            return size.variable_count, size.integral_variable_count
+
+        variables, whole = program_size([])
+        assert program_size([UnitTypeId.SUPPLY_DEPOT]) == (variables, whole)
+        assert program_size([UnitTypeId.BARRACKS]) == (variables + 1, whole + 1)
+
+
+@pytest.fixture(scope="module")
+def plan_cancelling_a_barracks() -> BuildPlan:
+    state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP)
+    return make_best_plan(state, _SCV_REWARD, horizon_seconds=30, cancellable_types=[UnitTypeId.BARRACKS])
+
+
+class TestCancellationsOfAPlanWrittenAndRead:
+    def test_a_plans_text_has_a_line_for_each_cancellation_before_its_items(
+        self, plan_cancelling_a_barracks: BuildPlan
+    ) -> None:
+        lines = plan_cancelling_a_barracks.to_string().splitlines()
+
+        assert lines[1] == "cancel BARRACKS with 0:40 left"
+        assert lines[2] == plan_cancelling_a_barracks.items[0].to_string()
+
+    def test_a_plan_read_from_its_dict_holds_its_cancellations(self, plan_cancelling_a_barracks: BuildPlan) -> None:
+        read = BuildPlan.from_dict(json.loads(json.dumps(plan_cancelling_a_barracks.to_dict())))
+
+        assert read.cancellations == plan_cancelling_a_barracks.cancellations
+        assert read == plan_cancelling_a_barracks
+
+    def test_a_plan_written_before_plans_could_cancel_is_read_with_no_cancellation(
+        self, plan_cancelling_a_barracks: BuildPlan
+    ) -> None:
+        plan_dict = plan_cancelling_a_barracks.to_dict()
+        del plan_dict["cancellations"]
+
+        assert BuildPlan.from_dict(plan_dict).cancellations == ()
+
+
+class TestCancelRefund:
+    @pytest.mark.parametrize(
+        ("product", "refund"),
+        [
+            (UnitTypeId.BARRACKS, Resources(113, 0)),
+            (UnitTypeId.SUPPLY_DEPOT, Resources(75, 0)),
+            (UnitTypeId.TECH_LAB_BARRACKS, Resources(38, 19)),
+            (UnitTypeId.ORBITAL_COMMAND, Resources(113, 0)),
+            (UnitTypeId.MARAUDER, Resources(100, 25)),
+            (UpgradeId.STIMPACK, Resources(100, 100)),
+        ],
+        ids=lambda value: value.name if isinstance(value, (UnitTypeId, UpgradeId)) else "",
+    )
+    def test_a_cancel_gives_back_three_quarters_rounded_up_but_all_of_a_train_or_a_research(
+        self, product: UnitTypeId | UpgradeId, refund: Resources
+    ) -> None:
+        item = (
+            TERRAN_MODEL.unit_items[product] if isinstance(product, UnitTypeId) else TERRAN_MODEL.upgrade_items[product]
+        )
+
+        assert item.cancel_refund == refund
+
+
+class TestCancellationsInAGame:
+    def test_the_state_holds_the_id_of_a_structure_going_up_which_a_plan_from_the_game_cancels(self) -> None:
+        """An engineering bay going up in the made-up main, which a plan for SCVs with nothing coming in gives up."""
+        observation = make_main_base_observation(0)
+        observation.observation.raw_data.units.append(
+            make_unit(12, UnitTypeId.ENGINEERING_BAY, at=(30.5, 30.5), build_progress=0.25)
+        )
+        game = make_main_base_game(observation, make_observation(1))
+        api = Api(extensions=Planner)
+        ids_of_the_engineering_bay: list[int] = []
+        ids_in_the_state: list[int | None] = []
+        poor_states: list[PlannerState] = []
+        plans: list[BuildPlan | None] = []
+
+        @api.on(TurnEvent)
+        def plan_scvs(_: TurnEvent) -> None:
+            if plans:
+                return
+
+            ids_of_the_engineering_bay.extend(unit.id for unit in api.units.own.of_type(UnitTypeId.ENGINEERING_BAY))
+            state = api.extensions.read_state()
+            ids_in_the_state.extend(
+                build.unit_id for build in state.worker_builds if build.unit_type is UnitTypeId.ENGINEERING_BAY
+            )
+            poor = dataclasses.replace(state, resources=Resources(0, 0), mineral_fields=0, mineral_field_contents=())
+            poor_states.append(poor)
+            plans.append(
+                api.extensions.plan_now(
+                    _SCV_REWARD,
+                    horizon=GameTime(seconds=30),
+                    state=poor,
+                    cancellable_types=UnitType.Structure.type_ids,
+                    time_limit=None,
+                    node_limit=NODE_LIMIT,
+                )
+            )
+
+        api.play(game.joined())
+
+        (plan,) = plans
+        assert plan is not None
+        assert len(ids_of_the_engineering_bay) == 1
+        assert ids_in_the_state == ids_of_the_engineering_bay
+        assert [cancellation.unit_id for cancellation in plan.cancellations] == ids_of_the_engineering_bay
+        assert [build.unit_id for build in poor_states[0].worker_builds if build.builder_walks_there] == [
+            None,
+            *ids_of_the_engineering_bay,
+        ]

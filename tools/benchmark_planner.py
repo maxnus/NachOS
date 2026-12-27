@@ -5,11 +5,14 @@
 | `reference` | a concave reward on marines, marauders and medivacs from the game's start, at each half-life |
 | `replans` | a reward that never saturates from two made-up states in the middle of a game, at 3:00 and at 6:00 |
 | `items` | a wide reward, 38 items, from the game's start and the states of `replans` |
+| `cancellations` | the states of `replans` with three structures going up, without and with cancelling |
 
 Every case plans on the planner's defaults: its grid, its `fluid_after`, its economy and its 5 minutes, and values the
 stock left at the horizon as the planner does by default, which is in its reward. `replans` is what a bot asks for most
 of its plans: on its reward each count of marines, marauders and medivacs is still worth something. `items` adds ten
-more army types and eight upgrades to it, 38 items where the reward of `reference` brings 14.
+more army types and eight upgrades to it, 38 items where the reward of `reference` brings 14. `cancellations` solves
+each plan twice, first as the planner does by default and then with every structure going up cancellable, and prints
+what the second cancels.
 
 `--horizon` sets another time, in seconds, and `--half-lives` the half-lives. `reference` plans from the start of a
 game, twelve SCVs on a main's eight fields beside its command center, 50 minerals and 12 of 15 supply, and every case
@@ -23,9 +26,10 @@ with at most three new command centers.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import time
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 
 from sc2nachos import GameTime, Resources
 from sc2nachos.extensions.planner import (
@@ -44,6 +48,7 @@ from sc2nachos.extensions.planner import (
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.testing import load_game_data
+from sc2nachos.units import UnitType
 
 # The first 30 marines at full weight, the next 30 at a third, then nothing; the others alike.
 _SATURATING_WEIGHT_CURVES = {
@@ -228,6 +233,31 @@ def _mid_game_states() -> dict[str, PlannerState]:
     }
 
 
+def _mid_game_states_with_structures_going_up() -> dict[str, PlannerState]:
+    """The states of `_mid_game_states`, each with three structures going up that have an SCV and a unit id: at 3:00 a
+    supply depot, a barracks and an engineering bay, and at 6:00 an armory, a factory and a command center at a full
+    base. The reward of `replans` values none of them, and needs the factory for its medivacs."""
+    seconds_left_of_structures = {
+        "3:00": {UnitTypeId.SUPPLY_DEPOT: 13.0, UnitTypeId.BARRACKS: 30.0, UnitTypeId.ENGINEERING_BAY: 20.0},
+        "6:00": {UnitTypeId.ARMORY: 40.0, UnitTypeId.FACTORY: 25.0, UnitTypeId.COMMAND_CENTER: 60.0},
+    }
+    states: dict[str, PlannerState] = {}
+    for name, state in _mid_game_states().items():
+        worker_builds = tuple(
+            WorkerBuild(
+                unit_type=unit_type,
+                time_left=GameTime(seconds=seconds_left),
+                builder_walks_there=False,
+                mineral_fields_added=8 if unit_type is UnitTypeId.COMMAND_CENTER else 0,
+                geysers_added=2 if unit_type is UnitTypeId.COMMAND_CENTER else 0,
+                unit_id=unit_id,
+            )
+            for unit_id, (unit_type, seconds_left) in enumerate(seconds_left_of_structures[name].items(), start=1)
+        )
+        states[name] = dataclasses.replace(state, worker_builds=worker_builds)
+    return states
+
+
 def _solve_and_print(
     label: str,
     model: TerranModel,
@@ -237,10 +267,12 @@ def _solve_and_print(
     solver: Solver,
     horizon: GameTime,
     state: PlannerState | None = None,
+    cancellable_types: Collection[UnitTypeId] = (),
     first_seconds_shown: float = 90.0,
 ) -> None:
     """Plan for `reward` from `state`, the game's start if `None`, over `horizon` within `time_limit` seconds, on the
-    planner's defaults, and print what came of it, with what the plan starts in its `first_seconds_shown`."""
+    planner's defaults but with `cancellable_types`, and print what came of it, with what the plan cancels and what it
+    starts in its `first_seconds_shown`."""
     items = model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
     if state is None:
         state = _make_game_start_state()
@@ -253,6 +285,7 @@ def _solve_and_print(
         economy=EconomyModel(),
         expected_losses={},
         start_limits={},
+        cancellable_types=cancellable_types,
         # The expansions a plan may take: three full bases.
         planned_expansions=(PlannedExpansion(mineral_fields=8, geysers=2),) * 3,
     )
@@ -275,6 +308,10 @@ def _solve_and_print(
         f"{', optimal' if report.is_optimal else ''}"
     )
     print(f"    counts: {dict(counts)}")
+    if cancellable_types:
+        print(
+            f"    cancels: {', '.join(cancellation.product.name for cancellation in plan.cancellations) or 'nothing'}"
+        )
     first = [planned for planned in plan.items if (planned.start - plan.time).seconds < first_seconds_shown]
     starts = (f"{(planned.start - plan.time).seconds:.0f}s {planned.product.name}" for planned in first)
     print(f"    first {first_seconds_shown:.0f} s: " + ", ".join(starts))
@@ -357,12 +394,33 @@ def _run_items(
             )
 
 
+def _run_cancellations(
+    model: TerranModel, *, time_limit: float, solver: Solver, half_lives: Sequence[GameTime | None], horizon: GameTime
+) -> None:
+    """The unsaturated reward from each mid-game state with structures going up, at each half-life, first with nothing
+    cancellable and then with every structure."""
+    for name, state in _mid_game_states_with_structures_going_up().items():
+        for half_life in half_lives:
+            for label, cancellable_types in (("no cancelling", ()), ("cancelling", UnitType.Structure.type_ids)):
+                _solve_and_print(
+                    f"replan at {name}, {_half_life_label(half_life)}, {label}",
+                    model,
+                    Reward.from_unit_weights(_UNSATURATED_WEIGHT_CURVES, half_life=half_life),
+                    time_limit=time_limit,
+                    solver=solver,
+                    horizon=horizon,
+                    state=state,
+                    cancellable_types=cancellable_types,
+                )
+
+
 def _half_life_label(half_life: GameTime | None) -> str:
     """How a solve's label names `half_life`."""
     return f"half-life {'none' if half_life is None else f'{half_life.seconds:.0f} s'}"
 
 
 _CASE_RUNNERS: Mapping[str, Callable[..., None]] = {
+    "cancellations": _run_cancellations,
     "reference": _run_reference,
     "replans": _run_replans,
     "items": _run_items,

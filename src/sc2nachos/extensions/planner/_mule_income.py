@@ -108,9 +108,10 @@ class MuleIncome:
         if energies is None:
             energies = (ENERGY_OF_A_NEW_ORBITAL_COMMAND,) * state.units.get(UnitTypeId.ORBITAL_COMMAND, 0)
         orbital_commands = [(0.0, float(energy)) for energy in energies]
-        for unit_type, seconds in variables.unit_completion_seconds:
-            done_seconds = float(self._seconds_of_edges(variables.edge_index(np.array([seconds])))[0])
-            if unit_type is UnitTypeId.ORBITAL_COMMAND and math.isfinite(done_seconds):
+        for unit_under_way in variables.units_under_way:
+            done_edge = variables.edge_index(np.array([unit_under_way.done_after_seconds]))
+            done_seconds = float(self._seconds_of_edges(done_edge)[0])
+            if unit_under_way.unit_type is UnitTypeId.ORBITAL_COMMAND and math.isfinite(done_seconds):
                 orbital_commands.append((done_seconds, ENERGY_OF_A_NEW_ORBITAL_COMMAND))
         return orbital_commands
 
