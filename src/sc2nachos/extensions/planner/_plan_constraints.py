@@ -147,7 +147,7 @@ class PlanConstraints:
             if unit_under_way.builder_free_after_seconds is not None
         ]
         for unit_under_way, busy_seconds in builders_under_way:
-            variables.add_unit_under_way_to(builders, unit_under_way, busy_seconds / variables.interval_seconds)
+            unit_under_way.add_to(builders, busy_seconds / variables.interval_seconds)
         self._constrain_work_starts()
         workers = variables.count_alive(UnitTypeId.SCV, at_end=False)
         working_or_building = RowExpression(intervals)
@@ -165,7 +165,7 @@ class PlanConstraints:
             variables.add_starts_to(builders_whole, index, is_busy)
         for unit_under_way, busy_seconds in builders_under_way:
             is_busy = (busy_seconds > SECONDS_TOLERANCE).astype(float)
-            variables.add_unit_under_way_to(builders_whole, unit_under_way, is_busy)
+            unit_under_way.add_to(builders_whole, is_busy)
         self._constrain_at_most(builders_whole.selected_rows(short_and_whole), workers.selected_rows(short_and_whole))
 
     def _constrain_work_starts(self) -> None:
@@ -236,7 +236,7 @@ class PlanConstraints:
         for unit_under_way in variables.units_under_way:
             if provided := inputs.model.unit_items[unit_under_way.unit_type].supply_provided:
                 is_done = variables.done_by(unit_under_way.done_after_seconds, at_end=False)
-                variables.add_unit_under_way_to(cap, unit_under_way, provided * is_done)
+                unit_under_way.add_to(cap, provided * is_done)
         self._constrain_at_most(used, cap, most_used=Supply.LIMIT)
         limit = RowExpression(intervals)
         limit.constant += Supply.LIMIT
@@ -328,7 +328,7 @@ class PlanConstraints:
             geysers.constant += inputs.state.free_geysers
             for unit_under_way in variables.units_under_way:
                 if unit_under_way.unit_type is UnitTypeId.REFINERY:
-                    variables.add_unit_under_way_to(geysers, unit_under_way, 0.0, amount_if_cancelled=1.0)
+                    unit_under_way.add_to(geysers, 0.0, amount_if_cancelled=1.0)
             self._constrain_at_most(variables.started_so_far(refinery), geysers)
         for index, item in enumerate(inputs.items):
             if item.upgrade is not None:
@@ -354,9 +354,9 @@ class PlanConstraints:
 
             done_after = unit_under_way.done_after_seconds
             fields_added = build.mineral_fields_added * variables.done_by(done_after + walk, at_end=False)
-            variables.add_unit_under_way_to(fields, unit_under_way, fields_added)
+            unit_under_way.add_to(fields, fields_added)
             geysers_added = build.geysers_added * variables.done_by(done_after, at_end=False)
-            variables.add_unit_under_way_to(geysers, unit_under_way, geysers_added)
+            unit_under_way.add_to(geysers, geysers_added)
         command_center = variables.item_index_by_unit_type.get(UnitTypeId.COMMAND_CENTER)
         if command_center is None:
             return fields, geysers
@@ -459,7 +459,7 @@ class PlanConstraints:
                 started.add_expression(variables.started_so_far(index))
             for unit_under_way in variables.units_under_way:
                 if unit_under_way.unit_type in taking_it:
-                    variables.add_unit_under_way_to(started, unit_under_way, 1.0)
+                    unit_under_way.add_to(started, 1.0)
             if is_host:
                 started.constant += sum(inputs.state.units.get(add_on, 0) for add_on in taking_it)
             available = variables.made_since_start(source)

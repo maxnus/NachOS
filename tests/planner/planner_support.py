@@ -80,7 +80,7 @@ def make_best_plan(
     fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
     economy: EconomyModel = WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
     start_limits: dict[UnitTypeId | UpgradeId, int] | None = None,
-    cancellable_types: Collection[UnitTypeId] = (),
+    cancellable_types: UnitTypeId | Collection[UnitTypeId] = (),
     planned_expansions: Sequence[PlannedExpansion] = (),
     max_ignored_overrun_fraction: float = 0.25,
     unlock_fraction: float = 1.0,

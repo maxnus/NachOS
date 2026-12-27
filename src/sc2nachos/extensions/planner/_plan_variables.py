@@ -56,6 +56,24 @@ class UnitUnderWay:
     """The variable of whether the plan cancels it as the plan starts, 1, or keeps it, 0. `None` for one the plan
     cannot cancel."""
 
+    def add_to(
+        self,
+        expression: RowExpression,
+        amount_if_kept: FloatArray | float,
+        *,
+        amount_if_cancelled: FloatArray | float = 0.0,
+    ) -> None:
+        """Add to each row of `expression` its `amount_if_kept` if the plan keeps this unit, and its
+        `amount_if_cancelled` if the plan cancels it, each one number or one a row.
+
+        The constant takes the amount if kept, so it is what it would be if the plan could cancel nothing, and the
+        variable of whether the unit is cancelled takes the difference."""
+        if_kept = np.broadcast_to(np.asarray(amount_if_kept, dtype=float), (expression.row_count,))
+        expression.constant += if_kept
+        if self.is_cancelled is not None:
+            if_cancelled = np.broadcast_to(np.asarray(amount_if_cancelled, dtype=float), (expression.row_count,))
+            expression.add_coefficients(self.is_cancelled, (if_cancelled - if_kept)[:, None])
+
 
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -393,25 +411,6 @@ class PlanVariables:
         per_start_so_far[:, :-1] -= per_start[:, 1:]
         expression.add_coefficients(self.item_starts[index].so_far, per_start_so_far)
 
-    def add_unit_under_way_to(
-        self,
-        expression: RowExpression,
-        unit_under_way: UnitUnderWay,
-        amount_if_kept: FloatArray | float,
-        *,
-        amount_if_cancelled: FloatArray | float = 0.0,
-    ) -> None:
-        """Add to each row of `expression` its `amount_if_kept` if the plan keeps `unit_under_way`, and its
-        `amount_if_cancelled` if the plan cancels it, each one number or one a row.
-
-        The constant takes the amount if kept, so it is what it would be if the plan could cancel nothing, and the
-        variable of whether the unit is cancelled takes the difference."""
-        if_kept = np.broadcast_to(np.asarray(amount_if_kept, dtype=float), (expression.row_count,))
-        expression.constant += if_kept
-        if unit_under_way.is_cancelled is not None:
-            if_cancelled = np.broadcast_to(np.asarray(amount_if_cancelled, dtype=float), (expression.row_count,))
-            expression.add_coefficients(unit_under_way.is_cancelled, (if_cancelled - if_kept)[:, None])
-
     def refunds_in_interval(self, *, is_minerals: bool) -> RowExpression:
         """The minerals, or the vespene, that come back in each interval for the units under way that the plan cancels:
         all in the first, as the plan starts."""
@@ -420,7 +419,7 @@ class PlanVariables:
             refund = self.inputs.model.unit_items[unit_under_way.unit_type].cancel_refund
             in_first_interval = np.zeros(self.interval_count)
             in_first_interval[0] = refund.minerals if is_minerals else refund.vespene
-            self.add_unit_under_way_to(refunds, unit_under_way, 0.0, amount_if_cancelled=in_first_interval)
+            unit_under_way.add_to(refunds, 0.0, amount_if_cancelled=in_first_interval)
         return refunds
 
     def started_so_far(self, index: int) -> RowExpression:
@@ -469,9 +468,9 @@ class PlanVariables:
         for unit_under_way in self.units_under_way:
             is_done = self.done_by(unit_under_way.done_after_seconds, at_end=at_end)
             if unit_under_way.unit_type is unit_type:
-                self.add_unit_under_way_to(count, unit_under_way, is_done)
+                unit_under_way.add_to(count, is_done)
             elif inputs.model.unit_items[unit_under_way.unit_type].morphed_from is unit_type:
-                self.add_unit_under_way_to(count, unit_under_way, -is_done)
+                unit_under_way.add_to(count, -is_done)
         for index, item in enumerate(inputs.items):
             if item.unit_type is unit_type:
                 count.add_expression(self.starts_done(index, at_end=at_end))
@@ -486,7 +485,7 @@ class PlanVariables:
         for unit_under_way in self.units_under_way:
             if unit_under_way.unit_type is unit_type:
                 is_done = self.done_by(unit_under_way.done_after_seconds, at_end=False)
-                self.add_unit_under_way_to(made, unit_under_way, is_done)
+                unit_under_way.add_to(made, is_done)
         if (index := self.item_index_by_unit_type.get(unit_type)) is not None:
             made.add_expression(self.starts_done(index, at_end=False))
         return made

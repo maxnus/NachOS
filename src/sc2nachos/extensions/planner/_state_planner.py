@@ -114,7 +114,7 @@ class StatePlanner:
         economy: EconomyModel = EconomyModel(),
         expected_losses: Mapping[UnitTypeId, int] = NO_EXPECTED_LOSSES,
         start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
-        cancellable_types: Collection[UnitTypeId] = (),
+        cancellable_types: UnitTypeId | Collection[UnitTypeId] = (),
         planned_expansions: Sequence[PlannedExpansion] = (),
         time_limit: float | None = 3.0,
         node_limit: int | None = None,
@@ -165,7 +165,7 @@ class StatePlanner:
         economy: EconomyModel,
         expected_losses: Mapping[UnitTypeId, int],
         start_limits: Mapping[UnitTypeId | UpgradeId, int],
-        cancellable_types: Collection[UnitTypeId],
+        cancellable_types: UnitTypeId | Collection[UnitTypeId],
         planned_expansions: Sequence[PlannedExpansion],
     ) -> PlanProgram:
         """The program of the plan `plan` solves for the same arguments, not yet solved.
@@ -174,6 +174,8 @@ class StatePlanner:
         """
         if any(limit < 0 for limit in start_limits.values()):
             raise ValueError(f"start limits must not be negative: {dict(start_limits)}")
+        if isinstance(cancellable_types, UnitTypeId):
+            cancellable_types = (cancellable_types,)
         items = self._model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
         state = self._state_without_expected_losses(state, expected_losses)
         inputs = PlanInputs(

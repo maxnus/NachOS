@@ -124,7 +124,7 @@ class TestCancellations:
             state, _SCV_REWARD, horizon_seconds=30, cancellable_types=UnitType.Structure.type_ids
         )
         of_the_lowered_depot = make_best_plan(
-            state, _SCV_REWARD, horizon_seconds=30, cancellable_types=[UnitTypeId.SUPPLY_DEPOT_LOWERED]
+            state, _SCV_REWARD, horizon_seconds=30, cancellable_types=UnitTypeId.SUPPLY_DEPOT_LOWERED
         )
 
         for plan in (of_every_structure, of_the_lowered_depot):
@@ -134,6 +134,28 @@ class TestCancellations:
                 Resources(75, 0),
                 3,
             )
+
+    def test_a_plan_keeps_the_supply_depot_whose_supply_it_trains_on(self) -> None:
+        """At its supply cap with minerals to spare, a plan for SCVs trains none until the depot going up is done, so it
+        keeps the depot, though cancelling it would give 75 minerals back."""
+        depot = WorkerBuild(
+            unit_type=UnitTypeId.SUPPLY_DEPOT, time_left=GameTime(seconds=4), builder_walks_there=False, unit_id=3
+        )
+        at_the_cap = make_game_start_state(minerals=400.0, supply_used=15.0)
+        with_a_depot_going_up = dataclasses.replace(at_the_cap, worker_builds=(depot,))
+
+        without = make_best_plan(at_the_cap, _SCV_REWARD, horizon_seconds=30, start_limits={UnitTypeId.SUPPLY_DEPOT: 0})
+        plan = make_best_plan(
+            with_a_depot_going_up,
+            _SCV_REWARD,
+            horizon_seconds=30,
+            start_limits={UnitTypeId.SUPPLY_DEPOT: 0},
+            cancellable_types=UnitTypeId.SUPPLY_DEPOT,
+        )
+
+        assert start_seconds(without, UnitTypeId.SCV) == []
+        assert plan.cancellations == ()
+        assert start_seconds(plan, UnitTypeId.SCV)[0] == 4.0
 
     def test_a_cancelled_structure_is_never_done_and_a_kept_one_is(self) -> None:
         state = _make_state_of_one_scv_building(dataclasses.replace(_BARRACKS_GOING_UP, time_left=GameTime(seconds=10)))
@@ -305,7 +327,5 @@ class TestCancellationsInAGame:
         assert len(ids_of_the_engineering_bay) == 1
         assert ids_in_the_state == ids_of_the_engineering_bay
         assert [cancellation.unit_id for cancellation in plan.cancellations] == ids_of_the_engineering_bay
-        assert [build.unit_id for build in poor_states[0].worker_builds if build.builder_walks_there] == [
-            None,
-            *ids_of_the_engineering_bay,
-        ]
+        ids_by_type = {build.unit_type: build.unit_id for build in poor_states[0].worker_builds}
+        assert ids_by_type == {UnitTypeId.SUPPLY_DEPOT: None, UnitTypeId.ENGINEERING_BAY: ids_of_the_engineering_bay[0]}
