@@ -806,6 +806,24 @@ file as it was at `807304c`.
       is, which picks the SCV, the place and the trainer, and resumes a structure. The army's, scouting's, defense's
       and repair's objectives stay, since a plan knows nothing of them. #107's bugs came from translating a plan into
       the curves' priorities.
+    - **Built in AvocaDOS #107, before the owner's review** ("Yes, rework first", then "Yes, build it"). Each turn
+      the plan manager hands the objective manager the plan's items that are due and not started, as work in the
+      plan's order, and before them each structure going up with no SCV. The objective manager hands each to
+      `ConstructionHandler.build`, `ProductionHandler.train` or `ResearchHandler.research`, which take plain values;
+      a handler answers `STARTED` once the command went out, which starts the item, and a worker only sent ahead
+      does not. Nothing is inferred from an objective's count any more, and a unit lost is made again by the next
+      plan.
+    - **One priority for all of a plan's work** (the owner: "why do we still need the resource manager to reserve
+      resources? I would think with a fixed plan where we cannot jump ahead, the reserving happens automatically?").
+      It does, among the plan's own items: reservations are rebuilt each turn in the order items are handled, so the
+      plan's order is all they need. One setting says where the plan stands against a repair, and two of the three
+      are gone. The resource manager is still what counts what a turn has spent, and what the handlers the other
+      builds share call; it shrinks once those builds go.
+    - **Its games, no error logged and a plan found every time**: against the VeryHard computer 6 of 6 in 8:32 on
+      average, where the curves won 6 of 6 in 9:43, a step taking 13.4 to 16.0 ms as before; against `cc_first` 0
+      of 7 as before; against `plus_one_timing` 5 of 7 where it was 6 of 7, which seven games do not tell apart,
+      the more so as these ran seven at once and 27% of their plans were proven the best where it was 35%. The
+      plans take their expansion between 1:30 and 3:20 in the games of both versions.
     - **Proposed to the owner, and not answered yet**:
       - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
       - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in
@@ -813,8 +831,8 @@ file as it was at `807304c`.
         of the bot's own can say which reward and which NachOS made it, for a test to find a stale plan.
       - Planning in game starts when the game is too far from the opening plan (`BuildPlan.measure_deviation`), or
         when the opening plan nears its end.
-      - The order: #107 as it is, then the opening plan, the check and the reward that follows the state, then the
-        third base, and the hand-written strategies last.
+      - The order: #107, then the opening plan, the check and the reward that follows the state, then the third
+        base, and the hand-written strategies last.
 
 ## Risks
 
