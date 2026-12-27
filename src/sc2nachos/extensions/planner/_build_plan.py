@@ -2,19 +2,31 @@
 
 from __future__ import annotations
 
+import dataclasses
+import json
 from bisect import bisect_right
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, final
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, final
 
+from sc2nachos.extensions.planner._milp import ProgramSize, Solver
+from sc2nachos.extensions.planner._production_kind import ProductionKind
 from sc2nachos.gamedata import Resources
 from sc2nachos.gametime import GameTime
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 if TYPE_CHECKING:
-    from sc2nachos.extensions.planner._milp import ProgramSize, Solver
     from sc2nachos.extensions.planner._planner_state import PlannerState
-    from sc2nachos.extensions.planner._production_kind import ProductionKind
+
+# The format `BuildPlan.to_dict` writes, which goes up when a plan written before could no longer be read.
+_PLAN_FILE_FORMAT = 1
+
+
+def _json_array_with_a_line_each(json_objects: Iterable[object]) -> str:
+    """`json_objects` as a JSON array, each on a line of its own, so that a file under version control changes by the
+    line."""
+    return "[\n" + ",\n".join(json.dumps(json_object) for json_object in json_objects) + "\n]"
 
 
 @final
@@ -47,6 +59,31 @@ class PlanItem:
         `"5:40 MARINE (fluid)"` for one planned in fractions."""
         return f"{self.start.to_string(0)} {self.product.name}{' (fluid)' if self.is_fluid else ''}"
 
+    def to_dict(self) -> dict[str, Any]:
+        """The item as a dict that `json` writes, as `BuildPlan.to_dict` holds it: its product by its member's name,
+        and its times in steps."""
+        return {
+            "product": self.product.name,
+            "kind": self.kind.value,
+            "start": self.start.steps,
+            "duration": self.duration.steps,
+            "is_fluid": self.is_fluid,
+        }
+
+    @classmethod
+    def from_dict(cls, item_dict: Mapping[str, Any]) -> PlanItem:
+        """The item that `to_dict` gave `item_dict` for. Raises `KeyError` for a product this NachOS has no member
+        for, or for a dict that lacks a field, and `ValueError` for a kind this NachOS does not have."""
+        kind = ProductionKind(item_dict["kind"])
+        product_ids = UpgradeId if kind is ProductionKind.RESEARCH else UnitTypeId
+        return cls(
+            product=product_ids[item_dict["product"]],
+            kind=kind,
+            start=GameTime(steps=item_dict["start"]),
+            duration=GameTime(steps=item_dict["duration"]),
+            is_fluid=item_dict["is_fluid"],
+        )
+
 
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -71,6 +108,29 @@ class PlanMoment:
     between them where the plan researches an upgrade in fractions, as it does far ahead. An upgrade being researched
     counts as 0 until it is done. It holds every upgrade the planner considered, and every one the state had done or
     was researching."""
+
+    def to_dict(self) -> dict[str, Any]:
+        """The moment as a dict that `json` writes, as `BuildPlan.to_dict` holds it: each unit type and upgrade by its
+        member's name, and its time in steps."""
+        return {
+            "time": self.time.steps,
+            "resources": [self.resources.minerals, self.resources.vespene],
+            "collected_resources": [self.collected_resources.minerals, self.collected_resources.vespene],
+            "units": {unit_type.name: count for unit_type, count in self.units.items()},
+            "upgrades": {upgrade.name: done for upgrade, done in self.upgrades.items()},
+        }
+
+    @classmethod
+    def from_dict(cls, moment_dict: Mapping[str, Any]) -> PlanMoment:
+        """The moment that `to_dict` gave `moment_dict` for. Raises `KeyError` for a unit type or an upgrade this
+        NachOS has no member for, or for a dict that lacks a field."""
+        return cls(
+            time=GameTime(steps=moment_dict["time"]),
+            resources=Resources(*moment_dict["resources"]),
+            collected_resources=Resources(*moment_dict["collected_resources"]),
+            units={UnitTypeId[name]: count for name, count in moment_dict["units"].items()},
+            upgrades={UpgradeId[name]: done for name, done in moment_dict["upgrades"].items()},
+        )
 
 
 @final
@@ -142,6 +202,32 @@ class SolveReport:
     Gurobi found, unless the planner was built with `gurobi_presolve_with_highs=False`. `None` for a plan HiGHS found,
     which presolves the program within its solve and does not say what it left."""
 
+    def to_dict(self) -> dict[str, Any]:
+        """The report as a dict that `json` writes, as `BuildPlan.to_dict` holds it: its solver by its value."""
+        presolved = self.presolved_program_size
+        return {
+            "gap": self.gap,
+            "is_optimal": self.is_optimal,
+            "seconds": self.seconds,
+            "solver": self.solver.value,
+            "program_size": dataclasses.asdict(self.program_size),
+            "presolved_program_size": None if presolved is None else dataclasses.asdict(presolved),
+        }
+
+    @classmethod
+    def from_dict(cls, report_dict: Mapping[str, Any]) -> SolveReport:
+        """The report that `to_dict` gave `report_dict` for. Raises `KeyError` for a dict that lacks a field, and
+        `ValueError` for a solver this NachOS does not have."""
+        presolved = report_dict["presolved_program_size"]
+        return cls(
+            gap=report_dict["gap"],
+            is_optimal=report_dict["is_optimal"],
+            seconds=report_dict["seconds"],
+            solver=Solver(report_dict["solver"]),
+            program_size=ProgramSize(**report_dict["program_size"]),
+            presolved_program_size=None if presolved is None else ProgramSize(**presolved),
+        )
+
 
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -211,6 +297,92 @@ class BuildPlan:
                 f"at {horizon.time.to_string(0)}: {units}",
             )
         )
+
+    def to_dict(self) -> dict[str, Any]:
+        """The plan as a dict that `json` writes, which `from_dict` reads back: for a bot that keeps several plans in a
+        file of its own. `to_file` writes it to a file.
+
+        It holds all of the plan. Each unit type and upgrade is written by its member's name, and each time in steps.
+        It does not hold what the plan was made from: the game's data, the reward or the expansions planned.
+
+        Raises `ValueError` for a plan with an interval that does not start with the moment the one before it ends
+        with, which no plan the planner finds has.
+        """
+        moments = [self.intervals[0].start, *(interval.end for interval in self.intervals)]
+        for interval, start in zip(self.intervals, moments, strict=False):
+            if interval.start != start:
+                raise ValueError(
+                    f"the interval from {interval.start.time.to_string()} does not start with the moment the one "
+                    "before it ends with, so the plan cannot be written as a run of moments"
+                )
+
+        return {
+            "format": _PLAN_FILE_FORMAT,
+            "time": self.time.steps,
+            "reward": self.reward,
+            "solve_report": self.solve_report.to_dict(),
+            "items": [item.to_dict() for item in self.items],
+            "moments": [moment.to_dict() for moment in moments],
+            "intervals": [
+                {"miners": interval.miners, "collectors": interval.collectors} for interval in self.intervals
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, plan_dict: Mapping[str, Any]) -> BuildPlan:
+        """The plan that `to_dict` gave `plan_dict` for, equal to it.
+
+        Raises `ValueError` for a dict that `to_dict` did not give, for one of a format this NachOS does not read, and
+        for one that names a unit type or an upgrade this NachOS has no member for.
+        """
+        try:
+            plan_format = plan_dict["format"]
+        except (KeyError, TypeError) as error:
+            raise ValueError(f"not a plan as BuildPlan.to_dict gives one: {error!r}") from error
+
+        if plan_format != _PLAN_FILE_FORMAT:
+            raise ValueError(f"a plan of format {plan_format}, and this NachOS reads format {_PLAN_FILE_FORMAT}")
+
+        try:
+            moments = [PlanMoment.from_dict(moment) for moment in plan_dict["moments"]]
+            intervals = tuple(
+                PlanInterval(start=start, end=end, miners=workers["miners"], collectors=workers["collectors"])
+                for start, end, workers in zip(moments[:-1], moments[1:], plan_dict["intervals"], strict=True)
+            )
+            return cls(
+                time=GameTime(steps=plan_dict["time"]),
+                items=tuple(PlanItem.from_dict(item) for item in plan_dict["items"]),
+                intervals=intervals,
+                reward=plan_dict["reward"],
+                solve_report=SolveReport.from_dict(plan_dict["solve_report"]),
+            )
+        except (KeyError, TypeError, AttributeError, ValueError) as error:
+            raise ValueError(f"a plan that cannot be read: {error!r}") from error
+
+    def to_file(self, path: Path | str) -> None:
+        """Write the plan to `path` as JSON, which `from_file` reads back: what `to_dict` gives, an item and a moment
+        each on a line.
+
+        Raises `ValueError` as `to_dict` does, and `OSError` as writing a file does.
+        """
+        parts = {
+            name: _json_array_with_a_line_each(part) if name in ("items", "moments", "intervals") else json.dumps(part)
+            for name, part in self.to_dict().items()
+        }
+        text = "{\n" + ",\n".join(f'"{name}": {part}' for name, part in parts.items()) + "\n}\n"
+        Path(path).write_text(text, encoding="utf-8")
+
+    @classmethod
+    def from_file(cls, path: Path | str) -> BuildPlan:
+        """The plan `to_file` wrote to `path`, equal to the one written.
+
+        Raises `ValueError` for a file that is not JSON, and as `from_dict` does, naming the file, and `OSError`
+        as reading a file does.
+        """
+        try:
+            return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+        except ValueError as error:
+            raise ValueError(f"{path} does not hold a plan this NachOS reads: {error}") from error
 
     def units_at_horizon(self, *, min_count: float = 0.05) -> dict[UnitTypeId, float]:
         """How many finished units of each type the plan expects alive at its horizon, without the types it expects
