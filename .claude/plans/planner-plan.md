@@ -1000,6 +1000,31 @@ file as it was at `807304c`.
         played by the opening plan to 4:00 with no error logged; of 722 plans 688 were proven the best, every one
         solved by Gurobi, in games of up to 17:27. The games do not say how much is the opening plan and how much
         Gurobi. The hand-written strategies stay: `cc_first` still wins 5 of 7.
+      - **An opening plan gets a grid of its own, fine at the start, and earliest starts make that affordable.**
+        The owner, 2026-12-28: "I think for the opening plan we need to use a separate time grid, that is finer for
+        longer", and of a grid of 6 s to 4:03: "when it comes to actually optimizing the starting build, we can afford
+        to spend an hour or even a few hours on it. I think it's important to have 3s intervals in the beginning
+        though. can we make the planning cheaper in other ways? E.g. is it possible to ignore unit types or upgrades
+        prior to a certain time (e.g. ignore stim prior to minute x)?" Of an argument for that: "Yes, build it". It
+        is `earliest_starts` of `plan_now` and `StatePlanner.plan`, #286: the game time before which a plan starts
+        none of a type, which adds no variable and no row.
+        - **Finer grids, with no earliest start**, AvocaDOS's reward over 5 minutes, every item whole, Gurobi on one
+          thread, 5 minutes for each solve: 6 s to 4:03 then 12 s, 45 intervals, is proven the best in 228 s, in 112 s
+          on four threads and 41 s on eight; 3 s to 1:00 before that, 55 intervals, and 3 s to 2:00, 65 intervals,
+          are refused by Gurobi's license, 2,001 and 2,376 rows after presolve, and HiGHS ends 2.5 and 4.4 % from the
+          best.
+        - **With earliest starts**, the same, Gurobi on four threads, 10 minutes: times that say only what the tech
+          chain allows change nothing, the presolve finding those itself, the two grids of 3 s staying refused and
+          HiGHS ending 1.9 and 2.9 % from the best. Times set by judgment, Stimpack from 1:40, the factory from 2:30,
+          the starport from 3:20, the medivac from 4:00 and a dozen more, bring both under the license: 3 s to 1:00 is
+          proven the best in 221 s and 3 s to 2:00 in 145 s. Stimpack starts at its 1:40 in both, so that time was set
+          too late: a plan that starts something at its earliest start is the sign to look for.
+        - **The plans of 3 s take no expansion** in their 5 minutes, one base with three barracks and 36 SCVs, where
+          that of 6 s builds a command center at 0:48, their rewards within 1 % of each other. Over 5 minutes an
+          expansion barely pays, so an opening is to be solved over a longer horizon than it is played for. Not looked
+          into: whether the grid or the times set by judgment tip it.
+        - **Not built yet**: the opening plan's own grid, its earliest starts, its longer horizon and time limit in
+          AvocaDOS, and games with them.
     - **Proposed to the owner, and not answered yet**:
       - The strategy gives the reward for the game's state.
       - The order: the reward that follows the state, then the third base, and the hand-written strategies last.
