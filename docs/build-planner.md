@@ -83,7 +83,10 @@ commands, refineries and add-ons.
   the next observation, so a bot starts the items an observation after it cancels. The plan counts on every other
   structure going up, so a bot sends an SCV to one that no SCV is building. On a reward of army units alone, a command
   center going up does not pay back within the horizon and is cancelled. To keep it, hand over
-  `UnitType.Structure.type_ids - UnitType.AnyCommandCenter.type_ids`.
+  `UnitType.Structure.type_ids - UnitType.AnyCommandCenter.type_ids`. A plan cancels for any gain, however small: with
+  the bank empty it cancels a structure for the minerals now and starts the same type again seconds later.
+  `cancel_penalties` is what a cancel has to gain first, in the reward's unit, one number for every type or a number
+  for each.
 - **Workers.** `plan.interval_at(api.time)` is the interval the game is in, `None` once the plan has run out, and its
   `collectors` how many workers the plan has collecting vespene now. A bot keeps that many at its refineries and has
   every other worker mine.
@@ -113,6 +116,7 @@ the bot's to read and change:
 | `expected_losses` | The units the bot is sure to lose shortly, how many of each type: a barracks about to fall. The plan starts without them. |
 | `start_limits` | The most a plan may start of a type, for what the bot will not make. |
 | `cancellable_types` | The unit types of which a plan may cancel a structure that is going up, none by default. |
+| `cancel_penalties` | What a cancel has to gain before a plan makes it, in the reward's unit: one number, or one a unit type. 0 by default. |
 | `time_limit`, `node_limit`, `relative_gap` | When the solve may stop. A node limit gives the same plan on every machine, for tests and recorded games. |
 
 A plan for a natural about to fall, with its command center, its refineries and the barracks beside it. The state

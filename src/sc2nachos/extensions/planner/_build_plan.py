@@ -303,7 +303,8 @@ class BuildPlan:
     intervals: tuple[PlanInterval, ...]
     """The intervals of its grid in order, the first from `time` and the last to the horizon."""
     reward: float
-    """What the plan is worth by the `Reward` it was planned for: what the solver made as large as it could."""
+    """What the plan is worth by the `Reward` it was planned for. The solver made it as large as it could, less the
+    `cancel_penalties` of what the plan cancels, which are not taken off here."""
     solve_report: SolveReport
     """What the solver says of the solve: how near the best the plan is proven, and how long it took."""
 

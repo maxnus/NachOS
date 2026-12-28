@@ -2,7 +2,7 @@
 plan of a tiny game, and a made-up main base."""
 
 import dataclasses
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any
 
 from s2clientprotocol import raw_pb2, sc2api_pb2
@@ -81,6 +81,7 @@ def make_best_plan(
     economy: EconomyModel = WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
     start_limits: dict[UnitTypeId | UpgradeId, int] | None = None,
     cancellable_types: UnitTypeId | Collection[UnitTypeId] = (),
+    cancel_penalties: float | Mapping[UnitTypeId, float] = 0.0,
     planned_expansions: Sequence[PlannedExpansion] = (),
     max_ignored_overrun_fraction: float = 0.25,
     unlock_fraction: float = 1.0,
@@ -89,7 +90,7 @@ def make_best_plan(
     gurobi_presolve_with_highs: bool = True,
 ) -> BuildPlan:
     """The best plan for `reward` from `state`, over `horizon_seconds` on `grid`, each item whole for what `fluid_after`
-    gives, by `economy`, with `start_limits`, `cancellable_types`, `planned_expansions`,
+    gives, by `economy`, with `start_limits`, `cancellable_types`, `cancel_penalties`, `planned_expansions`,
     `max_ignored_overrun_fraction`, `unlock_fraction` and `spendable_income_fraction`, which `solver` proves the best,
     Gurobi on what HiGHS's presolve leaves unless `gurobi_presolve_with_highs` is off."""
     planner = StatePlanner(
@@ -109,6 +110,7 @@ def make_best_plan(
         economy=economy,
         start_limits=start_limits or {},
         cancellable_types=cancellable_types,
+        cancel_penalties=cancel_penalties,
         planned_expansions=planned_expansions,
         time_limit=None,
         node_limit=NODE_LIMIT,
@@ -139,6 +141,7 @@ def count_whole_numbers(
         expected_losses={},
         start_limits={},
         cancellable_types=(),
+        cancel_penalties=0.0,
         planned_expansions=(),
     )
     return program.linear_program.integral_count

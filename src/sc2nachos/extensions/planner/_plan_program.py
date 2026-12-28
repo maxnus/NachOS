@@ -47,6 +47,9 @@ class PlanProgram:
         self._mule_income = MuleIncome(self._variables)
         PlanConstraints(self._variables, self._mule_income).add_to_program()
         self._objective = PlanReward(self._variables).build_expression()
+        for unit_under_way in self._variables.units_under_way:
+            if penalty := inputs.cancel_penalties.get(unit_under_way.unit_type, 0.0):
+                unit_under_way.add_amount_to(self._objective, if_kept=0.0, if_cancelled=-penalty)
 
     @property
     def linear_program(self) -> LinearProgram:
@@ -81,11 +84,14 @@ class PlanProgram:
         if solver_result.values is None:
             return None
 
+        cancellations = self._planned_cancellations(solver_result.values)
+        cancel_penalties = self._variables.inputs.cancel_penalties
+        penalties_paid = sum(cancel_penalties.get(cancellation.product, 0.0) for cancellation in cancellations)
         return BuildPlan(
             time=self._variables.inputs.state.time,
             items=self._planned_items(solver_result.values),
             intervals=self._planned_intervals(solver_result.values),
-            reward=solver_result.objective,
+            reward=solver_result.objective + penalties_paid,
             solve_report=SolveReport(
                 gap=solver_result.gap,
                 is_optimal=solver_result.is_optimal,
@@ -94,7 +100,7 @@ class PlanProgram:
                 program_size=self._variables.program.size,
                 presolved_program_size=solver_result.presolved_size,
             ),
-            cancellations=self._planned_cancellations(solver_result.values),
+            cancellations=cancellations,
         )
 
     def _planned_cancellations(self, values: FloatArray) -> tuple[PlanCancellation, ...]:

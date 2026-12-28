@@ -65,6 +65,9 @@ class PlanInputs:
     of those of one type, and a limit on no item of the plan does nothing."""
     cancellable_types: frozenset[UnitTypeId]
     """The unit types of which the plan may cancel a structure going up, each as the type it counts as."""
+    cancel_penalties: Mapping[UnitTypeId, float]
+    """What cancelling a structure of each unit type takes off what the solver makes the most of, in the reward's
+    unit, by the type it counts as. Nothing for a type it does not hold."""
     planned_expansions: Sequence[PlannedExpansion]
     """The expansions the plan's command centers take, in order. The plan starts at most that many, each bringing the
     geysers of the next of them once done, and its fields `economy`'s `new_base_walk_time` later."""

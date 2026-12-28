@@ -192,6 +192,7 @@ class Planner:
         expected_losses: Mapping[UnitTypeId, int] = NO_EXPECTED_LOSSES,
         start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
         cancellable_types: UnitTypeId | Collection[UnitTypeId] = (),
+        cancel_penalties: float | Mapping[UnitTypeId, float] = 0.0,
         expansions: Sequence[Expansion] = (),
         time_limit: float | None = 3.0,
         node_limit: int | None = None,
@@ -229,6 +230,13 @@ class Planner:
         after the horizon, so the plan cancels it. To keep it, hand over
         `UnitType.Structure.type_ids - UnitType.AnyCommandCenter.type_ids`.
 
+        `cancel_penalties` is what a cancel has to gain before the plan makes it: one number for every type, or a
+        number for each unit type, none for a type left out, and 0 by default. It is in the reward's unit, so a penalty
+        of 30 is what a unit of weight 1 is worth in 30 seconds. The solver takes it off what it makes the most of for
+        each structure the plan cancels, and the plan's `reward` is given without it. With none, a plan cancels for
+        any gain, however small: a structure it starts again seconds later, for the minerals in between. Two types that
+        count as one unit take the higher of their penalties.
+
         `expansions` are the expansions the bot means to take next, from `api.expansions`, in the order it means to take
         them, without those already being built on. A plan starts at most that many command centers: the first brings
         the mineral fields left and the free geysers of the first expansion, and so on. An expansion with a townhall on
@@ -244,11 +252,11 @@ class Planner:
         larger gap ends the solve sooner, with a plan that may be worth that much less.
 
         Raises `ValueError` for a unit type or an upgrade in the reward that Terran does not make; a horizon not longer
-        than 0; a `time_limit` or `node_limit` not above 0; a negative `relative_gap`, expected loss or start limit;
-        more expected losses of a type than the state has alive; a negative time from `fluid_after` or from `economy`'s
-        `builder_walk_time`; a factor from the reward's `time_factor`, or from a term's `time_factor` or
-        `count_factor`, that is negative or not finite; or a `state` holding a unit in production that Terran does not
-        make.
+        than 0; a `time_limit` or `node_limit` not above 0; a negative `relative_gap`, expected loss, start limit or
+        cancel penalty; more expected losses of a type than the state has alive; a negative time from `fluid_after` or
+        from `economy`'s `builder_walk_time`; a factor from the reward's `time_factor`, or from a term's `time_factor`
+        or `count_factor`, that is negative or not finite; or a `state` holding a unit in production that Terran does
+        not make.
         """
         plan = self._state_planner.plan(
             reward,
@@ -258,6 +266,7 @@ class Planner:
             expected_losses=expected_losses,
             start_limits=start_limits,
             cancellable_types=cancellable_types,
+            cancel_penalties=cancel_penalties,
             planned_expansions=self._state_reader.planned_expansions_of(expansions),
             time_limit=time_limit,
             node_limit=node_limit,
