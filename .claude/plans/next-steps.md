@@ -89,6 +89,10 @@ As of 2026-12-27:
   `cancel_restart_delay`, for how long a plan that cancels a structure starts none of its type (#284), and
   `earliest_starts` and `latest_starts`, the game time before which and after which a plan starts none of a type
   (#286). A bot changes nothing. AvocaDOS #107 pins it since its thirteenth commit.
+- **0.10.6 is out** (2026-12-28, from c4ff938, on the owner's word: "Merge and release"), adding to the planner alone:
+  a plan tells a host with an add-on from one with none, for `add_on_hosts_apart_for`, the whole plan by default
+  (#287). A bot that carries plans out trains each unit at the host its item's `producer_has_add_on` says, and one
+  that makes a `ProducerActivity` by hand now says `producer_has_add_on`. AvocaDOS does neither yet.
 - **AvocaDOS #107 solves its plans with Gurobi and plays by an opening plan** for its first 4 minutes, made by the
   game that finds none in its file. Both needed nothing new of NachOS (`planner-plan.md`, Open 26).
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch

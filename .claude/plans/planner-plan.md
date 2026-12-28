@@ -1090,7 +1090,8 @@ file as it was at `807304c`.
           The owner, 2026-12-28: "Yes, propose a fix"; of two kinds of barracks, "It sounds what you are suggesting
           is the correct fix, but I am a bit worried about the additional variables. Will this be a configurable
           change?"; and "Yes, build it" of `add_on_hosts_apart_for`, zero for the planner as it was and the whole
-          plan by default. Built in NachOS as #287, open:
+          plan by default. Built in NachOS as #287, merged as c4ff938 and released as 0.10.6 on the owner's word
+          ("Merge and release"):
           - Each unit a host trains without a tech lab has a variable an interval for its starts at a host with
             none. Two rules replace the one for all hosts: the hosts with none hold those starts and the add-ons
             going up, the hosts with one a unit a tech lab and two a reactor. The rule for all hosts stays where
@@ -1102,8 +1103,8 @@ file as it was at `807304c`.
             version with a third row an interval came to 2,004 and was refused.
           - That plan, apart for 4 minutes: proven in 329 s, reward 11775.0 against 11783.9, reactors at 2:19 and
             2:50, each on a barracks that trains nothing.
-          - Left open: it does not tell a tech lab from a reactor. Next: a release, then AvocaDOS trains each unit
-            at the host its item says, on #107, and plays a handful of games.
+          - Left open: it does not tell a tech lab from a reactor. Next: AvocaDOS pins 0.10.6, trains each unit at
+            the host its item says, on #107, makes its opening plan again and plays a handful of games.
         - **Fewer games for now.** The owner, 2026-12-28: "let's not run quite as many games at the moment. There
           are more changes I would like to make and running so many games slows us down". Four to six a change.
     - **Proposed to the owner, and not answered yet**:
