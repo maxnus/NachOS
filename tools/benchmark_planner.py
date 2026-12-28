@@ -268,11 +268,12 @@ def _solve_and_print(
     horizon: GameTime,
     state: PlannerState | None = None,
     cancellable_types: Collection[UnitTypeId] = (),
+    cancel_restart_delay: GameTime = GameTime.ZERO,
     first_seconds_shown: float = 90.0,
 ) -> None:
     """Plan for `reward` from `state`, the game's start if `None`, over `horizon` within `time_limit` seconds, on the
-    planner's defaults but with `cancellable_types`, and print what came of it, with what the plan cancels and what it
-    starts in its `first_seconds_shown`."""
+    planner's defaults but with `cancellable_types` and `cancel_restart_delay`, and print what came of it, with what
+    the plan cancels and what it starts in its `first_seconds_shown`."""
     items = model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
     if state is None:
         state = _make_game_start_state()
@@ -287,6 +288,7 @@ def _solve_and_print(
         start_limits={},
         cancellable_types=cancellable_types,
         cancel_penalties=0.0,
+        cancel_restart_delay=cancel_restart_delay,
         # The expansions a plan may take: three full bases.
         planned_expansions=(PlannedExpansion(mineral_fields=8, geysers=2),) * 3,
     )
@@ -398,11 +400,16 @@ def _run_items(
 def _run_cancellations(
     model: TerranModel, *, time_limit: float, solver: Solver, half_lives: Sequence[GameTime | None], horizon: GameTime
 ) -> None:
-    """The unsaturated reward from each mid-game state with structures going up, at each half-life, first with nothing
-    cancellable and then with every structure."""
+    """The unsaturated reward from each mid-game state with structures going up, at each half-life: with nothing
+    cancellable, with every structure, and with every structure but none of a cancelled one's type started for 30
+    seconds."""
     for name, state in _mid_game_states_with_structures_going_up().items():
         for half_life in half_lives:
-            for label, cancellable_types in (("no cancelling", ()), ("cancelling", UnitType.Structure.type_ids)):
+            for label, cancellable_types, cancel_restart_delay in (
+                ("no cancelling", (), GameTime.ZERO),
+                ("cancelling", UnitType.Structure.type_ids, GameTime.ZERO),
+                ("cancelling, no restart for 30 s", UnitType.Structure.type_ids, GameTime(seconds=30)),
+            ):
                 _solve_and_print(
                     f"replan at {name}, {_half_life_label(half_life)}, {label}",
                     model,
@@ -412,6 +419,7 @@ def _run_cancellations(
                     horizon=horizon,
                     state=state,
                     cancellable_types=cancellable_types,
+                    cancel_restart_delay=cancel_restart_delay,
                 )
 
 

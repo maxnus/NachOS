@@ -68,6 +68,8 @@ class PlanInputs:
     cancel_penalties: Mapping[UnitTypeId, float]
     """What cancelling a structure of each unit type takes off what the solver makes the most of, in the reward's
     unit, by the type it counts as. Nothing for a type it does not hold."""
+    cancel_restart_delay_seconds: float
+    """For how many seconds from its start a plan that cancels a structure starts none of the structure's type."""
     planned_expansions: Sequence[PlannedExpansion]
     """The expansions the plan's command centers take, in order. The plan starts at most that many, each bringing the
     geysers of the next of them once done, and its fields `economy`'s `new_base_walk_time` later."""

@@ -30,6 +30,8 @@ class ItemStarts:
 
     so_far: VariableBlock
     """The variables of its starts so far by each interval's end."""
+    most_so_far: FloatArray
+    """The most of it that can have started by each interval's end, which the variables are held below."""
     is_whole: BoolArray
     """Whether its starts in each interval are whole."""
     completion_edges: FloatArray
@@ -271,9 +273,12 @@ class PlanVariables:
         most_in_interval[interval_starts < walk - SECONDS_TOLERANCE] = 0.0
         if item.upgrade is not None and (item.upgrade in state.upgrades or item.upgrade in state.upgrade_completions):
             most_in_interval[:] = 0.0
-        so_far = self.program.add_variables(len(interval_starts), upper=np.cumsum(most_in_interval), integral=is_whole)
+        most_so_far = np.cumsum(most_in_interval)
+        so_far = self.program.add_variables(len(interval_starts), upper=most_so_far, integral=is_whole)
         completion_edges = self.edge_index(interval_starts + item.build_seconds)
-        self.item_starts.append(ItemStarts(so_far=so_far, is_whole=is_whole, completion_edges=completion_edges))
+        self.item_starts.append(
+            ItemStarts(so_far=so_far, most_so_far=most_so_far, is_whole=is_whole, completion_edges=completion_edges)
+        )
         self.program.add_constraints(
             self.starts_in_interval(len(self.item_starts) - 1), lower=0.0, upper=most_in_interval
         )

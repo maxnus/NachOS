@@ -193,6 +193,7 @@ class Planner:
         start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
         cancellable_types: UnitTypeId | Collection[UnitTypeId] = (),
         cancel_penalties: float | Mapping[UnitTypeId, float] = 0.0,
+        cancel_restart_delay: GameTime = GameTime.ZERO,
         expansions: Sequence[Expansion] = (),
         time_limit: float | None = 3.0,
         node_limit: int | None = None,
@@ -238,6 +239,14 @@ class Planner:
         count as one unit take the higher of their penalties, and a penalty on a type that is not among the
         `cancellable_types` does nothing.
 
+        `cancel_restart_delay` is for how long from its start a plan that cancels a structure starts none of the
+        structure's type, no time by default. It is a rule of the bot's, not of the game's: with it a plan cannot
+        cancel a barracks for the minerals now and start a barracks again seconds later, and a plan the `time_limit`
+        stops short of the best cannot either, which no penalty rules out. It holds every start of the type, so a plan
+        that starts a supply depot every few seconds cancels none. It does not keep a plan from cancelling: one that
+        is stopped short of the best may still cancel a supply depot, and then starts no depot for the delay. And it
+        holds one plan alone: the next knows of no cancel.
+
         `expansions` are the expansions the bot means to take next, from `api.expansions`, in the order it means to take
         them, without those already being built on. A plan starts at most that many command centers: the first brings
         the mineral fields left and the free geysers of the first expansion, and so on. An expansion with a townhall on
@@ -253,11 +262,11 @@ class Planner:
         larger gap ends the solve sooner, with a plan that may be worth that much less.
 
         Raises `ValueError` for a unit type or an upgrade in the reward that Terran does not make; a horizon not longer
-        than 0; a `time_limit` or `node_limit` not above 0; a negative `relative_gap`, expected loss, start limit or
-        cancel penalty; a cancel penalty that is not finite; more expected losses of a type than the state has alive; a
-        negative time from `fluid_after` or from `economy`'s `builder_walk_time`; a factor from the reward's
-        `time_factor`, or from a term's `time_factor` or `count_factor`, that is negative or not finite; or a `state`
-        holding a unit in production that Terran does not make.
+        than 0; a `time_limit` or `node_limit` not above 0; a negative `relative_gap`, expected loss, start limit,
+        cancel penalty or cancel restart delay; a cancel penalty that is not finite; more expected losses of a type than
+        the state has alive; a negative time from `fluid_after` or from `economy`'s `builder_walk_time`; a factor from
+        the reward's `time_factor`, or from a term's `time_factor` or `count_factor`, that is negative or not finite; or
+        a `state` holding a unit in production that Terran does not make.
         """
         plan = self._state_planner.plan(
             reward,
@@ -268,6 +277,7 @@ class Planner:
             start_limits=start_limits,
             cancellable_types=cancellable_types,
             cancel_penalties=cancel_penalties,
+            cancel_restart_delay=cancel_restart_delay,
             planned_expansions=self._state_reader.planned_expansions_of(expansions),
             time_limit=time_limit,
             node_limit=node_limit,
