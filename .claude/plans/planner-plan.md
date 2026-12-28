@@ -944,7 +944,7 @@ file as it was at `807304c`.
         - The ten measured loans did not gain more for a costlier structure: the refinery gained the most, the
           barracks the least. The share of the cost is there for costly structures and for a reward that follows the
           game's state.
-      - **A plan that cancels starts none of the type for a while: built as #284, open, and not shown to help**
+      - **A plan that cancels starts none of the type for a while: on main (#284), and not shown to help**
         (2026-12-28). The owner asked whether a rebuild is the cancelling plan's or the next one's. Of the 11
         structures the six games cancelled and started again within a minute, 8 were started again by the plan that
         cancelled them, whole or in fractions, and 3 by a later plan alone; plans being 10 s apart, a later plan
@@ -959,8 +959,9 @@ file as it was at `807304c`.
           for a long delay: a supply depot cancelled with no depot for 61 s, 8.0 % from the best.
         - The same six games with the penalty and 30 s: all won, 1 structure cancelled and started again, as with
           the penalty alone.
-        - Whether #284 is merged, as an argument that does nothing by default, or closed, is the owner's call. AvocaDOS
-          #107 does not use it.
+        - Merged on the owner's word, against a recommendation to close it for want of a measured benefit: "I think
+          we merge it. As you say, it's off by default" (2026-12-28). It is in no release yet, and AvocaDOS #107 does
+          not use it.
     - **Proposed to the owner, and not answered yet**:
       - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
       - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in

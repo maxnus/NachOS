@@ -85,6 +85,8 @@ As of 2026-12-27:
   (#280). A bot changes nothing unless it builds a `BuildPlan` by hand, which now takes `cancellations`.
 - **0.10.4 is out** (2026-12-28, from 6b557b1), adding to the planner alone: `cancel_penalties`, what a cancel has to
   gain before a plan makes it (#282). A bot changes nothing.
+- **On main and in no release yet**: `cancel_restart_delay` of the planner, for how long a plan that cancels a
+  structure starts none of its type, no time by default (#284).
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no
