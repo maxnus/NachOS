@@ -174,6 +174,7 @@ class TestPlan:
             economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
             expected_losses={},
             start_limits={},
+            cancellable_types=(),
             planned_expansions=(),
         ).linear_program
         size = plan_of_scvs_from_30_seconds.solve_report.program_size
@@ -197,6 +198,7 @@ class TestPlan:
             BuildPlan(
                 time=GameTime.ZERO,
                 items=(),
+                cancellations=(),
                 intervals=(),
                 reward=0.0,
                 solve_report=_solve_report(),
@@ -275,6 +277,7 @@ class TestPlan:
                     is_fluid=True,
                 ),
             ),
+            cancellations=(),
             intervals=(PlanInterval(start=start, end=end, miners=12.0, collectors=0.0),),
             reward=2981.94,
             solve_report=solve_report,
@@ -302,6 +305,7 @@ class TestPlan:
         plan = BuildPlan(
             time=GameTime.ZERO,
             items=(),
+            cancellations=(),
             intervals=(PlanInterval(start=start, end=end, miners=12.0, collectors=0.0),),
             reward=0.0,
             solve_report=_solve_report(),

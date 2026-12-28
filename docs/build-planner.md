@@ -74,13 +74,23 @@ commands, refineries and add-ons.
 - **Not right after a command.** A plan starts from what the game shows, and a command takes an observation or two to
   show there. A plan made in between knows nothing of what was just commanded and makes it again. A bot plans once
   `planner.has_production_not_shown()` is false.
+- **Cancellations first.** With `cancellable_types`, a plan may cancel a structure that is going up, where the three
+  quarters of its cost the game gives back
+  ([game behavior](reference/game-behavior/abilities-and-orders.md#cancels-and-refunds)) are worth more to the reward
+  than the structure. `UnitType.Structure.type_ids` allows every structure. `plan.cancellations` lists each one with
+  the `unit_id` of the structure. The plan spends the refunds from its start, so a bot cancels before it starts the
+  plan's items: `api.units.own.with_ids(cancellation.unit_id).command(AbilityId.CANCEL)`. A refund is in the bank by
+  the next observation, so a bot starts the items an observation after it cancels. The plan counts on every other
+  structure going up, so a bot sends an SCV to one that no SCV is building. On a reward of army units alone, a command
+  center going up does not pay back within the horizon and is cancelled. To keep it, hand over
+  `UnitType.Structure.type_ids - UnitType.AnyCommandCenter.type_ids`.
 - **Workers.** `plan.interval_at(api.time)` is the interval the game is in, `None` once the plan has run out, and its
   `collectors` how many workers the plan has collecting vespene now. A bot keeps that many at its refineries and has
   every other worker mine.
 - **What the plan expects.** Each interval's `start` and `end` hold the stock, what was collected, and the units and
   upgrades expected then, so `plan.intervals[-1].end.units` is what the plan comes to.
-- **In a log.** `plan.to_string()` is the whole plan as text, a line an item, and `item.to_string()` one such line,
-  `"3:12 SUPPLY_DEPOT"`.
+- **In a log.** `plan.to_string()` is the whole plan as text, a line a cancellation and a line an item, and
+  `item.to_string()` one such line, `"3:12 SUPPLY_DEPOT"`.
 
 [`examples/terran_planner_bot.py`](../examples/terran_planner_bot.py) is a whole bot that carries plans out so. Its
 reward values SCVs, marines, marauders and five upgrades. Marines and marauders are worth more in a mix, a term of two
@@ -102,6 +112,7 @@ the bot's to read and change:
 | `economy` | An `EconomyModel`: what workers and MULEs bring in, how long a worker walks to build, and how long after a new base is done its fields can be mined. |
 | `expected_losses` | The units the bot is sure to lose shortly, how many of each type: a barracks about to fall. The plan starts without them. |
 | `start_limits` | The most a plan may start of a type, for what the bot will not make. |
+| `cancellable_types` | The unit types of which a plan may cancel a structure that is going up, none by default. |
 | `time_limit`, `node_limit`, `relative_gap` | When the solve may stop. A node limit gives the same plan on every machine, for tests and recorded games. |
 
 A plan for a natural about to fall, with its command center, its refineries and the barracks beside it. The state
@@ -182,11 +193,11 @@ opening.to_file(Path("opening.json"))
 opening = BuildPlan.from_file(Path("opening.json"))
 ```
 
-The file names each unit type and upgrade by its member's name, so it reads the same under a later NachOS, and holds an
-item and a moment to a line, so that under version control it changes by the line. It holds the plan and nothing the
-plan was made from: not the game's data, the reward, the economy or the expansions planned. A plan is right for those
-alone, so a bot keeps one for each map whose expansions bring something else, and makes them again when the game's
-data changes.
+The file names each unit type and upgrade by its member's name, so it reads the same under a later NachOS, and holds a
+cancellation, an item and a moment to a line, so that under version control it changes by the line. It holds the plan
+and nothing the plan was made from: not the game's data, the reward, the economy or the expansions planned. A plan is
+right for those alone, so a bot keeps one for each map whose expansions bring something else, and makes them again when
+the game's data changes.
 
 `from_file` raises `ValueError` for a file `to_file` did not write, for one written in a format this NachOS no longer
 reads, and for one that names a unit type or an upgrade this NachOS does not have.

@@ -19,6 +19,7 @@ from sc2nachos.state import Supply
 
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._plan_inputs import PlanInputs
+    from sc2nachos.extensions.planner._planner_state import WorkerBuild
     from sc2nachos.extensions.planner._terran_model import ProductionItem
 
 
@@ -34,6 +35,48 @@ class ItemStarts:
     completion_edges: FloatArray
     """The index of the edge a start in each interval is done by: the first edge at or after the start's end, past the
     last edge's index if that is after the horizon."""
+
+
+@final
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UnitUnderWay:
+    """One unit the state has in production, as the plan's program takes it."""
+
+    unit_type: UnitTypeId
+    """The type it counts as."""
+    item: ProductionItem
+    """The model's item that makes a unit of its type."""
+    done_after_seconds: float
+    """The seconds from the plan's start until it is done: for a structure a worker builds, after any walk there."""
+    worker_build: WorkerBuild | None
+    """What the state says of it if a worker builds it, and `None` for a train, a morph or an add-on."""
+    cancelled_variable: VariableBlock | None
+    """The variable that is 1 if the plan cancels it at the plan's start and 0 if the plan keeps it. `None` for one the
+    plan cannot cancel."""
+
+    @property
+    def is_cancellable(self) -> bool:
+        """Whether the plan may cancel it."""
+        return self.cancelled_variable is not None
+
+    def add_amount_to(
+        self,
+        expression: RowExpression,
+        *,
+        if_kept: FloatArray | float,
+        if_cancelled: FloatArray | float = 0.0,
+    ) -> None:
+        """Add to `expression` what this unit brings: `if_kept` if the plan keeps the unit, and `if_cancelled` if it
+        cancels it. Each is one number for every row, or an array with a number for each row. A unit the plan cannot
+        cancel always brings `if_kept`.
+
+        The constant takes the amount if kept, so it is what it would be if the plan could cancel nothing, and the
+        variable of whether the unit is cancelled takes the difference."""
+        amount_if_kept = np.broadcast_to(np.asarray(if_kept, dtype=float), (expression.row_count,))
+        expression.constant += amount_if_kept
+        if self.cancelled_variable is not None:
+            amount_if_cancelled = np.broadcast_to(np.asarray(if_cancelled, dtype=float), (expression.row_count,))
+            expression.add_coefficients(self.cancelled_variable, (amount_if_cancelled - amount_if_kept)[:, None])
 
 
 @final
@@ -80,10 +123,10 @@ class WorkerVariables:
 @final
 class PlanVariables:
     """The variables of the program of one plan from `inputs`, and what is counted from them. The variables are each
-    item's starts so far by each interval's end, each resource's stock at each edge, and the workers in each tier of
-    the economy's rates in each interval. What is counted from them are expressions for the constraints and the reward
-    to use: the starts in an interval, those done by one, the units alive, the upgrades done, the income, and how long a
-    start keeps its producer busy.
+    item's starts so far by each interval's end, each resource's stock at each edge, the workers in each tier of the
+    economy's rates in each interval, and whether each structure going up that the plan may cancel is cancelled. What is
+    counted from them are expressions for the constraints and the reward to use: the starts in an interval, those done
+    by one, the units alive, the upgrades done, the income, and how long a start keeps its producer busy.
 
     Raises `ValueError` for a negative walk from the economy's `builder_walk_time`, and for a unit in production in the
     state of a type that is no item of the model's.
@@ -91,7 +134,6 @@ class PlanVariables:
 
     __slots__ = (
         "builder_walks",
-        "builders_free_after",
         "edge_seconds",
         "inputs",
         "interval_seconds",
@@ -100,7 +142,7 @@ class PlanVariables:
         "item_starts",
         "program",
         "stocks",
-        "unit_completion_seconds",
+        "units_under_way",
         "workers",
         "_start_limits",
     )
@@ -115,12 +157,8 @@ class PlanVariables:
     """How long each interval is, in seconds."""
     builder_walks: BuilderWalks
     """How long a worker walks to build each structure."""
-    unit_completion_seconds: tuple[tuple[UnitTypeId, float], ...]
-    """Each unit the state has in production, with the seconds until it is done: a structure a worker builds after
-    any walk there."""
-    builders_free_after: tuple[float, ...]
-    """The seconds until each worker that builds, or walks to build, is free again: after its walk back, less the
-    economy's `initial_harvest_delay`, which it pays as it starts work."""
+    units_under_way: tuple[UnitUnderWay, ...]
+    """Each unit the state has in production: those a structure makes, then the structures a worker builds."""
     item_index_by_unit_type: Mapping[UnitTypeId, int]
     """The index among the items of the one that makes each unit type."""
     item_index_by_upgrade: Mapping[UpgradeId, int]
@@ -138,7 +176,7 @@ class PlanVariables:
         self.edge_seconds = np.asarray(inputs.edge_seconds, dtype=float)
         self.interval_seconds = np.diff(self.edge_seconds)
         self.builder_walks = BuilderWalks(inputs.model, inputs.economy)
-        self.unit_completion_seconds, self.builders_free_after = self._completions_and_builders()
+        self.units_under_way = self._add_units_under_way()
         self.item_index_by_unit_type = {
             item.product: index for index, item in enumerate(inputs.items) if isinstance(item.product, UnitTypeId)
         }
@@ -169,24 +207,44 @@ class PlanVariables:
         """The game time `seconds` after the plan's start, on a whole game step where it is meant for one."""
         return (self.inputs.state.time + GameTime(seconds=seconds)).to_whole()
 
-    def _completions_and_builders(self) -> tuple[tuple[tuple[UnitTypeId, float], ...], tuple[float, ...]]:
-        """What `unit_completion_seconds` and `builders_free_after` hold.
+    def _add_units_under_way(self) -> tuple[UnitUnderWay, ...]:
+        """What `units_under_way` holds, with a variable of whether it is cancelled for each one the plan may cancel: a
+        structure going up, which has a `unit_id`, of one of the inputs' `cancellable_types`.
 
         Raises `ValueError` for a unit in production of a type that is no item of the model's."""
-        state = self.inputs.state
-        for unit_under_way in (*state.unit_completions, *state.worker_builds):
-            if unit_under_way.unit_type not in self.inputs.model.unit_items:
+        inputs = self.inputs
+        state = inputs.state
+        unit_items = inputs.model.unit_items
+        for completion_or_build in (*state.unit_completions, *state.worker_builds):
+            if completion_or_build.unit_type not in unit_items:
                 raise ValueError(
-                    f"the state holds a {unit_under_way.unit_type.name} in production, which the planner cannot make "
-                    "for Terran"
+                    f"the state holds a {completion_or_build.unit_type.name} in production, which the planner cannot "
+                    "make for Terran"
                 )
-        completions = [(completion.unit_type, completion.time_left.seconds) for completion in state.unit_completions]
-        builders_free_after: list[float] = []
+        units_under_way = [
+            UnitUnderWay(
+                unit_type=completion.unit_type,
+                item=unit_items[completion.unit_type],
+                done_after_seconds=completion.time_left.seconds,
+                worker_build=None,
+                cancelled_variable=None,
+            )
+            for completion in state.unit_completions
+        ]
         for build in state.worker_builds:
-            done_after = self.builder_walks.seconds_until_built(build)
-            completions.append((build.unit_type, done_after))
-            builders_free_after.append(done_after + self.builder_walks.seconds_away_after(build.unit_type))
-        return tuple(completions), tuple(builders_free_after)
+            is_cancellable = build.unit_id is not None and build.unit_type in inputs.cancellable_types
+            units_under_way.append(
+                UnitUnderWay(
+                    unit_type=build.unit_type,
+                    item=unit_items[build.unit_type],
+                    done_after_seconds=self.builder_walks.seconds_until_built(build),
+                    worker_build=build,
+                    cancelled_variable=(
+                        self.program.add_variables(1, upper=1.0, integral=True) if is_cancellable else None
+                    ),
+                )
+            )
+        return tuple(units_under_way)
 
     def _whole_intervals(self) -> list[BoolArray]:
         """For each item, the intervals its starts are whole in: those that start before its time in the inputs'
@@ -317,7 +375,11 @@ class PlanVariables:
         elif item.unit_type is UnitTypeId.REFINERY:
             geysers_of_planned_expansions = sum(base.geysers for base in planned_expansions)
             geysers_coming = geysers_of_planned_expansions + sum(build.geysers_added for build in state.worker_builds)
-            most = float(state.free_geysers + geysers_coming)
+            geysers_of_cancellable_refineries = sum(
+                unit_under_way.unit_type is UnitTypeId.REFINERY and unit_under_way.is_cancellable
+                for unit_under_way in self.units_under_way
+            )
+            most = float(state.free_geysers + geysers_coming + geysers_of_cancellable_refineries)
         elif item.morphed_from is not None:
             command_centers_under_way = sum(
                 build.unit_type is UnitTypeId.COMMAND_CENTER for build in state.worker_builds
@@ -354,6 +416,17 @@ class PlanVariables:
         per_start_so_far = per_start.copy()
         per_start_so_far[:, :-1] -= per_start[:, 1:]
         expression.add_coefficients(self.item_starts[index].so_far, per_start_so_far)
+
+    def refunds_in_interval(self, *, is_minerals: bool) -> RowExpression:
+        """The minerals, or the vespene, that come back in each interval for the units under way that the plan cancels:
+        all in the first, as the plan starts."""
+        refunds = RowExpression(self.interval_count)
+        for unit_under_way in self.units_under_way:
+            refund = unit_under_way.item.cancel_refund
+            in_first_interval = np.zeros(self.interval_count)
+            in_first_interval[0] = refund.minerals if is_minerals else refund.vespene
+            unit_under_way.add_amount_to(refunds, if_kept=0.0, if_cancelled=in_first_interval)
+        return refunds
 
     def started_so_far(self, index: int) -> RowExpression:
         """The starts of item `index` in each interval and the intervals before."""
@@ -392,17 +465,18 @@ class PlanVariables:
         return (self.edge_index(np.array([seconds]))[0] <= self._row_edges(at_end=at_end)).astype(float)
 
     def count_alive(self, unit_type: UnitTypeId, *, at_end: bool) -> RowExpression:
-        """The units of `unit_type` alive at each interval's start, or its end: those alive now, those in production and
-        those the plan starts, less those morphed into another type."""
+        """The units of `unit_type` alive at each interval's start, or its end: those alive now, those in production
+        that the plan keeps and those the plan starts, less those morphed into another type."""
         inputs = self.inputs
         rows = self._row_edges(at_end=at_end)
         count = RowExpression(len(rows))
         count.constant = np.full(len(rows), float(inputs.state.units.get(unit_type, 0)))
-        for completion_type, seconds in self.unit_completion_seconds:
-            if completion_type is unit_type:
-                count.constant += self.done_by(seconds, at_end=at_end)
-            elif inputs.model.unit_items[completion_type].morphed_from is unit_type:
-                count.constant -= self.done_by(seconds, at_end=at_end)
+        for unit_under_way in self.units_under_way:
+            is_done = self.done_by(unit_under_way.done_after_seconds, at_end=at_end)
+            if unit_under_way.unit_type is unit_type:
+                unit_under_way.add_amount_to(count, if_kept=is_done)
+            elif unit_under_way.item.morphed_from is unit_type:
+                unit_under_way.add_amount_to(count, if_kept=-is_done)
         for index, item in enumerate(inputs.items):
             if item.unit_type is unit_type:
                 count.add_expression(self.starts_done(index, at_end=at_end))
@@ -411,12 +485,13 @@ class PlanVariables:
         return count
 
     def made_since_start(self, unit_type: UnitTypeId) -> RowExpression:
-        """The units of `unit_type` done since the plan's start by each interval's start, from production or the
-        plan."""
+        """The units of `unit_type` done since the plan's start by each interval's start, from production that the plan
+        keeps or from the plan."""
         made = RowExpression(self.interval_count)
-        for completion_type, seconds in self.unit_completion_seconds:
-            if completion_type is unit_type:
-                made.constant += self.done_by(seconds, at_end=False)
+        for unit_under_way in self.units_under_way:
+            if unit_under_way.unit_type is unit_type:
+                is_done = self.done_by(unit_under_way.done_after_seconds, at_end=False)
+                unit_under_way.add_amount_to(made, if_kept=is_done)
         if (index := self.item_index_by_unit_type.get(unit_type)) is not None:
             made.add_expression(self.starts_done(index, at_end=False))
         return made

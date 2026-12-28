@@ -153,6 +153,7 @@ class PlannerStateReader:
                     builder_walks_there=walks_there,
                     mineral_fields_added=brought.mineral_fields,
                     geysers_added=brought.geysers,
+                    unit_id=None if in_production.unit is None else in_production.unit.id,
                 )
                 worker_builds.append((build, in_production))
             elif producer is None:
