@@ -1112,8 +1112,17 @@ file as it was at `807304c`.
             2:32 where it started at 2:34 to 2:46, the second at 2:52 to 2:59 where it was planned at 3:14.
           - **Marauders still start late**, 20 to 26 s in three of the six games, and Ley Lines left the opening
             plan at 3:16 for one: a marine whose item says a barracks with an add-on takes the tech lab while the
-            reactor is full. Whether the bot keeps a tech lab free for a marauder that is due, or NachOS tells a
-            tech lab from a reactor, is not decided, and not yet put to the owner as a proposal.
+            reactor is full.
+          - **The bot keeps the tech lab for a marauder that is due**, on the owner's "Yes, build it"
+            (2026-12-28) to that proposal over telling a tech lab from a reactor in NachOS, which would add rows
+            to an opening plan 33 under the license's limit. #107's eighteenth commit: a plan unit that is due
+            and needs a tech lab keeps a free structure with one from a unit that needs none. The same six
+            games: 4 of 6 as before, and in the five that played the opening plan to 4:00 no marauder more than
+            18.8 s late, the latest item of a game 9.3 to 18.8 s where it was 11.2 to 23.4 s.
+          - **Found in those games, not fixed**: the game dropped a tech lab's command two steps after it went
+            out (Persephone, 1:54), the plan had the item as started, and the build left the opening plan at
+            2:33. A plan made in game recovers by its next plan; the opening plan never makes the item again.
+            Proposed to the owner: hand such an item out again.
         - **Fewer games for now.** The owner, 2026-12-28: "let's not run quite as many games at the moment. There
           are more changes I would like to make and running so many games slows us down". Four to six a change.
     - **Proposed to the owner, and not answered yet**:
