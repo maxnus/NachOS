@@ -891,8 +891,17 @@ file as it was at `807304c`.
         lists it again or drops it, and AvocaDOS then drops the planned construction: nothing to cancel in the
         planner. Only `examples/terran_planner_bot.py` orders the build directly, and the guide does not say how to
         carry a structure out.
-      - Open for the owner: a cancel worth less than the solve's gap is the solver's choice, since the cancelled
-        variable has no weight of its own; a small weight against cancelling would break the tie toward keeping.
+      - A cancel worth less than the solve's gap is the solver's choice, since the cancelled variable has no weight
+        of its own. I proposed a small weight against cancelling, to break the tie toward keeping; the owner
+        (2026-12-28): "Leave as is". `BuildPlan`'s docstring says so.
+      - The owner-review skill on #280 (2026-12-27, the owner: "Yes, run it"), 31 points, the agreed ones a third
+        commit. Leaving `UnitTypeId.COMMAND_CENTER` alone out does not keep a command center, since the flying one
+        counts as one: a bot hands over `UnitType.Structure.type_ids - UnitType.AnyCommandCenter.type_ids`. The
+        refund's rounding up is now measured for structures going up (an engineering bay 94 of 125, a barracks 113 of
+        150; `sweep_orders cancels-offered`). A cancelled structure's SCV walks back before it works. Left as they
+        are, each the owner's choice: `UnitUnderWay` and not `UnitInProduction`, `PlanCancellation.kind`, ids and
+        not a `UnitType` group, by type and not by structure, the refund in the planner's model and not the core, and
+        a demo bot that does not cancel.
       - Not measured yet: in games, how often a plan cancels and how often the next starts the same again. That
         comes with AvocaDOS #107 taking it up, after the release that carries #280.
     - **Proposed to the owner, and not answered yet**:
