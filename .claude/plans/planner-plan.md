@@ -1069,6 +1069,23 @@ file as it was at `807304c`.
           10 to 13 s. Vespene is still about 5 s behind, concussive shells 12 to 16 s, and the second refinery
           starts 4 to 5 s late as before. **A handful of games a change, not twenty**, until the owner says
           otherwise.
+        - **The reward, the owner's, 2026-12-28**: "I think we should make some changes to the reward. I don't see
+          the point of the army time factor, so I would remove it. I think orbitals need to give reward, but should
+          only use 75% of their energies for mules. Worker reward should probably have at least one kink: e.g. 1.0
+          until 60 and 0.5 until 80 workers. Maybe combatshield and marauder slow can also get a reward that scales
+          with their respective units, similar as we have for stimpack", and "Yes, build it" of: no army time
+          factor; an SCV 1.0 up to 60 and 0.5 to 80; an orbital command 1.0, about what the MULEs of a quarter of
+          its energy would mine; plans on `EconomyModel(mule_energy_fraction=0.75)`, the bot's MULEs unchanged;
+          Combat Shield 0.15 a marine up to 60 and Concussive Shells 0.2 a marauder up to 20, their flat weights
+          gone, Stimpack as it was. All in AvocaDOS, #107's fifteenth commit, with no change to NachOS.
+        - **Its opening plan** is proven in 292 s, 1,934 rows after presolve, 66 under the license's limit: command
+          center 0:48, three barracks by 1:43, Stimpack 2:07, reactor 2:25, orbital commands 2:56 and 3:26. Six
+          games: 3 of 3 against the computer, 0 of 2 against `cc_first`, 1 of 1 against `plus_one_timing`, no error.
+        - **A plan starts an add-on on a barracks that is busy.** The reactor at 2:25 started 9 to 21 s late in five
+          of the six games, and the sixth left the plan for it. Two barracks stand then, one with a tech lab and
+          free, one with no add-on and training the marine of 2:19. `_constrain_producer_time` counts the seconds
+          all barracks can make and `_constrain_add_ons_and_morphs` one add-on a host: nothing says the host with
+          no add-on is the one that is free. Not fixed, and not yet discussed with the owner.
     - **Proposed to the owner, and not answered yet**:
       - The strategy gives the reward for the game's state.
       - The order: the reward that follows the state, then the third base, and the hand-written strategies last.
