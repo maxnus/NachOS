@@ -929,8 +929,8 @@ file as it was at `807304c`.
           cancelled where 14 were, 3 followed by a start of the same type within a minute where 11 were. Three of the
           four are supply depots of plans the limit stopped 0.0 to 0.5 % from the best; the fourth an engineering bay
           with 11 s left, given up by a plan proven the best and not started again, not looked into.
-        - Next: on the owner's word, #282 merged and released as 0.10.4, then AvocaDOS #107 takes it with
-          `config.plan_cancel_penalties` at 50, which is built there and not pushed.
+        - Merged and released as 0.10.4 on the owner's word ("Yes, merge and release", 2026-12-28). AvocaDOS #107
+          takes it in its eighth commit, with `config.plan_cancel_penalties` at 50.
     - **Proposed to the owner, and not answered yet**:
       - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
       - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in
