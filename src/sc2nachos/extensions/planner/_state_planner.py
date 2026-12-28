@@ -49,11 +49,13 @@ class StatePlanner:
     `Planner`'s, which says what each does and what the planner assumes of the game.
 
     Raises `ValueError` for a `max_ignored_overrun_fraction`, an `unlock_fraction` or a `spendable_income_fraction`
-    outside 0 to 1, or a `gurobi_threads` below 1; and, for `Solver.GUROBI`, `ImportError` without gurobipy and highspy
-    installed and `RuntimeError` where Gurobi cannot start, as without a license.
+    outside 0 to 1, a negative `add_on_hosts_apart_for`, or a `gurobi_threads` below 1; and, for `Solver.GUROBI`,
+    `ImportError` without gurobipy and highspy installed and `RuntimeError` where Gurobi cannot start, as without a
+    license.
     """
 
     __slots__ = (
+        "_add_on_hosts_apart_for",
         "_fluid_after",
         "_grid",
         "_gurobi_presolve_with_highs",
@@ -72,6 +74,7 @@ class StatePlanner:
         *,
         grid: TimeGrid | None = None,
         fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
+        add_on_hosts_apart_for: GameTime = GameTime.INFINITE,
         max_ignored_overrun_fraction: float = 0.25,
         unlock_fraction: float = 1.0,
         spendable_income_fraction: float = 0.5,
@@ -90,10 +93,13 @@ class StatePlanner:
             raise ValueError(f"the spendable income fraction must be 0 to 1, not {spendable_income_fraction}")
         if gurobi_threads < 1:
             raise ValueError(f"Gurobi must run on a thread at least, not {gurobi_threads}")
+        if add_on_hosts_apart_for < GameTime.ZERO:
+            raise ValueError(f"add_on_hosts_apart_for must not be negative, not {add_on_hosts_apart_for}")
         if solver is Solver.GUROBI:
             check_gurobi_starts()
         self._grid = TimeGrid.doubling() if grid is None else grid
         self._fluid_after = fluid_after
+        self._add_on_hosts_apart_for = add_on_hosts_apart_for
         self._max_ignored_overrun_fraction = max_ignored_overrun_fraction
         self._unlock_fraction = unlock_fraction
         self._spendable_income_fraction = spendable_income_fraction
@@ -210,6 +216,7 @@ class StatePlanner:
             cancel_penalties=self._cancel_penalties_by_counted_type(cancel_penalties, cancellable_types),
             cancel_restart_delay_seconds=cancel_restart_delay.seconds,
             planned_expansions=planned_expansions,
+            add_on_hosts_apart_seconds=self._add_on_hosts_apart_for.seconds,
             fluid_after_seconds=self._fluid_after_seconds_of(items, state=state, economy=economy),
             max_ignored_overrun_fraction=self._max_ignored_overrun_fraction,
             unlock_fraction=self._unlock_fraction,

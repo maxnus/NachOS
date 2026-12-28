@@ -68,6 +68,12 @@ commands, refineries and add-ons.
   of its grid.
 - **By kind.** `item.kind` says how an item is made, a `ProductionKind`: trained, built by a worker, built as an
   add-on, morphed into, or researched. It says which command starts it.
+- **At the structure the plan means.** A barracks with no add-on makes one thing at a time, a marine or its add-on
+  ([game behavior](reference/game-behavior/abilities-and-orders.md#production)), so a plan settles for each marine
+  whether a barracks with an add-on trains it or one with none, and starts an add-on only on a barracks it has kept
+  free. `item.producer_has_add_on` says which, and is `None` where the plan does not say: for anything else, and for a
+  marine planned in fractions. A bot that trains a marine at whichever barracks is idle may take the one the plan's
+  next reactor was to go on, and the reactor then waits for the marine. The same holds for factories and starports.
 - **The near term only.** Far ahead the planner plans in fractions, which is far faster to solve. An item from there
   reads `is_fluid`: it is what the plan expects to follow, not what it settled on. A bot carries out a plan's first
   steps and plans again.
@@ -157,6 +163,13 @@ plan = planner.plan_now(
 `Planner(api, ...)` takes how a plan is laid out in time: the grid of intervals, for how long each item is planned in
 whole numbers, and how the model rounds a start and a build to the grid. It also takes the solver and how it runs. The
 defaults suit a normal game.
+
+`add_on_hosts_apart_for` is for how long from its start a plan tells a structure with an add-on from one with none,
+the whole plan by default. It costs a variable and up to two rows for each interval and each unit such a structure
+trains without a tech lab, which matters to a plan that has to fit a size-limited license, as in
+[Solving with Gurobi](#solving-with-gurobi) below. With `GameTime.ZERO` the planner counts all of a type's structures
+together: no item says `producer_has_add_on`, and a plan may start a reactor at a barracks that is training because
+another is free.
 
 ## Planning without a game
 

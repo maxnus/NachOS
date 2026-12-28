@@ -12,6 +12,7 @@ import numpy as np
 from sc2nachos.extensions.planner._builder_walks import BuilderWalks
 from sc2nachos.extensions.planner._economy_model import rate_tiers
 from sc2nachos.extensions.planner._milp import BoolArray, FloatArray, LinearProgram, RowExpression, VariableBlock
+from sc2nachos.extensions.planner._production_kind import ProductionKind
 from sc2nachos.extensions.planner._time_grid import SECONDS_TOLERANCE
 from sc2nachos.gametime import GameTime
 from sc2nachos.ids import UnitTypeId, UpgradeId
@@ -29,7 +30,9 @@ class ItemStarts:
     """The starts of one item of a plan."""
 
     so_far: VariableBlock
-    """The variables of its starts so far by each interval's end."""
+    """The variables of its starts so far by each interval's end, but those the plan's `starts_without_add_on` holds:
+    of a unit a host makes with an add-on or without, the starts at a host with none are variables of their own in
+    the intervals the plan tells the two apart in."""
     most_so_far: FloatArray
     """The most of it that can have started by each interval's end, which the variables are held below."""
     is_whole: BoolArray
@@ -126,7 +129,8 @@ class WorkerVariables:
 class PlanVariables:
     """The variables of the program of one plan from `inputs`, and what is counted from them. The variables are each
     item's starts so far by each interval's end, each resource's stock at each edge, the workers in each tier of the
-    economy's rates in each interval, and whether each structure going up that the plan may cancel is cancelled. What is
+    economy's rates in each interval, whether each structure going up that the plan may cancel is cancelled, and, of
+    each unit a host makes with an add-on or without, the starts at a host with none. What is
     counted from them are expressions for the constraints and the reward to use: the starts in an interval, those done
     by one, the units alive, the upgrades done, the income, and how long a start keeps its producer busy.
 
@@ -135,6 +139,7 @@ class PlanVariables:
     """
 
     __slots__ = (
+        "add_on_hosts_apart",
         "builder_walks",
         "edge_seconds",
         "inputs",
@@ -143,6 +148,7 @@ class PlanVariables:
         "item_index_by_upgrade",
         "item_starts",
         "program",
+        "starts_without_add_on",
         "stocks",
         "units_under_way",
         "workers",
@@ -167,6 +173,13 @@ class PlanVariables:
     """The index among the items of the one that researches each upgrade."""
     item_starts: list[ItemStarts]
     """The starts of each item, in the items' order."""
+    add_on_hosts_apart: BoolArray
+    """Whether the plan tells a host with an add-on from one with none in each interval: in those that start before the
+    inputs' `add_on_hosts_apart_seconds`, which run from the first."""
+    starts_without_add_on: Mapping[int, VariableBlock]
+    """For each item a host makes with an add-on or without, by its index among the items: the variables of its starts
+    at a host with no add-on in each interval of `add_on_hosts_apart`. Its `item_starts` hold its other starts: in
+    those intervals the starts at a host with an add-on, and in the others all of them."""
     stocks: ResourceStocks
     """The stock of minerals and of vespene at each edge."""
     workers: WorkerVariables
@@ -187,8 +200,12 @@ class PlanVariables:
         }
         self._start_limits = inputs.model.start_limits_by_counted_type(inputs.start_limits)
         self.item_starts = []
+        # None yet, as `_add_starts_of` holds each item's other starts in bounds by `add_starts_to`.
+        self.starts_without_add_on = {}
         for item, is_whole in zip(inputs.items, self._whole_intervals(), strict=True):
             self._add_starts_of(item, is_whole)
+        self.add_on_hosts_apart = self.edge_seconds[:-1] < inputs.add_on_hosts_apart_seconds - SECONDS_TOLERANCE
+        self.starts_without_add_on = self._add_starts_without_add_on()
         resources = inputs.state.resources
         self.stocks = ResourceStocks(
             minerals=self._add_stock(resources.minerals), vespene=self._add_stock(resources.vespene)
@@ -286,6 +303,26 @@ class PlanVariables:
         self.program.add_constraints(
             self.starts_in_interval(len(self.item_starts) - 1), lower=0.0, upper=most_in_interval
         )
+
+    def _add_starts_without_add_on(self) -> dict[int, VariableBlock]:
+        """Add what `starts_without_add_on` holds: for each unit that a host of an add-on among the items trains and
+        that needs no tech lab, a variable for each interval of `add_on_hosts_apart`, whole where the item's starts
+        are, between none and the most the interval takes."""
+        items = self.inputs.items
+        apart_count = int(np.count_nonzero(self.add_on_hosts_apart))
+        hosts = frozenset[UnitTypeId]().union(*(item.producers for item in items if item.kind is ProductionKind.ADD_ON))
+        starts_without_add_on: dict[int, VariableBlock] = {}
+        if not apart_count:
+            return starts_without_add_on
+
+        for index, item in enumerate(items):
+            if item.kind is ProductionKind.TRAIN and not item.needs_tech_lab and item.producers & hosts:
+                starts = self.item_starts[index]
+                most_in_interval = np.diff(starts.most_so_far, prepend=0.0)[:apart_count]
+                starts_without_add_on[index] = self.program.add_variables(
+                    apart_count, upper=most_in_interval, integral=starts.is_whole[:apart_count]
+                )
+        return starts_without_add_on
 
     def _add_stock(self, initial: float) -> VariableBlock:
         """The variables of a resource's stock at each edge, the first `initial`."""
@@ -417,14 +454,34 @@ class PlanVariables:
     def add_starts_to(self, expression: RowExpression, index: int, per_start_in_interval: FloatArray | float) -> None:
         """Add to `expression` the starts of item `index` in each interval, each times `per_start_in_interval`: a matrix
         of a row to each of the expression's rows and a column to each interval, or one number for every one of them.
-        An interval's starts being those so far less those of the interval before, the starts so far by an interval's
-        end take the interval's column less the next one's."""
+        They are those its `item_starts` hold and those `starts_without_add_on` holds of it."""
         per_start = np.broadcast_to(
             np.asarray(per_start_in_interval, dtype=float), (expression.row_count, self.interval_count)
         )
-        per_start_so_far = per_start.copy()
-        per_start_so_far[:, :-1] -= per_start[:, 1:]
+        self.add_starts_but_those_without_add_on_to(expression, index, per_start)
+        if index in self.starts_without_add_on:
+            self.add_starts_without_add_on_to(expression, index, per_start)
+
+    def add_starts_but_those_without_add_on_to(
+        self, expression: RowExpression, index: int, per_start_in_interval: FloatArray
+    ) -> None:
+        """Add to `expression` the starts of item `index` that its `item_starts` hold, each times
+        `per_start_in_interval`, a matrix of a row to each of the expression's rows and a column to each interval: all
+        its starts, but those `starts_without_add_on` holds of it. An interval's starts being those so far less those
+        of the interval before, the starts so far by an interval's end take the interval's column less the next
+        one's."""
+        per_start_so_far = per_start_in_interval.copy()
+        per_start_so_far[:, :-1] -= per_start_in_interval[:, 1:]
         expression.add_coefficients(self.item_starts[index].so_far, per_start_so_far)
+
+    def add_starts_without_add_on_to(
+        self, expression: RowExpression, index: int, per_start_in_interval: FloatArray
+    ) -> None:
+        """Add to `expression` the starts of item `index` that `starts_without_add_on` holds, those at a host with no
+        add-on in the intervals of `add_on_hosts_apart`, each times `per_start_in_interval`, a matrix of a row to each
+        of the expression's rows and a column to each interval."""
+        without_add_on = self.starts_without_add_on[index]
+        expression.add_coefficients(without_add_on, per_start_in_interval[:, : without_add_on.size])
 
     def refunds_in_interval(self, *, is_minerals: bool) -> RowExpression:
         """The minerals, or the vespene, that come back in each interval for the units under way that the plan cancels:
@@ -440,7 +497,7 @@ class PlanVariables:
     def started_so_far(self, index: int) -> RowExpression:
         """The starts of item `index` in each interval and the intervals before."""
         started = RowExpression(self.interval_count)
-        started.add_coefficients(self.item_starts[index].so_far, np.eye(self.interval_count))
+        self.add_starts_to(started, index, np.tri(self.interval_count))
         return started
 
     def starts_in_interval(self, index: int) -> RowExpression:

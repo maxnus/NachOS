@@ -131,6 +131,7 @@ class TestEarliestStarts:
             time_until_start=GameTime.ZERO,
             time_left=GameTime(seconds=6),
             needs_tech_lab=False,
+            producer_has_add_on=False,
         )
         state = make_game_start_state(
             supply_used=13.0,

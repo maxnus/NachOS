@@ -78,6 +78,7 @@ def make_best_plan(
     horizon_seconds: float,
     grid: TimeGrid = UNIFORM_2_SECOND_TIME_GRID,
     fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
+    add_on_hosts_apart_for: GameTime = GameTime.INFINITE,
     economy: EconomyModel = WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
     start_limits: dict[UnitTypeId | UpgradeId, int] | None = None,
     earliest_starts: Mapping[UnitTypeId | UpgradeId, GameTime] | None = None,
@@ -93,14 +94,16 @@ def make_best_plan(
     gurobi_presolve_with_highs: bool = True,
 ) -> BuildPlan:
     """The best plan for `reward` from `state`, over `horizon_seconds` on `grid`, each item whole for what `fluid_after`
-    gives, by `economy`, with `start_limits`, `earliest_starts`, `latest_starts`, `cancellable_types`,
-    `cancel_penalties`, `cancel_restart_delay`,
-    `planned_expansions`, `max_ignored_overrun_fraction`, `unlock_fraction` and `spendable_income_fraction`, which
-    `solver` proves the best, Gurobi on what HiGHS's presolve leaves unless `gurobi_presolve_with_highs` is off."""
+    gives, a host with an add-on told from one with none for `add_on_hosts_apart_for`, by `economy`, with
+    `start_limits`, `earliest_starts`, `latest_starts`, `cancellable_types`, `cancel_penalties`,
+    `cancel_restart_delay`, `planned_expansions`, `max_ignored_overrun_fraction`, `unlock_fraction` and
+    `spendable_income_fraction`, which `solver` proves the best, Gurobi on what HiGHS's presolve leaves unless
+    `gurobi_presolve_with_highs` is off."""
     planner = StatePlanner(
         GAME_DATA,
         grid=grid,
         fluid_after=fluid_after,
+        add_on_hosts_apart_for=add_on_hosts_apart_for,
         max_ignored_overrun_fraction=max_ignored_overrun_fraction,
         unlock_fraction=unlock_fraction,
         spendable_income_fraction=spendable_income_fraction,
@@ -134,12 +137,20 @@ def count_whole_numbers(
     horizon_seconds: float,
     grid: TimeGrid = UNIFORM_2_SECOND_TIME_GRID,
     fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
+    add_on_hosts_apart_for: GameTime = GameTime.INFINITE,
     economy: EconomyModel = EconomyModel(),
     unlock_fraction: float = 1.0,
 ) -> int:
     """How many whole numbers the program of a plan for `reward` from `state` holds, over `horizon_seconds` on `grid`,
-    each item whole for what `fluid_after` gives, by `economy` and with `unlock_fraction`."""
-    planner = StatePlanner(GAME_DATA, grid=grid, fluid_after=fluid_after, unlock_fraction=unlock_fraction)
+    each item whole for what `fluid_after` gives, a host with an add-on told from one with none for
+    `add_on_hosts_apart_for`, by `economy` and with `unlock_fraction`."""
+    planner = StatePlanner(
+        GAME_DATA,
+        grid=grid,
+        fluid_after=fluid_after,
+        add_on_hosts_apart_for=add_on_hosts_apart_for,
+        unlock_fraction=unlock_fraction,
+    )
     program = planner._build_program(
         reward,
         state,

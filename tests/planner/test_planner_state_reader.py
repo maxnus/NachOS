@@ -114,6 +114,17 @@ class TestPlannerStateReader:
             abs=0.05,
         )
 
+    def test_it_reads_whether_each_producer_has_an_add_on(self) -> None:
+        """The barracks has a tech lab, which the marauder and the marine queued behind it are both made at."""
+        (state,) = _states_of(make_main_base_observation(0))
+        has_add_on = [(activity.producer_type, activity.producer_has_add_on) for activity in state.producer_activities]
+        assert sorted(has_add_on) == [
+            (UnitTypeId.COMMAND_CENTER, False),
+            (UnitTypeId.BARRACKS, True),
+            (UnitTypeId.BARRACKS, True),
+            (UnitTypeId.TECH_LAB_BARRACKS, False),
+        ]
+
     def test_an_scv_inside_a_refinery_which_the_observation_leaves_out_counts(self) -> None:
         before = make_main_base_observation(0)
         before.observation.raw_data.units.append(make_unit(31, UnitTypeId.SCV, at=(31.0, 27.0), build_progress=1.0))
@@ -291,6 +302,7 @@ class TestPlannerStateReader:
                 time_until_start=GameTime.ZERO,
                 time_left=time,
                 needs_tech_lab=False,
+                producer_has_add_on=False,
             )
             in state.producer_activities
             for state, time in zip(states, left, strict=True)
