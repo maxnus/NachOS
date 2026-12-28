@@ -915,9 +915,22 @@ file as it was at `807304c`.
           game, so the planner itself had ordered each of them shortly before.
         - With a plan counting half the cost back in place of three quarters, 4 of the 14 states cancel; with a
           quarter, none (`ProductionItem.cancel_refund` patched for the solve).
-        So with a reward that does not change, cancelling gives loans and noise. Proposed to the owner, not answered:
-        off by default in AvocaDOS until the reward follows the game's state, and for then an argument of `plan_now`
-        for the share of the cost a plan counts back, as the margin a cancel has to clear.
+        So with a reward that does not change, cancelling gives loans and noise.
+      - **A penalty on a cancel, not a smaller refund** (the owner, 2026-12-28, to a proposal to turn cancelling off
+        in AvocaDOS and later have a plan count less than the game's refund): "I think rather than turning it off, we
+        should try to suppress mistake cancellation. Changing the refund amount isn't great, because then the model
+        diverts from reality. Instead, can we add a cancellation penalty (per unit type), without introducing any new
+        variables?" Built on his "Yes, build it" as #282 (open): `cancel_penalties` of `plan_now`, one number or a
+        number for each unit type, 0 by default, the coefficient of each structure's cancel variable in what the
+        solver makes the most of, and `BuildPlan.reward` given without it.
+        - The 14 states solved to the proven best: 10 cancel with no penalty, 5 with 15, 2 with 25, none with 50.
+        - Under the 3 s limit, six solves at once: all 14 cancel with no penalty, one with 50.
+        - The same six games with 50 for every structure, AvocaDOS played against #282's branch: all won, 4 structures
+          cancelled where 14 were, 3 followed by a start of the same type within a minute where 11 were. Three of the
+          four are supply depots of plans the limit stopped 0.0 to 0.5 % from the best; the fourth an engineering bay
+          with 11 s left, given up by a plan proven the best and not started again, not looked into.
+        - Next: on the owner's word, #282 merged and released as 0.10.4, then AvocaDOS #107 takes it with
+          `config.plan_cancel_penalties` at 50, which is built there and not pushed.
     - **Proposed to the owner, and not answered yet**:
       - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
       - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in
