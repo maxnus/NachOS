@@ -35,7 +35,8 @@ class PlanConstraints:
         """Add to the variables' program every constraint the game's rules hold them to: what starts is paid for,
         workers mine, collect or build, supply is there for what takes it, a producer makes one thing at a time, an
         add-on has its host and a morph its townhall, nothing starts before what it needs, and each scan the economy
-        keeps is kept as soon as an orbital command has the energy."""
+        keeps is kept as soon as an orbital command has the energy. And one the bot asks for, which the game does not:
+        a plan that cancels a structure starts none of its type for the inputs' `cancel_restart_delay_seconds`."""
         self._constrain_resources()
         self._constrain_workers()
         self._constrain_supply()
@@ -43,6 +44,33 @@ class PlanConstraints:
         self._constrain_counts()
         self._constrain_prerequisites()
         self._constrain_scans_kept()
+        self._constrain_restarts_after_cancels()
+
+    def _constrain_restarts_after_cancels(self) -> None:
+        """Hold a plan that cancels a structure from starting one of the structure's type in the intervals that start
+        within the inputs' `cancel_restart_delay_seconds`. One row to each structure the plan may cancel: the starts
+        of its type by the last of those intervals are at most what they could be anyway if the structure is kept, and
+        none if it is cancelled. No row with no delay, or for a type that cannot start that soon."""
+        variables = self._variables
+        delay = variables.inputs.cancel_restart_delay_seconds
+        intervals_within_the_delay = int(np.count_nonzero(variables.edge_seconds[:-1] < delay - SECONDS_TOLERANCE))
+        if not intervals_within_the_delay:
+            return
+
+        last_interval = intervals_within_the_delay - 1
+        for unit_under_way in variables.units_under_way:
+            if not unit_under_way.is_cancellable:
+                continue
+
+            starts = variables.item_starts[variables.item_index_by_unit_type[unit_under_way.unit_type]]
+            most_started = float(starts.most_so_far[last_interval])
+            if not most_started:
+                continue
+
+            started = RowExpression(1)
+            started.add_coefficients(starts.so_far, np.eye(1, variables.interval_count, k=last_interval))
+            unit_under_way.add_amount_to(started, if_kept=0.0, if_cancelled=most_started)
+            variables.program.add_constraints(started, upper=most_started)
 
     def _constrain_at_most(
         self, used: RowExpression, available: RowExpression, *, most_used: float | None = None

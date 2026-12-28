@@ -176,6 +176,7 @@ class TestPlan:
             start_limits={},
             cancellable_types=(),
             cancel_penalties=0.0,
+            cancel_restart_delay=GameTime.ZERO,
             planned_expansions=(),
         ).linear_program
         size = plan_of_scvs_from_30_seconds.solve_report.program_size

@@ -117,6 +117,7 @@ class StatePlanner:
         start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
         cancellable_types: UnitTypeId | Collection[UnitTypeId] = (),
         cancel_penalties: float | Mapping[UnitTypeId, float] = 0.0,
+        cancel_restart_delay: GameTime = GameTime.ZERO,
         planned_expansions: Sequence[PlannedExpansion] = (),
         time_limit: float | None = 3.0,
         node_limit: int | None = None,
@@ -147,6 +148,7 @@ class StatePlanner:
             start_limits=start_limits,
             cancellable_types=cancellable_types,
             cancel_penalties=cancel_penalties,
+            cancel_restart_delay=cancel_restart_delay,
             planned_expansions=planned_expansions,
         )
         return program.solve(
@@ -170,6 +172,7 @@ class StatePlanner:
         start_limits: Mapping[UnitTypeId | UpgradeId, int],
         cancellable_types: UnitTypeId | Collection[UnitTypeId],
         cancel_penalties: float | Mapping[UnitTypeId, float],
+        cancel_restart_delay: GameTime,
         planned_expansions: Sequence[PlannedExpansion],
     ) -> PlanProgram:
         """The program of the plan `plan` solves for the same arguments, not yet solved.
@@ -178,6 +181,8 @@ class StatePlanner:
         """
         if any(limit < 0 for limit in start_limits.values()):
             raise ValueError(f"start limits must not be negative: {dict(start_limits)}")
+        if cancel_restart_delay < GameTime.ZERO:
+            raise ValueError(f"the cancel restart delay must not be negative, not {cancel_restart_delay}")
         if isinstance(cancellable_types, UnitTypeId):
             cancellable_types = (cancellable_types,)
         cancellable_types = frozenset(self._model.unit_type_counted_as(unit_type) for unit_type in cancellable_types)
@@ -193,6 +198,7 @@ class StatePlanner:
             start_limits=start_limits,
             cancellable_types=cancellable_types,
             cancel_penalties=self._cancel_penalties_by_counted_type(cancel_penalties, cancellable_types),
+            cancel_restart_delay_seconds=cancel_restart_delay.seconds,
             planned_expansions=planned_expansions,
             fluid_after_seconds=self._fluid_after_seconds_of(items, state=state, economy=economy),
             max_ignored_overrun_fraction=self._max_ignored_overrun_fraction,

@@ -253,6 +253,7 @@ class TestCancellations:
                 start_limits={},
                 cancellable_types=cancellable_types,
                 cancel_penalties=0.0,
+                cancel_restart_delay=GameTime.ZERO,
                 planned_expansions=(),
             )
             size = program.linear_program.size
@@ -369,11 +370,143 @@ class TestCancelPenalties:
                 start_limits={},
                 cancellable_types=[UnitTypeId.BARRACKS],
                 cancel_penalties=cancel_penalties,
+                cancel_restart_delay=GameTime.ZERO,
                 planned_expansions=(),
             )
             return program.linear_program.size
 
         assert program_size_under(25.0) == program_size_under(0.0)
+
+
+class TestCancelRestartDelay:
+    @staticmethod
+    def _make_state_with_a_depot_going_up() -> PlannerState:
+        """Ten SCVs mining with nothing in stock, a barracks, and a supply depot going up with 15 seconds left."""
+        depot = WorkerBuild(
+            unit_type=UnitTypeId.SUPPLY_DEPOT, time_left=GameTime(seconds=15), builder_walks_there=False, unit_id=3
+        )
+        return make_game_start_state(
+            minerals=0.0,
+            supply_used=11.0,
+            units={UnitTypeId.SCV: 10, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.BARRACKS: 1},
+            free_geysers=0,
+            worker_builds=(depot,),
+        )
+
+    @staticmethod
+    def _seconds_of_depot_starts(plan: BuildPlan) -> list[float]:
+        return [(item.start - plan.time).seconds for item in plan.items if item.product is UnitTypeId.SUPPLY_DEPOT]
+
+    def test_a_plan_that_cancels_a_structure_starts_none_of_its_type_within_the_delay(self) -> None:
+        """For marines, the plan gives up the depot for a marine sooner and starts a depot again within a minute. Held
+        from that for a minute, it still gives up the depot, for less."""
+        state = self._make_state_with_a_depot_going_up()
+
+        plan = make_best_plan(state, _MARINE_REWARD, horizon_seconds=90, cancellable_types=UnitTypeId.SUPPLY_DEPOT)
+        plan_held = make_best_plan(
+            state,
+            _MARINE_REWARD,
+            horizon_seconds=90,
+            cancellable_types=UnitTypeId.SUPPLY_DEPOT,
+            cancel_restart_delay=GameTime(seconds=60),
+        )
+
+        assert len(plan.cancellations) == 1
+        assert min(self._seconds_of_depot_starts(plan)) < 60
+        assert len(plan_held.cancellations) == 1
+        assert all(seconds >= 60 for seconds in self._seconds_of_depot_starts(plan_held))
+        assert plan_held.reward < plan.reward - 1.0
+
+    def test_the_delay_holds_the_intervals_that_start_within_it(self) -> None:
+        """On a grid of 2 seconds, a delay of 21 seconds holds the starts up to the one at 20 seconds."""
+        state = self._make_state_with_a_depot_going_up()
+
+        plan = make_best_plan(
+            state,
+            _MARINE_REWARD,
+            horizon_seconds=90,
+            cancellable_types=UnitTypeId.SUPPLY_DEPOT,
+            cancel_restart_delay=GameTime(seconds=21),
+        )
+
+        assert len(plan.cancellations) == 1
+        assert 22 <= min(self._seconds_of_depot_starts(plan)) < 60
+
+    def test_a_plan_that_keeps_the_structure_is_the_plan_it_was(self) -> None:
+        """With a supply depot and minerals for many barracks, the plan keeps the one going up and starts as many more
+        as with no delay."""
+        state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP, minerals=2000.0)
+        state = dataclasses.replace(
+            state, units={**state.units, UnitTypeId.SCV: 10, UnitTypeId.SUPPLY_DEPOT: 1}, supply_used=10.0
+        )
+        reward = Reward.from_unit_weights({UnitTypeId.BARRACKS: 1.0}, half_life=None)
+
+        def barracks_starts_and_reward(cancel_restart_delay: GameTime) -> tuple[int, float]:
+            plan = make_best_plan(
+                state,
+                reward,
+                horizon_seconds=60,
+                cancellable_types=UnitTypeId.BARRACKS,
+                cancel_restart_delay=cancel_restart_delay,
+            )
+            assert plan.cancellations == ()
+            return sum(item.product is UnitTypeId.BARRACKS for item in plan.items), plan.reward
+
+        starts, reward_of_the_plan = barracks_starts_and_reward(GameTime.ZERO)
+        starts_under_a_delay, reward_under_a_delay = barracks_starts_and_reward(GameTime(seconds=60))
+
+        assert starts >= 5
+        assert starts_under_a_delay == starts
+        assert reward_under_a_delay == pytest.approx(reward_of_the_plan, rel=1e-3)
+
+    def test_the_delay_adds_a_row_to_each_structure_the_plan_may_cancel_and_no_variable(self) -> None:
+        state = self._make_state_with_a_depot_going_up()
+
+        def program_size(cancellable_types: list[UnitTypeId], cancel_restart_delay: GameTime) -> tuple[int, int, int]:
+            program = StatePlanner(GAME_DATA)._build_program(
+                _MARINE_REWARD,
+                state,
+                horizon=GameTime(seconds=90),
+                economy=EconomyModel(),
+                expected_losses={},
+                start_limits={},
+                cancellable_types=cancellable_types,
+                cancel_penalties=0.0,
+                cancel_restart_delay=cancel_restart_delay,
+                planned_expansions=(),
+            )
+            size = program.linear_program.size
+            return size.variable_count, size.integral_variable_count, size.constraint_count
+
+        delay = GameTime(seconds=30)
+        variables, whole, rows = program_size([UnitTypeId.SUPPLY_DEPOT], GameTime.ZERO)
+        assert program_size([UnitTypeId.SUPPLY_DEPOT], delay) == (variables, whole, rows + 1)
+        assert program_size([], delay) == program_size([], GameTime.ZERO)
+
+    def test_a_negative_delay_is_refused(self) -> None:
+        state = self._make_state_with_a_depot_going_up()
+
+        with pytest.raises(ValueError, match="cancel restart delay must not be negative"):
+            StatePlanner(GAME_DATA).plan(_MARINE_REWARD, state, cancel_restart_delay=GameTime(seconds=-1))
+
+    def test_plan_now_hands_the_delay_on(self) -> None:
+        """A negative delay handed to a plan read from the game is refused as one handed to `StatePlanner.plan` is."""
+        game = make_main_base_game(make_main_base_observation(0), make_observation(1))
+        api = Api(extensions=Planner)
+        refused: list[bool] = []
+
+        @api.on(TurnEvent)
+        def plan_with_a_negative_delay(_: TurnEvent) -> None:
+            if refused:
+                return
+
+            with pytest.raises(ValueError, match="cancel restart delay must not be negative"):
+                api.extensions.plan_now(_SCV_REWARD, cancel_restart_delay=GameTime(seconds=-1))
+            refused.append(True)
+
+        api.play(game.joined())
+
+        assert refused == [True]
 
 
 @pytest.fixture(scope="module")

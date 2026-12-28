@@ -86,7 +86,9 @@ commands, refineries and add-ons.
   `UnitType.Structure.type_ids - UnitType.AnyCommandCenter.type_ids`. A plan cancels for any gain, however small: with
   the bank empty it cancels a structure for the minerals now and starts the same type again seconds later.
   `cancel_penalties` is what a cancel has to gain first, in the reward's unit, one number for every type or a number
-  for each.
+  for each. `cancel_restart_delay` rules the same out for a time: a plan that cancels a structure starts none of its
+  type until then. It holds a plan the time limit stops short of the best too, which a penalty does not, but only that
+  plan: the next knows of no cancel.
 - **Workers.** `plan.interval_at(api.time)` is the interval the game is in, `None` once the plan has run out, and its
   `collectors` how many workers the plan has collecting vespene now. A bot keeps that many at its refineries and has
   every other worker mine.
@@ -117,6 +119,7 @@ the bot's to read and change:
 | `start_limits` | The most a plan may start of a type, for what the bot will not make. |
 | `cancellable_types` | The unit types of which a plan may cancel a structure that is going up, none by default. |
 | `cancel_penalties` | What a cancel has to gain before a plan makes it, in the reward's unit: one number for every type, or one for each unit type. 0 by default. |
+| `cancel_restart_delay` | For how long from its start a plan that cancels a structure starts none of the structure's type. No time by default. |
 | `time_limit`, `node_limit`, `relative_gap` | When the solve may stop. A node limit gives the same plan on every machine, for tests and recorded games. |
 
 A plan for a natural about to fall, with its command center, its refineries and the barracks beside it. The state
