@@ -1011,7 +1011,7 @@ file as it was at `807304c`.
         is in #286 too, for what a bot stops making: "while we are at it, should we not also add a latest_start
         option? For example if a user does not want to build a certain unit after some time", and of the proposal:
         "Yes, add it". A plan may still start one in the interval its latest start lies in, and no solve was timed
-        with one.
+        with one. #286 is merged and released as 0.10.5 on the owner's word ("Yes, merge it", "Yes, release it").
         - **Finer grids, with no earliest start**, AvocaDOS's reward over 5 minutes, every item whole, Gurobi on one
           thread, 5 minutes for each solve: 6 s to 4:03 then 12 s, 45 intervals, is proven the best in 228 s, in 112 s
           on four threads and 41 s on eight; 3 s to 1:00 before that, 55 intervals, and 3 s to 2:00, 65 intervals,
