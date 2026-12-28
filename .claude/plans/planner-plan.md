@@ -227,7 +227,9 @@ strategy stays the bot's. The quality bar is NachOS's from the first line, met w
    priorities, the overlay, and a build `BuildOrderName.PLANNER` in `enabled_builds` with a static reward. Games
    against the built-in AI through `scripts/run.py`. Exit: it wins against VeryHard on the pool's maps as the current
    builds do, and plays a recorded game to the end without an error logged; both met on #107's branch. Then an
-   AvocaDOS release, and `/sc2-match`.
+   AvocaDOS release, and `/sc2-match`. Then, still in AvocaDOS and before the hand-written builds go: an opening plan
+   to each strategy, found ahead of a game and read from a file, a check for when to plan in game, and a reward that
+   follows the game's state (Open 26), which overlaps phase 4.
 3. **Replanning**, in NachOS. The background process, the interval and continuous mode, the triggers, a hysteresis bonus
    again if its games show plans flipping (decision 9), and the old plan kept as a candidate by re-scoring: its starts
    delayed until the new state can afford them, by the planner's own program through scipy, and the better of it and the
@@ -772,6 +774,145 @@ file as it was at `807304c`.
       0.2 s from their planned start, at most 8.6 s late.
     - **A step takes 13.5 to 16.1 ms on average with planning, where `cc_first` takes 4.5 to 5.3**: the 3 seconds a
       plan blocks, every 10 seconds of game time. Phase 3's background process is what takes it back.
+
+26. **Opening plans, and when the hand-written builds go: the owner's direction, 2026-12-27**, after the planner
+    build played AvocaDOS itself. Nothing of it is built in AvocaDOS yet.
+    - **What the games against itself showed** (both sides #107's branch, the sides swapped by map, each side under a
+      name of its own, no error logged, a plan found every time): against `cc_first` the planner build won 0 of 7, in
+      11:23 to 14:23; against `plus_one_timing` 6 of 7. It starts one expansion, at about 2:20, and no third base in
+      the two games read, where `cc_first` has three bases by 7:00 and five by 11:00. Why its plans stop at two bases
+      is not looked into: the reward and the 5 minutes it plans are as they first were.
+    - **What a plan cost there**: 1,018 plans over 13 games, all by HiGHS, 2.51 s on average and 3.0 s, the limit, at
+      the median, 352 of them proven the best. A program had 1442 to 1577 variables, 422 to 631 of them whole, and
+      2700 to 3068 rows (41 plans of one recorded game). A plan's report holds the size since 0.10.1 (#277), and
+      AvocaDOS #107 logs it with each plan.
+    - **A plan is saved to a file and read back** since 0.10.2 (#278): `to_file` and `from_file`, and `to_dict` and
+      `from_dict` for a bot's own file, the names the owner chose ("rename them to to_dict / from_dict"). The file
+      does not say what the plan was made from, since a plan does not know the build of the game its data came from.
+    - **The direction** (the owner: "So I think each "strategy" will have a offline optimized starting plan (loaded
+      from file). I don't know where best to store the tool or reward that was used to calculate it (it might be best
+      stored on the strategy too). It will also have a check if we need to start with online planning. The reward for
+      online planning should not be fixed but depend on the game state (e.g. on the enemy composition). I'm not sure
+      we need the objective system at all anymore, since we are just following the plan? Also, I would be open to
+      retire the current strategies in the same pr, we can run the comparison matches between two different versions
+      of avocados (but happy to hear your view on this)").
+    - **Settled: the hand-written strategies go only once the planner wins against them** (the owner: "After it
+      wins", to "retired only after the planner beats `cc_first`, or in the same pull request"). Retiring `cc_first`
+      before would make the bot on the ladder weaker, and two versions of AvocaDOS can play each other from two
+      checkouts, so going later costs nothing.
+    - **Settled: the objective system keeps what carries things out and loses what decides** (the owner: "Yes, keep
+      that half", to "keep that half and lose only its curves, or be removed entirely"). The utility curves that say
+      what to make and when go, and the plan starts its due items through the construction and production code as it
+      is, which picks the SCV, the place and the trainer, and resumes a structure. The army's, scouting's, defense's
+      and repair's objectives stay, since a plan knows nothing of them. #107's bugs came from translating a plan into
+      the curves' priorities.
+    - **Built in AvocaDOS #107, before the owner's review** ("Yes, rework first", then "Yes, build it"). Each turn
+      the plan manager hands the objective manager the plan's items that are due and not started, as work in the
+      plan's order, and before them each structure going up with no SCV. The objective manager hands each to
+      `ConstructionHandler.build`, `ProductionHandler.train` or `ResearchHandler.research`, which take plain values;
+      a handler answers `STARTED` once the command went out, which starts the item, and a worker only sent ahead
+      does not. Nothing is inferred from an objective's count any more, and a unit lost is made again by the next
+      plan.
+    - **One priority for all of a plan's work** (the owner: "why do we still need the resource manager to reserve
+      resources? I would think with a fixed plan where we cannot jump ahead, the reserving happens automatically?").
+      It does, among the plan's own items: reservations are rebuilt each turn in the order items are handled, so the
+      plan's order is all they need. One setting says where the plan stands against a repair, and two of the three
+      are gone. The resource manager is still what counts what a turn has spent, and what the handlers the other
+      builds share call; it shrinks once those builds go.
+    - **Its games, no error logged and a plan found every time**: against the VeryHard computer 6 of 6 in 8:32 on
+      average, where the curves won 6 of 6 in 9:43, a step taking 13.4 to 16.0 ms as before; against `cc_first` 0
+      of 7 as before; against `plus_one_timing` 5 of 7 where it was 6 of 7, which seven games do not tell apart,
+      the more so as these ran seven at once and 27% of their plans were proven the best where it was 35%. The
+      plans take their expansion between 1:30 and 3:20 in the games of both versions.
+    - **The owner-review skill on #107, before the owner's own review** (the owner: "Before I review myself, can you
+      run the owner review skill from the nachos repo on this PR?"). An agent that had not seen the pull request
+      raised 35 findings, applied in a sixth commit but one. The plan manager keeps the last plan's items not started
+      in place of indexes, and reads the last plan from the planner; a handler answers `COMMANDED`, not `STARTED`;
+      the four start limits did nothing and are gone; an expansion an SCV is ordered to build on is no longer offered
+      to the planner; sending an SCV back to a structure is `ConstructionHandler.resume`, which the objective manager
+      calls before the turn's items for the structures the plan manager names. After it 6 of 6 against the VeryHard
+      computer, one game of 17:41 on Ultralove against Terran that three more plays did not repeat (9:27, 6:33, 8:30).
+    - **Settled: a plan says which structures going up it still wants, explored before #107 is merged.** On sending
+      an SCV back, the owner: "we don't want to resume construction unconditionally - if the current plans does not
+      want/need that construction anymore, we should just cancel it. Thinking about it, this probably applies even to
+      constructions with an SCV". Then, told it takes one whole variable to each structure going up: "I think we
+      want to explore cancellations before 107. We want this for structures, given how few variables it takes, but
+      let's already consider that we may want to support units being trained later on when we design this PR". No
+      plan can say it today: the state reader counts every structure going up as one that arrives, one with no SCV
+      after a walk (`WorkerBuild.builder_walks_there`), and each enters the program as constants: when it counts,
+      when its builder is free, the supply, fields and geysers it brings. A game's plan has about 1,490 variables,
+      450 of them whole, and 2,800 constraints, and one to three structures going up.
+    - **Proposed for cancelling, which the owner answered "Yes, build it" (2026-12-27)**:
+      - In the program, everything under way is kept or not, and what it brings is multiplied by that: 1 for what
+        cannot be cancelled, a whole variable of 0 or 1 for what can. A structure not kept brings nothing, frees its
+        builder at the plan's start and adds three quarters of its cost to the stock there, as the game refunds
+        whatever the progress (`docs/reference/game-behavior/abilities-and-orders.md`, cancels and refunds). Written
+        this way, a unit in training is later one more thing under way with a variable, its producer freed and all
+        of its cost back.
+      - `plan_now` and `StatePlanner.plan` take `cancellable_types`, the unit types a plan may cancel, none by
+        default, which leaves the program as it is today.
+      - `BuildPlan.cancellations` lists what the plan cancels, each with its type, its kind, the time it had left,
+        what comes back and the NachOS id of its unit, which `WorkerBuild` gains for the purpose; a plan's file holds
+        them.
+      - A structure not begun, its SCV on the way, is left out at first: what the game has taken for it by then is
+        not in the game-behavior pages.
+      - To measure before AvocaDOS turns it on: the same states planned with and without, cold; and in games how
+        often a plan cancels and how often the next starts the same again (Risks, churn), since under a third of a
+        game's plans are proven the best.
+    - **Built as #280** (open), with what differs from the proposal and what it found:
+      - The variable is whether a structure is cancelled, not whether it is kept, so that every constant of the
+        program stays what it is: with "kept", a state that already uses more than it has, more supply than cap or
+        more builders than SCVs, would have pushed the plan to cancel. The price: such a state cannot cancel a depot
+        unless the plan adds as much supply.
+      - The refund comes back in the plan's first interval, not into the stock at its start, so the plan's first
+        moment still reads the state's stock. A cancelled refinery's geyser is free again; a cancelled command
+        center's expansion is free only for the next plan, since the bot hands over expansions without those being
+        built on. `cancellable_types` takes one type or a collection.
+      - Measured (`tools/benchmark_planner.py cancellations --time-limit 10`, sixteen solves, all proven): three
+        whole variables more; 22.0 s without and 24.9 s with over the sixteen, one solve three times as long (2.05 to
+        6.12 s); 0.7 to 1.0 % more reward. With nothing cancellable the program hashes as main's.
+      - **A plan on army units alone cancels a command center going up**, as it takes no expansion either: at 6:00
+        the benchmark's plan cancelled the armory, the factory and the command center. A bot on such a reward leaves
+        `UnitTypeId.COMMAND_CENTER` out of the types it hands over, which the guide says. It is the same gap as the
+        plans that stop at two bases.
+      - A structure not begun stays left out, and the reason given above was wrong: the game-behavior pages do say
+        what the game has taken for it, its whole cost, when the build order was given and not when the builder
+        arrives (`abilities-and-orders.md`, builds and work lost; `sweep_orders`). So the state's stock is right for
+        one, and the planner charges nothing more. The owner asked what cancelling one would cost, taking it as not
+        paid for yet (2026-12-27); I first called the missing charge a bug on main and proposed a fix, which the owner
+        asked for as its own pull request, and dropped it on reading those pages, with nothing built. Not measured:
+        whether the cost comes back in full when the bot gives the SCV another order.
+      - What the owner meant by not paid for (2026-12-27): "Any good bot will move command to the location before the
+        resources are ready and then only give the build command once the worker arrived. This is the optimal way to
+        play and what the planner should assume." The planner's own items already assume it: a structure is paid at
+        its start, and its builder walks before. AvocaDOS plays so too, on main and in #107
+        (`ConstructionHandler.build`: `fast_move` ahead, the build order within `construction_start_distance`), which
+        I first misread as ordering directly. Such a structure is not in the state during the walk, so a new plan
+        lists it again or drops it, and AvocaDOS then drops the planned construction: nothing to cancel in the
+        planner. Only `examples/terran_planner_bot.py` orders the build directly, and the guide does not say how to
+        carry a structure out.
+      - A cancel worth less than the solve's gap is the solver's choice, since the cancelled variable has no weight
+        of its own. I proposed a small weight against cancelling, to break the tie toward keeping; the owner
+        (2026-12-28): "Leave as is". `BuildPlan`'s docstring says so.
+      - The owner-review skill on #280 (2026-12-27, the owner: "Yes, run it"), 31 points, the agreed ones a third
+        commit. Leaving `UnitTypeId.COMMAND_CENTER` alone out does not keep a command center, since the flying one
+        counts as one: a bot hands over `UnitType.Structure.type_ids - UnitType.AnyCommandCenter.type_ids`. The
+        refund's rounding up is now measured for structures going up (an engineering bay 94 of 125, a barracks 113 of
+        150; `sweep_orders cancels-offered`). A cancelled structure's SCV walks back before it works. Left as they
+        are, each the owner's choice: `UnitUnderWay` and not `UnitInProduction`, `PlanCancellation.kind`, ids and
+        not a `UnitType` group, by type and not by structure, the refund in the planner's model and not the core, and
+        a demo bot that does not cancel.
+      - Not measured yet: in games, how often a plan cancels and how often the next starts the same again. That
+        comes with AvocaDOS #107 taking it up, after the release that carries #280.
+    - **Proposed to the owner, and not answered yet**:
+      - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
+      - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in
+        AvocaDOS writes every strategy's file from them, so that the tool and the reward cannot drift apart. The file
+        of the bot's own can say which reward and which NachOS made it, for a test to find a stale plan.
+      - Planning in game starts when the game is too far from the opening plan (`BuildPlan.measure_deviation`), or
+        when the opening plan nears its end.
+      - The order: #107, then the opening plan, the check and the reward that follows the state, then the third
+        base, and the hand-written strategies last.
 
 ## Risks
 
