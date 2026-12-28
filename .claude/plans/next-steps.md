@@ -87,6 +87,8 @@ As of 2026-12-27:
   gain before a plan makes it (#282). A bot changes nothing.
 - **On main and in no release yet**: `cancel_restart_delay` of the planner, for how long a plan that cancels a
   structure starts none of its type, no time by default (#284).
+- **AvocaDOS #107 solves its plans with Gurobi and plays by an opening plan** for its first 4 minutes, made by the
+  game that finds none in its file. Both needed nothing new of NachOS (`planner-plan.md`, Open 26).
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no

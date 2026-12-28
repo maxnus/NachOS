@@ -962,15 +962,42 @@ file as it was at `807304c`.
         - Merged on the owner's word, against a recommendation to close it for want of a measured benefit: "I think
           we merge it. As you say, it's off by default" (2026-12-28). It is in no release yet, and AvocaDOS #107 does
           not use it.
+    - **Plans are solved by Gurobi in AvocaDOS, locally and on the ladder** (the owner, 2026-12-28: "I also thing we
+      should use gurobi, both locally and on the ladder"). Built in #107: a setting, Gurobi on one thread by default,
+      the planner made with HiGHS where Gurobi cannot start, and the ladder zip ships gurobipy and highspy, 18.1 MB
+      with them. The same six games, a plan's limit 3 s: 334 plans, every one solved by Gurobi and none too large for
+      its license, 292 proven the best, 87 %, where HiGHS proved 98 of 320, 31 %; a plan took 0.45 to 1.01 s at the
+      median by game where it took 3.02 s. Whether a ladder bot is the "non-production, non-commercial use" Gurobi
+      gives that license for is the owner's call, and no game was played on the ladder with it.
+    - **The opening plan is built in #107, a file to the build, made by the game that finds none** (the owner,
+      2026-12-28: "I think we should already add the offline optimized starting plans in 107", and "I would suggest
+      that we don't have a separate script, but the optimization is just performed in the moment that the file is
+      not missing"). It needed nothing new of NachOS: `StatePlanner` with a `fluid_after` of the horizon, and
+      `to_dict` and `from_dict`.
+      - **How long an opening can be**, for AvocaDOS's reward from the game's start on the default grid, every item
+        whole: 5 minutes, 86 items, is proven the best in 4.8 s by Gurobi on four threads, 12.2 s on one, and 68 s
+        by HiGHS. 7, 8 and 10 minutes are within 0.28, 0.40 and 0.22 % of the best after 10 minutes of Gurobi, and 7
+        minutes within 2.0 % of HiGHS. A plan of 7 minutes whole for 5 is proven in 75 s by Gurobi. Whole items cost
+        3.6 % of the reward over 5 minutes.
+      - **The grid is what limits an opening plan, not the solver.** On the default grid an interval is 12 s long
+        from 1:37 and 24 s from 3:14, and a plan lists an item at the start of its interval and starts it anywhere
+        in it. A grid of 6 s all through is 2.7 % from the best after 10 minutes, one of 4 s 6.4 %, both by HiGHS,
+        the license of Gurobi refusing them. Planning in game hides this, each plan's fine intervals being the next
+        seconds.
+      - **A plan of 10 minutes takes a third base**, two command centers, which none of 5 minutes does: the horizon
+        is why the build stops at two bases.
+      - **What AvocaDOS does**: the file holds the plan with the reward and the settings it was made from, and a game
+        that finds none made from those makes it as it starts, 11.3 s with Gurobi, and writes it. The NachOS that
+        made it is recorded and not compared, since a game against a NachOS checkout would write the committed file
+        anew each time. The build plays by the plan to 4:00, or until an item is not started 20 s after the interval
+        it is planned in, and plans every 10 s from then on. A test fails while the committed file is not the one
+        the build would make.
+      - **Its games**, the same six, Gurobi on one thread: all won, in 7:38 on average where it was 9:10 with no
+        opening plan, which six games do not tell apart for sure; all six played by the plan to 4:00, and no error
+        was logged. Not played: against `cc_first` and `plus_one_timing`, and with the plan ending at 3:00.
     - **Proposed to the owner, and not answered yet**:
-      - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
-      - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in
-        AvocaDOS writes every strategy's file from them, so that the tool and the reward cannot drift apart. The file
-        of the bot's own can say which reward and which NachOS made it, for a test to find a stale plan.
-      - Planning in game starts when the game is too far from the opening plan (`BuildPlan.measure_deviation`), or
-        when the opening plan nears its end.
-      - The order: #107, then the opening plan, the check and the reward that follows the state, then the third
-        base, and the hand-written strategies last.
+      - The strategy gives the reward for the game's state.
+      - The order: the reward that follows the state, then the third base, and the hand-written strategies last.
 
 ## Risks
 
