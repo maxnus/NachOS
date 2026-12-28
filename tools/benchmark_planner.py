@@ -286,6 +286,7 @@ def _solve_and_print(
         expected_losses={},
         start_limits={},
         cancellable_types=cancellable_types,
+        cancel_penalties=0.0,
         # The expansions a plan may take: three full bases.
         planned_expansions=(PlannedExpansion(mineral_fields=8, geysers=2),) * 3,
     )

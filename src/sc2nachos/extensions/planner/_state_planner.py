@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import math
 from collections.abc import Callable, Collection, Mapping, Sequence
 from types import MappingProxyType
 from typing import TYPE_CHECKING, final
@@ -115,6 +116,7 @@ class StatePlanner:
         expected_losses: Mapping[UnitTypeId, int] = NO_EXPECTED_LOSSES,
         start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
         cancellable_types: UnitTypeId | Collection[UnitTypeId] = (),
+        cancel_penalties: float | Mapping[UnitTypeId, float] = 0.0,
         planned_expansions: Sequence[PlannedExpansion] = (),
         time_limit: float | None = 3.0,
         node_limit: int | None = None,
@@ -144,6 +146,7 @@ class StatePlanner:
             expected_losses=expected_losses,
             start_limits=start_limits,
             cancellable_types=cancellable_types,
+            cancel_penalties=cancel_penalties,
             planned_expansions=planned_expansions,
         )
         return program.solve(
@@ -166,6 +169,7 @@ class StatePlanner:
         expected_losses: Mapping[UnitTypeId, int],
         start_limits: Mapping[UnitTypeId | UpgradeId, int],
         cancellable_types: UnitTypeId | Collection[UnitTypeId],
+        cancel_penalties: float | Mapping[UnitTypeId, float],
         planned_expansions: Sequence[PlannedExpansion],
     ) -> PlanProgram:
         """The program of the plan `plan` solves for the same arguments, not yet solved.
@@ -176,6 +180,7 @@ class StatePlanner:
             raise ValueError(f"start limits must not be negative: {dict(start_limits)}")
         if isinstance(cancellable_types, UnitTypeId):
             cancellable_types = (cancellable_types,)
+        cancellable_types = frozenset(self._model.unit_type_counted_as(unit_type) for unit_type in cancellable_types)
         items = self._model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
         state = self._state_without_expected_losses(state, expected_losses)
         inputs = PlanInputs(
@@ -186,7 +191,8 @@ class StatePlanner:
             reward=reward,
             economy=economy,
             start_limits=start_limits,
-            cancellable_types=frozenset(self._model.unit_type_counted_as(unit_type) for unit_type in cancellable_types),
+            cancellable_types=cancellable_types,
+            cancel_penalties=self._cancel_penalties_by_counted_type(cancel_penalties, cancellable_types),
             planned_expansions=planned_expansions,
             fluid_after_seconds=self._fluid_after_seconds_of(items, state=state, economy=economy),
             max_ignored_overrun_fraction=self._max_ignored_overrun_fraction,
@@ -194,6 +200,25 @@ class StatePlanner:
             spendable_income_fraction=self._spendable_income_fraction,
         )
         return PlanProgram(inputs)
+
+    def _cancel_penalties_by_counted_type(
+        self, cancel_penalties: float | Mapping[UnitTypeId, float], cancellable_types: frozenset[UnitTypeId]
+    ) -> dict[UnitTypeId, float]:
+        """`cancel_penalties` by the unit type each type counts as: one number as the penalty of each of the
+        `cancellable_types`, and of two types that count as one, the higher penalty.
+
+        Raises `ValueError` for a penalty that is negative or not finite.
+        """
+        if not isinstance(cancel_penalties, Mapping):
+            cancel_penalties = dict.fromkeys(cancellable_types, float(cancel_penalties))
+        if not all(math.isfinite(penalty) and penalty >= 0 for penalty in cancel_penalties.values()):
+            raise ValueError(f"cancel penalties must be finite and not negative: {dict(cancel_penalties)}")
+
+        penalties_by_counted_type: dict[UnitTypeId, float] = {}
+        for unit_type, penalty in cancel_penalties.items():
+            counted_type = self._model.unit_type_counted_as(unit_type)
+            penalties_by_counted_type[counted_type] = max(penalties_by_counted_type.get(counted_type, 0.0), penalty)
+        return penalties_by_counted_type
 
     def _state_without_expected_losses(
         self, state: PlannerState, expected_losses: Mapping[UnitTypeId, int]

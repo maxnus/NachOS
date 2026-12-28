@@ -230,7 +230,8 @@ class SolveReport:
     """What the solver says of the solve that found a plan."""
 
     gap: float
-    """The solver's bound on how far the plan's `reward` may fall short of the best plan's, relative to it."""
+    """The solver's bound on how far the plan's `reward` may fall short of the best plan's, relative to it. With
+    `cancel_penalties`, both rewards are those with the penalties of what each plan cancels taken off."""
     is_optimal: bool
     """Whether the solver proved the plan the best, to the `relative_gap` its `plan_now` was given, rather than stopping
     at a limit."""
@@ -303,7 +304,8 @@ class BuildPlan:
     intervals: tuple[PlanInterval, ...]
     """The intervals of its grid in order, the first from `time` and the last to the horizon."""
     reward: float
-    """What the plan is worth by the `Reward` it was planned for: what the solver made as large as it could."""
+    """What the plan is worth by the `Reward` it was planned for. The `cancel_penalties` of what the plan cancels are
+    not taken off it. The solver made the reward with those taken off as large as it could."""
     solve_report: SolveReport
     """What the solver says of the solve: how near the best the plan is proven, and how long it took."""
 

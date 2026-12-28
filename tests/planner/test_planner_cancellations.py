@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,7 @@ from sc2nachos.extensions.planner import (
     Planner,
     PlannerState,
     ProductionKind,
+    ProgramSize,
     Reward,
     StatePlanner,
     WorkerBuild,
@@ -250,6 +252,7 @@ class TestCancellations:
                 expected_losses={},
                 start_limits={},
                 cancellable_types=cancellable_types,
+                cancel_penalties=0.0,
                 planned_expansions=(),
             )
             size = program.linear_program.size
@@ -258,6 +261,119 @@ class TestCancellations:
         variables, whole = program_size([])
         assert program_size([UnitTypeId.SUPPLY_DEPOT]) == (variables, whole)
         assert program_size([UnitTypeId.BARRACKS]) == (variables + 1, whole + 1)
+
+
+class TestCancelPenalties:
+    def test_a_structure_is_cancelled_only_where_that_gains_more_than_its_penalty(self) -> None:
+        """The plan's reward is given without the penalty, so it is that of the plan found with none."""
+        state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP)
+        plan_keeping = make_best_plan(state, _SCV_REWARD, horizon_seconds=30)
+        plan_cancelling = make_best_plan(state, _SCV_REWARD, horizon_seconds=30, cancellable_types=UnitTypeId.BARRACKS)
+        gain = plan_cancelling.reward - plan_keeping.reward
+
+        plan_under_a_lower_penalty = make_best_plan(
+            state, _SCV_REWARD, horizon_seconds=30, cancellable_types=UnitTypeId.BARRACKS, cancel_penalties=0.9 * gain
+        )
+        plan_under_a_higher_penalty = make_best_plan(
+            state, _SCV_REWARD, horizon_seconds=30, cancellable_types=UnitTypeId.BARRACKS, cancel_penalties=1.1 * gain
+        )
+
+        assert gain > 1.0
+        assert plan_under_a_lower_penalty.cancellations == plan_cancelling.cancellations
+        assert plan_under_a_lower_penalty.reward == pytest.approx(plan_cancelling.reward, rel=1e-3)
+        assert plan_under_a_higher_penalty.cancellations == ()
+        assert plan_under_a_higher_penalty.reward == pytest.approx(plan_keeping.reward, rel=1e-3)
+
+    def test_a_penalty_is_of_the_unit_type_it_names_as_the_type_it_counts_as(self) -> None:
+        """A penalty on barracks leaves a supply depot's cancel alone; one on the lowered depot is the depot's, and of
+        two for one type the higher counts."""
+        depot = WorkerBuild(
+            unit_type=UnitTypeId.SUPPLY_DEPOT, time_left=GameTime(seconds=10), builder_walks_there=False, unit_id=3
+        )
+        state = _make_state_of_one_scv_building(depot)
+
+        def depots_cancelled_under(cancel_penalties: dict[UnitTypeId, float]) -> int:
+            plan = make_best_plan(
+                state,
+                _SCV_REWARD,
+                horizon_seconds=30,
+                cancellable_types=UnitType.Structure.type_ids,
+                cancel_penalties=cancel_penalties,
+            )
+            return len(plan.cancellations)
+
+        assert depots_cancelled_under({}) == 1
+        assert depots_cancelled_under({UnitTypeId.BARRACKS: 1e6}) == 1
+        assert depots_cancelled_under({UnitTypeId.SUPPLY_DEPOT_LOWERED: 1e6}) == 0
+        assert depots_cancelled_under({UnitTypeId.SUPPLY_DEPOT: 0.0, UnitTypeId.SUPPLY_DEPOT_LOWERED: 1e6}) == 0
+
+    @pytest.mark.parametrize(
+        "cancel_penalties",
+        [-1.0, math.inf, math.nan, {UnitTypeId.BARRACKS: -1.0}, {UnitTypeId.BARRACKS: math.inf}],
+    )
+    def test_a_penalty_that_is_negative_or_not_finite_is_refused(
+        self, cancel_penalties: float | dict[UnitTypeId, float]
+    ) -> None:
+        state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP)
+
+        with pytest.raises(ValueError, match="must be finite and not negative"):
+            StatePlanner(GAME_DATA).plan(
+                _SCV_REWARD, state, cancellable_types=UnitTypeId.BARRACKS, cancel_penalties=cancel_penalties
+            )
+
+    def test_plan_now_hands_the_penalties_on(self) -> None:
+        """The barracks going up that a plan read from the game cancels with no penalty is kept under a high one."""
+        observation = make_main_base_observation(0)
+        observation.observation.raw_data.units.append(
+            make_unit(12, UnitTypeId.BARRACKS, at=(30.5, 30.5), build_progress=0.25)
+        )
+        game = make_main_base_game(observation, make_observation(1))
+        api = Api(extensions=Planner)
+        cancellation_counts: list[int] = []
+
+        @api.on(TurnEvent)
+        def plan_with_and_without_a_penalty(_: TurnEvent) -> None:
+            if cancellation_counts:
+                return
+
+            state = dataclasses.replace(
+                api.extensions.read_state(), resources=Resources(0, 0), mineral_fields=0, mineral_field_contents=()
+            )
+            for cancel_penalties in (0.0, 1e6):
+                plan = api.extensions.plan_now(
+                    _SCV_REWARD,
+                    horizon=GameTime(seconds=30),
+                    state=state,
+                    cancellable_types=UnitTypeId.BARRACKS,
+                    cancel_penalties=cancel_penalties,
+                    time_limit=None,
+                    node_limit=NODE_LIMIT,
+                )
+                assert plan is not None
+                cancellation_counts.append(len(plan.cancellations))
+
+        api.play(game.joined())
+
+        assert cancellation_counts == [1, 0]
+
+    def test_a_penalty_adds_no_variable_and_no_constraint_to_the_program(self) -> None:
+        state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP)
+
+        def program_size_under(cancel_penalties: float) -> ProgramSize:
+            program = StatePlanner(GAME_DATA)._build_program(
+                _SCV_REWARD,
+                state,
+                horizon=GameTime(seconds=30),
+                economy=EconomyModel(),
+                expected_losses={},
+                start_limits={},
+                cancellable_types=[UnitTypeId.BARRACKS],
+                cancel_penalties=cancel_penalties,
+                planned_expansions=(),
+            )
+            return program.linear_program.size
+
+        assert program_size_under(25.0) == program_size_under(0.0)
 
 
 @pytest.fixture(scope="module")
