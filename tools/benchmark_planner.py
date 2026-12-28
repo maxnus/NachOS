@@ -301,6 +301,7 @@ def _solve_and_print(
         expected_losses={},
         start_limits={},
         earliest_starts=earliest_starts,
+        latest_starts={},
         cancellable_types=cancellable_types,
         cancel_penalties=0.0,
         cancel_restart_delay=cancel_restart_delay,

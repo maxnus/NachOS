@@ -81,6 +81,7 @@ def make_best_plan(
     economy: EconomyModel = WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
     start_limits: dict[UnitTypeId | UpgradeId, int] | None = None,
     earliest_starts: Mapping[UnitTypeId | UpgradeId, GameTime] | None = None,
+    latest_starts: Mapping[UnitTypeId | UpgradeId, GameTime] | None = None,
     cancellable_types: UnitTypeId | Collection[UnitTypeId] = (),
     cancel_penalties: float | Mapping[UnitTypeId, float] = 0.0,
     cancel_restart_delay: GameTime = GameTime.ZERO,
@@ -92,8 +93,8 @@ def make_best_plan(
     gurobi_presolve_with_highs: bool = True,
 ) -> BuildPlan:
     """The best plan for `reward` from `state`, over `horizon_seconds` on `grid`, each item whole for what `fluid_after`
-    gives, by `economy`, with `start_limits`, `earliest_starts`, `cancellable_types`, `cancel_penalties`,
-    `cancel_restart_delay`,
+    gives, by `economy`, with `start_limits`, `earliest_starts`, `latest_starts`, `cancellable_types`,
+    `cancel_penalties`, `cancel_restart_delay`,
     `planned_expansions`, `max_ignored_overrun_fraction`, `unlock_fraction` and `spendable_income_fraction`, which
     `solver` proves the best, Gurobi on what HiGHS's presolve leaves unless `gurobi_presolve_with_highs` is off."""
     planner = StatePlanner(
@@ -113,6 +114,7 @@ def make_best_plan(
         economy=economy,
         start_limits=start_limits or {},
         earliest_starts=earliest_starts or {},
+        latest_starts=latest_starts or {},
         cancellable_types=cancellable_types,
         cancel_penalties=cancel_penalties,
         cancel_restart_delay=cancel_restart_delay,
@@ -146,6 +148,7 @@ def count_whole_numbers(
         expected_losses={},
         start_limits={},
         earliest_starts={},
+        latest_starts={},
         cancellable_types=(),
         cancel_penalties=0.0,
         cancel_restart_delay=GameTime.ZERO,

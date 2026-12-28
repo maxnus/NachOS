@@ -11,6 +11,7 @@ from sc2nachos.extensions.planner._planner_state_reader import PlannerStateReade
 from sc2nachos.extensions.planner._state_planner import (
     NO_EARLIEST_STARTS,
     NO_EXPECTED_LOSSES,
+    NO_LATEST_STARTS,
     NO_START_LIMITS,
     StatePlanner,
 )
@@ -197,6 +198,7 @@ class Planner:
         expected_losses: Mapping[UnitTypeId, int] = NO_EXPECTED_LOSSES,
         start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
         earliest_starts: Mapping[UnitTypeId | UpgradeId, GameTime] = NO_EARLIEST_STARTS,
+        latest_starts: Mapping[UnitTypeId | UpgradeId, GameTime] = NO_LATEST_STARTS,
         cancellable_types: UnitTypeId | Collection[UnitTypeId] = (),
         cancel_penalties: float | Mapping[UnitTypeId, float] = 0.0,
         cancel_restart_delay: GameTime = GameTime.ZERO,
@@ -235,6 +237,14 @@ class Planner:
         for something the plan would not make, and two types that count as one unit take the later of their times.
         A plan starts things in the grid's intervals, so a time inside an interval rules the whole interval out: on
         intervals of 24 seconds, as much as 24 seconds more. What is already in production stays.
+
+        `latest_starts` is the game time after which a plan starts none of a unit type or an upgrade: no SCV after
+        6:00, say. It is for what the bot stops making, where `start_limits` is for how many it makes, and it too
+        leaves the solver less to decide. A plan may still start one in the interval the time lies in, which the bot
+        then starts anywhere in that interval: on intervals of 24 seconds, as much as 24 seconds after the time. With
+        a time the game is already past the plan starts none, as it does where the time is before the type's earliest
+        start. Two types that count as one unit take the earlier of their times, a time for something the plan would
+        not make does nothing, and what is already in production stays.
 
         `cancellable_types` is the unit types, or the one type, whose structures going up the plan may cancel, none by
         default. `UnitType.Structure.type_ids` allows every structure. The plan cancels a structure where its refund is
@@ -291,6 +301,7 @@ class Planner:
             expected_losses=expected_losses,
             start_limits=start_limits,
             earliest_starts=earliest_starts,
+            latest_starts=latest_starts,
             cancellable_types=cancellable_types,
             cancel_penalties=cancel_penalties,
             cancel_restart_delay=cancel_restart_delay,
