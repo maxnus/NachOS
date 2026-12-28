@@ -88,7 +88,8 @@ commands, refineries and add-ons.
   `cancel_penalties` is what a cancel has to gain first, in the reward's unit, one number for every type or a number
   for each. `cancel_restart_delay` rules the same out for a time: a plan that cancels a structure starts none of its
   type until then. It holds a plan the time limit stops short of the best too, which a penalty does not, but only that
-  plan: the next knows of no cancel.
+  plan: the next knows of no cancel. And it does not keep a plan from cancelling: one stopped short of the best may
+  still cancel a supply depot, and then starts no depot for the delay.
 - **Workers.** `plan.interval_at(api.time)` is the interval the game is in, `None` once the plan has run out, and its
   `collectors` how many workers the plan has collecting vespene now. A bot keeps that many at its refineries and has
   every other worker mine.

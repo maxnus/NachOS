@@ -11,6 +11,7 @@ from planner_support import (
     GAME_DATA,
     NODE_LIMIT,
     TERRAN_MODEL,
+    WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
     make_best_plan,
     make_game_start_state,
     make_main_base_game,
@@ -460,14 +461,18 @@ class TestCancelRestartDelay:
         assert reward_under_a_delay == pytest.approx(reward_of_the_plan, rel=1e-3)
 
     def test_the_delay_adds_a_row_to_each_structure_the_plan_may_cancel_and_no_variable(self) -> None:
+        """Two supply depots going up get a row each. None where no depot can start within the delay, every structure
+        being a walk of 6 seconds away."""
         state = self._make_state_with_a_depot_going_up()
+        (depot,) = state.worker_builds
+        state = dataclasses.replace(state, worker_builds=(depot, dataclasses.replace(depot, unit_id=4)))
 
         def program_size(cancellable_types: list[UnitTypeId], cancel_restart_delay: GameTime) -> tuple[int, int, int]:
             program = StatePlanner(GAME_DATA)._build_program(
                 _MARINE_REWARD,
                 state,
                 horizon=GameTime(seconds=90),
-                economy=EconomyModel(),
+                economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
                 expected_losses={},
                 start_limits={},
                 cancellable_types=cancellable_types,
@@ -480,8 +485,26 @@ class TestCancelRestartDelay:
 
         delay = GameTime(seconds=30)
         variables, whole, rows = program_size([UnitTypeId.SUPPLY_DEPOT], GameTime.ZERO)
-        assert program_size([UnitTypeId.SUPPLY_DEPOT], delay) == (variables, whole, rows + 1)
+        assert program_size([UnitTypeId.SUPPLY_DEPOT], delay) == (variables, whole, rows + 2)
+        assert program_size([UnitTypeId.SUPPLY_DEPOT], GameTime(seconds=6)) == (variables, whole, rows)
         assert program_size([], delay) == program_size([], GameTime.ZERO)
+
+    def test_a_structure_of_a_type_the_plan_does_not_make_is_cancelled_as_with_no_delay(self) -> None:
+        """A plan for SCVs makes no engineering bay, so the one going up has no starts to hold."""
+        engineering_bay = WorkerBuild(
+            unit_type=UnitTypeId.ENGINEERING_BAY, time_left=GameTime(seconds=20), builder_walks_there=False, unit_id=7
+        )
+        state = _make_state_of_one_scv_building(engineering_bay)
+
+        plan = make_best_plan(
+            state,
+            _SCV_REWARD,
+            horizon_seconds=30,
+            cancellable_types=UnitTypeId.ENGINEERING_BAY,
+            cancel_restart_delay=GameTime(seconds=20),
+        )
+
+        assert [cancellation.product for cancellation in plan.cancellations] == [UnitTypeId.ENGINEERING_BAY]
 
     def test_a_negative_delay_is_refused(self) -> None:
         state = self._make_state_with_a_depot_going_up()

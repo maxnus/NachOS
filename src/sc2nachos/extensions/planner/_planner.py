@@ -243,8 +243,9 @@ class Planner:
         structure's type, no time by default. It is a rule of the bot's, not of the game's: with it a plan cannot
         cancel a barracks for the minerals now and start a barracks again seconds later, and a plan the `time_limit`
         stops short of the best cannot either, which no penalty rules out. It holds every start of the type, so a plan
-        that starts a supply depot every few seconds cancels none. It holds one plan alone: the next knows of no
-        cancel.
+        that starts a supply depot every few seconds cancels none. It does not keep a plan from cancelling: one that
+        is stopped short of the best may still cancel a supply depot, and then starts no depot for the delay. And it
+        holds one plan alone: the next knows of no cancel.
 
         `expansions` are the expansions the bot means to take next, from `api.expansions`, in the order it means to take
         them, without those already being built on. A plan starts at most that many command centers: the first brings

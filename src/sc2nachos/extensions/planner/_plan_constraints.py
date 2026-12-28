@@ -50,7 +50,8 @@ class PlanConstraints:
         """Hold a plan that cancels a structure from starting one of the structure's type in the intervals that start
         within the inputs' `cancel_restart_delay_seconds`. One row to each structure the plan may cancel: the starts
         of its type by the last of those intervals are at most what they could be anyway if the structure is kept, and
-        none if it is cancelled. No row with no delay, or for a type that cannot start that soon."""
+        none if it is cancelled. No row with no delay, or for a type that the plan does not make or that cannot start
+        that soon."""
         variables = self._variables
         delay = variables.inputs.cancel_restart_delay_seconds
         intervals_within_the_delay = int(np.count_nonzero(variables.edge_seconds[:-1] < delay - SECONDS_TOLERANCE))
@@ -62,7 +63,11 @@ class PlanConstraints:
             if not unit_under_way.is_cancellable:
                 continue
 
-            starts = variables.item_starts[variables.item_index_by_unit_type[unit_under_way.unit_type]]
+            item_index = variables.item_index_by_unit_type.get(unit_under_way.unit_type)
+            if item_index is None:
+                continue
+
+            starts = variables.item_starts[item_index]
             most_started = float(starts.most_so_far[last_interval])
             if not most_started:
                 continue
