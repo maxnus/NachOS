@@ -1103,8 +1103,17 @@ file as it was at `807304c`.
             version with a third row an interval came to 2,004 and was refused.
           - That plan, apart for 4 minutes: proven in 329 s, reward 11775.0 against 11783.9, reactors at 2:19 and
             2:50, each on a barracks that trains nothing.
-          - Left open: it does not tell a tech lab from a reactor. Next: AvocaDOS pins 0.10.6, trains each unit at
-            the host its item says, on #107, makes its opening plan again and plays a handful of games.
+          - Left open: it does not tell a tech lab from a reactor.
+          - **AvocaDOS took it**, on the owner's "Yes, do it", as #107's sixteenth and seventeenth commits: the pin
+            at 0.10.6, in-game plans telling hosts apart for 2 minutes and the opening plan for its 4, each unit
+            trained at the host its item says, and the opening plan made again (327 s, 1,967 rows, reward 11775.0).
+            Six games: 3 of 3 against the computer, 0 of 2 against `cc_first`, 1 of 1 against `plus_one_timing`,
+            no error, 204 of 225 plans proven, none refused by the license. The first reactor started at 2:23 to
+            2:32 where it started at 2:34 to 2:46, the second at 2:52 to 2:59 where it was planned at 3:14.
+          - **Marauders still start late**, 20 to 26 s in three of the six games, and Ley Lines left the opening
+            plan at 3:16 for one: a marine whose item says a barracks with an add-on takes the tech lab while the
+            reactor is full. Whether the bot keeps a tech lab free for a marauder that is due, or NachOS tells a
+            tech lab from a reactor, is not decided, and not yet put to the owner as a proposal.
         - **Fewer games for now.** The owner, 2026-12-28: "let's not run quite as many games at the moment. There
           are more changes I would like to make and running so many games slows us down". Four to six a change.
     - **Proposed to the owner, and not answered yet**:
