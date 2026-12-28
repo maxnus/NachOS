@@ -20,8 +20,8 @@ As of 2026-12-27:
   it in AvocaDOS, as a build of its own beside the hand-written ones (AvocaDOS #107, open). A plan may cancel a
   structure going up it no longer wants, designed so that a unit in training can follow: on main (#280, 2026-12-28)
   and in 0.10.3, and only where that gains more than a penalty the bot sets (#282, in 0.10.4), which #107 takes at 50
-  (planner-plan.md, Open 26). Then in AvocaDOS, to be planned with the owner: an opening plan to each strategy, read from
-  a file, and the hand-written strategies gone once the planner wins against them, which it does not yet: 0 of 7
+  (planner-plan.md, Open 26). Then in AvocaDOS, to be planned with the owner: an opening plan to each strategy, read
+  from a file, and the hand-written strategies gone once the planner wins against them, which it does not yet: 0 of 7
   against `cc_first`. Phase 3,
   replanning in a background process, follows in NachOS. `examples/terran_planner_bot.py` plays it too, a whole bot
   in one file held to the demo bots' bar.
