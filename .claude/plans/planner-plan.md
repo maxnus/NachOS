@@ -1134,6 +1134,15 @@ file as it was at `807304c`.
                 trained and cancelled. 80 in a row in a recorded `cc_first` game. A command for the other kind
                 of add-on is taken, and once that is cancelled the first kind is taken again.
               - Under the `control_enemy` cheat the game reports `CantBuildLocationInvalid` and nothing sticks.
+              - Own units, on the owner's "what if we place an own unit to block and keep commanding it to
+                stay on that spot": an idle marine, and one ordered back onto the site every step, are pushed
+                aside and the add-on is built. A marine or an SCV on hold position stays: the command is dropped
+                with a `CantBuildLocationInvalid` action error, and nothing sticks. A sieged tank, a burrowed
+                widow mine and a supply depot there do as an enemy unit does: no error, and the kind sticks.
+                So it is what the game cannot push aside that sticks, and what it reports no error for.
+              - The repeats do reach the game, on the owner's "are we not just dropping the command in NachOS or
+                in the bot": the record of the Torches game holds 182 reactor commands to the one barracks, each
+                answered `Success`, and the experiments send raw requests.
               - Not tried: lifting off and landing, a factory or starport, longer than 400 steps.
           - **Handing the item out again is built but not committed**, on the owner's "Yes, build it", and is
             not enough alone: in its six games (4 of 6 as before) a probe stood on the reactor's site on
