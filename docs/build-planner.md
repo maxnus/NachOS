@@ -68,11 +68,12 @@ commands, refineries and add-ons.
   of its grid.
 - **By kind.** `item.kind` says how an item is made, a `ProductionKind`: trained, built by a worker, built as an
   add-on, morphed into, or researched. It says which command starts it.
-- **At the structure the plan means.** A barracks with no add-on makes one thing at a time, a marine or its add-on,
-  so a plan settles for each marine whether a barracks with an add-on trains it or one with none, and starts an add-on
-  only on a barracks it has kept free. `item.producer_has_add_on` says which, and is `None` for anything else. A bot
-  that trains a marine at whichever barracks is idle may take the one the plan's next reactor was to go on, and the
-  reactor then waits for the marine. The same holds for factories and starports.
+- **At the structure the plan means.** A barracks with no add-on makes one thing at a time, a marine or its add-on
+  ([game behavior](reference/game-behavior/abilities-and-orders.md#production)), so a plan settles for each marine
+  whether a barracks with an add-on trains it or one with none, and starts an add-on only on a barracks it has kept
+  free. `item.producer_has_add_on` says which, and is `None` where the plan does not say: for anything else, and for a
+  marine planned in fractions. A bot that trains a marine at whichever barracks is idle may take the one the plan's
+  next reactor was to go on, and the reactor then waits for the marine. The same holds for factories and starports.
 - **The near term only.** Far ahead the planner plans in fractions, which is far faster to solve. An item from there
   reads `is_fluid`: it is what the plan expects to follow, not what it settled on. A bot carries out a plan's first
   steps and plans again.

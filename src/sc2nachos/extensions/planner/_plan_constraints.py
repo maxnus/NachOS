@@ -365,8 +365,8 @@ class PlanConstraints:
         return the intervals that is done in: those of the variables' `add_on_hosts_apart`, or none where no member is
         a unit a host makes either way.
 
-        A host with no add-on makes one thing at a time: such a unit started there, or its add-on, which it builds
-        while it has none. The hosts with an add-on make a unit for each tech lab and two for each reactor: those that
+        A host with no add-on makes one thing at a time (in game): such a unit started there, or its add-on, which it
+        builds while it has none. The hosts with an add-on make a unit for each tech lab and two for each reactor: those that
         need a tech lab, and the others started there. So a plan starts no add-on on a host that is training, which the
         one rule for all hosts allows wherever another host is free. An add-on whose host has flown off still counts as
         its host's."""

@@ -74,7 +74,7 @@ class Planner:
 
     `add_on_hosts_apart_for` is for how long from a plan's start the planner tells a barracks, factory or starport
     with an add-on from one with none: for the whole plan by default. A barracks with no add-on makes one thing at a
-    time, a marine or its add-on, and a marine in training does not move. So for that long a plan chooses for each unit
+    time, a marine or its add-on (in game), and a marine in training does not move. So for that long a plan chooses for each unit
     that needs no tech lab whether a structure with an add-on trains it or one with none, which the item says as its
     `producer_has_add_on`, and starts an add-on only on a structure that is free. Past it, and with `GameTime.ZERO`
     throughout, the planner counts all of a type's structures together, and a plan may start a reactor at a barracks
