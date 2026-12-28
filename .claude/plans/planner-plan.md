@@ -1143,7 +1143,10 @@ file as it was at `807304c`.
               - The repeats do reach the game, on the owner's "are we not just dropping the command in NachOS or
                 in the bot": the record of the Torches game holds 182 reactor commands to the one barracks, each
                 answered `Success`, and the experiments send raw requests.
-              - Not tried: lifting off and landing, a factory or starport, longer than 400 steps.
+              - Lifting off and landing does not clear it, on the owner's "does lifting and landing the
+                barracks fix it?": not on the same spot, for a tech lab or for a reactor, nor 22 away, where the
+                site is another. The kind sticks to the structure, not to the site.
+              - Not tried: a factory or starport, longer than 400 steps.
           - **Handing the item out again is built but not committed**, on the owner's "Yes, build it", and is
             not enough alone: in its six games (4 of 6 as before) a probe stood on the reactor's site on
             Torches at 2:24, and the item was due again 181 times, every command dropped. Proposed to the owner
