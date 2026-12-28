@@ -994,7 +994,12 @@ file as it was at `807304c`.
         the build would make.
       - **Its games**, the same six, Gurobi on one thread: all won, in 7:38 on average where it was 9:10 with no
         opening plan, which six games do not tell apart for sure; all six played by the plan to 4:00, and no error
-        was logged. Not played: against `cc_first` and `plus_one_timing`, and with the plan ending at 3:00.
+        was logged. Not played: with the plan ending at 3:00.
+      - **Against the hand-written builds**, both sides #107, the sides swapped by map, seven maps each: 2 of 7
+        against `cc_first`, where it was 0 of 7, and 7 of 7 against `plus_one_timing`, where it was 5 of 7. All 14
+        played by the opening plan to 4:00 with no error logged; of 722 plans 688 were proven the best, every one
+        solved by Gurobi, in games of up to 17:27. The games do not say how much is the opening plan and how much
+        Gurobi. The hand-written strategies stay: `cc_first` still wins 5 of 7.
     - **Proposed to the owner, and not answered yet**:
       - The strategy gives the reward for the game's state.
       - The order: the reward that follows the state, then the third base, and the hand-written strategies last.
