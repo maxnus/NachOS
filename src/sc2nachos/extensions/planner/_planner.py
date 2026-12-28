@@ -8,7 +8,12 @@ from typing import TYPE_CHECKING, final
 from sc2nachos.extensions.planner._economy_model import EconomyModel
 from sc2nachos.extensions.planner._milp import Solver
 from sc2nachos.extensions.planner._planner_state_reader import PlannerStateReader
-from sc2nachos.extensions.planner._state_planner import NO_EXPECTED_LOSSES, NO_START_LIMITS, StatePlanner
+from sc2nachos.extensions.planner._state_planner import (
+    NO_EARLIEST_STARTS,
+    NO_EXPECTED_LOSSES,
+    NO_START_LIMITS,
+    StatePlanner,
+)
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.gametime import GameTime
 from sc2nachos.ids import UnitTypeId
@@ -191,6 +196,7 @@ class Planner:
         economy: EconomyModel = EconomyModel(),
         expected_losses: Mapping[UnitTypeId, int] = NO_EXPECTED_LOSSES,
         start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
+        earliest_starts: Mapping[UnitTypeId | UpgradeId, GameTime] = NO_EARLIEST_STARTS,
         cancellable_types: UnitTypeId | Collection[UnitTypeId] = (),
         cancel_penalties: float | Mapping[UnitTypeId, float] = 0.0,
         cancel_restart_delay: GameTime = GameTime.ZERO,
@@ -220,6 +226,15 @@ class Planner:
         already in production. It is for what the bot will not make: a reactor it does not build, or an orbital command
         it does not morph. Two types that count as one unit take the lower of their limits, and a limit on something the
         plan would not make anyway does nothing.
+
+        `earliest_starts` is the game time before which a plan starts none of a unit type or an upgrade: no Stimpack
+        before 1:40, say. It is the bot's judgment, not a rule of the game's, and it is there to make a plan cheaper to
+        find: the solver has that much less to decide, which shows on a fine grid and where every item starts whole.
+        A plan that starts something at the very time given may be worth less than one free to start it sooner, so a
+        bot checks for that and hands over an earlier time. A time the game is already past does nothing, nor does one
+        for something the plan would not make, and two types that count as one unit take the later of their times.
+        A plan starts things in the grid's intervals, so a time inside an interval rules the whole interval out: on
+        intervals of 24 seconds, as much as 24 seconds more. What is already in production stays.
 
         `cancellable_types` is the unit types, or the one type, whose structures going up the plan may cancel, none by
         default. `UnitType.Structure.type_ids` allows every structure. The plan cancels a structure where its refund is
@@ -275,6 +290,7 @@ class Planner:
             economy=economy,
             expected_losses=expected_losses,
             start_limits=start_limits,
+            earliest_starts=earliest_starts,
             cancellable_types=cancellable_types,
             cancel_penalties=cancel_penalties,
             cancel_restart_delay=cancel_restart_delay,

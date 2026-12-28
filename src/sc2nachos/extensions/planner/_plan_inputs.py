@@ -63,6 +63,9 @@ class PlanInputs:
     start_limits: Mapping[UnitTypeId | UpgradeId, int]
     """The most of an item that start over the plan. A unit type's limit is that of the type it counts as, the lowest
     of those of one type, and a limit on no item of the plan does nothing."""
+    earliest_start_seconds: Mapping[UnitTypeId | UpgradeId, float]
+    """The seconds from the plan's start before which the plan starts none of an item, by the type a unit type counts
+    as. Nothing for an item it does not hold, and a time not after the plan's start does nothing."""
     cancellable_types: frozenset[UnitTypeId]
     """The unit types of which the plan may cancel a structure going up, each as the type it counts as."""
     cancel_penalties: Mapping[UnitTypeId, float]

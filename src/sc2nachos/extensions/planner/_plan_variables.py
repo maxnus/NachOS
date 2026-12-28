@@ -264,13 +264,14 @@ class PlanVariables:
     def _add_starts_of(self, item: ProductionItem, is_whole: BoolArray) -> None:
         """Add the variables of the next item, `item`: its starts so far by each interval's end, whole in the intervals
         `is_whole` marks, which run from the first, so that each of those intervals' starts is whole too. An interval's
-        starts are held between none and the most the interval takes: none before a worker could walk there, and none of
-        an upgrade done or being researched."""
+        starts are held between none and the most the interval takes: none before a worker could walk there, none
+        before the inputs' earliest start of the item, and none of an upgrade done or being researched."""
         state = self.inputs.state
         interval_starts = self.edge_seconds[:-1]
         most_in_interval = np.full(len(interval_starts), self.most_starts_in_an_interval(item))
         walk = self.builder_walks.seconds_there(item.unit_type)
-        most_in_interval[interval_starts < walk - SECONDS_TOLERANCE] = 0.0
+        earliest_start = max(walk, self.inputs.earliest_start_seconds.get(item.product, 0.0))
+        most_in_interval[interval_starts < earliest_start - SECONDS_TOLERANCE] = 0.0
         if item.upgrade is not None and (item.upgrade in state.upgrades or item.upgrade in state.upgrade_completions):
             most_in_interval[:] = 0.0
         most_so_far = np.cumsum(most_in_interval)
