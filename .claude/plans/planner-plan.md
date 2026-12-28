@@ -1056,8 +1056,19 @@ file as it was at `807304c`.
         - **Its games**: the six against the VeryHard computer all won, in 8:45 on average where it was 7:38; 0 of 7
           against `cc_first`, where it was 2 of 7, and 7 of 7 against `plus_one_timing`, where it was 7 of 7. No
           error in 20 games, 878 of 894 plans proven, none by HiGHS. Four games left the plan at 3:16, each for the
-          reactor planned at 2:50 not started 20 s after its interval, which is not looked into. Seven games do not
-          tell 0 of 7 from 2 of 7, but the finer grid has not made the build better against `cc_first`.
+          reactor planned at 2:50 not started 20 s after its interval. Seven games do not tell 0 of 7 from 2 of 7,
+          but the finer grid has not made the build better against `cc_first`.
+        - **Why the reactor was not started** (the owner: "Yes, look into it"): vespene came 8 to 10 s later than the
+          plan has it, in all twenty games, since a plan counts a collector's vespene from the start of its interval
+          and the bot sent the worker only then; and the marine planned after the reactor took the one barracks with
+          no add-on, since an item that could not start held back only its own product. The owner, 2026-12-28: "I
+          agree with these two fixes but let's not run quite as many games at the moment. There are more changes I
+          would like to make and running so many games slows us down". Built as #107's fourteenth commit: workers
+          are sent to collect 5 s ahead of the plan, and an add-on that waits keeps its barracks. In four games, the
+          pairings that left the plan, all play it to 4:00, and the first reactor starts 3 to 7 s late where it was
+          10 to 13 s. Vespene is still about 5 s behind, concussive shells 12 to 16 s, and the second refinery
+          starts 4 to 5 s late as before. **A handful of games a change, not twenty**, until the owner says
+          otherwise.
     - **Proposed to the owner, and not answered yet**:
       - The strategy gives the reward for the game's state.
       - The order: the reward that follows the state, then the third base, and the hand-written strategies last.
