@@ -1027,8 +1027,37 @@ file as it was at `807304c`.
           that of 6 s builds a command center at 0:48, their rewards within 1 % of each other. Over 5 minutes an
           expansion barely pays, so an opening is to be solved over a longer horizon than it is played for. Not looked
           into: whether the grid or the times set by judgment tip it.
-        - **Not built yet**: the opening plan's own grid, its earliest starts, its longer horizon and time limit in
-          AvocaDOS, and games with them.
+        - **Hours of HiGHS do not stand in for the license.** After an hour on one thread HiGHS is 1.0 % from the
+          best on the 5-minute plan of 3 s to 2:00 with no earliest start, at the reward Gurobi proves the best with
+          them, so those times cut nothing off there, and 0.7 % on an 8-minute plan the license refuses.
+        - **The horizon and the expansions decide the opening, not the grid** (the owner: "Yes, measure it"). On a
+          grid of 3 s to 1:00, 6 s to 3:02, 12 s to 4:03 and 24 s after, items whole for 4 minutes, Gurobi on four
+          threads, with earliest starts loosened until no plan starts anything at one: 5 minutes takes no
+          expansion, three barracks from 0:36 (183 s); 6 minutes a command center at 0:57 and a barracks at 1:06
+          (32 s); 7 and 8 minutes with two expansions build two command centers, 0:54 and 1:18, before the first
+          barracks at 1:37 (10 and 15 s); 8 minutes with one expansion opens barracks 0:45, command center 1:12
+          (157 s). The planner knows of no enemy, so a longer horizon is a greedier opening. For 8 minutes the
+          license takes a grid of 3 s only where it coarsens from 3:02 on.
+        - **No reward before 2:00**, the owner's: "I would also suggest setting the reward factor to 0.0 for the first
+          2 minutes, if we don't do this already. What half time are we using btw?" The half-life is NachOS's
+          default of 3 minutes, which AvocaDOS does not set, and nothing zeroed the first minutes. `Reward.time_factor`
+          does it with no change to NachOS, and it changed none of four openings it was tried on: before 2:00 the
+          reward is SCVs, which every plan trains without a pause anyway. It is in the build's reward all the same.
+        - **Built in AvocaDOS #107** (its thirteenth commit, on the owner's "Yes, build it" of one expansion and no
+          reward before 2:00): the opening plan on 3 s to 1:31, 6 s to 3:02, 12 s to 4:03 and 24 s after, 8 minutes,
+          whole to 4:00, one expansion, twelve earliest starts, on NachOS 0.10.5. Proven the best in 261 s on four
+          threads, 1,842 rows after presolve. It opens command center 0:54, barracks 1:03, Stimpack 2:19, where the
+          plan it replaces opened barracks 0:42, command center 1:12, and a grid of 3 s to 1:00 with the same
+          settings barracks 0:45, command center 1:12: which of two openings worth nearly the same a plan takes
+          turns on the grid.
+        - **A plan held back does not always start at its earliest start**: a barracks held to 0:45 started at 0:48,
+          the interval after the first it might, worth the same. So AvocaDOS takes a first start within 10 seconds
+          of the time for the sign that the time is set too late.
+        - **Its games**: the six against the VeryHard computer all won, in 8:45 on average where it was 7:38; 0 of 7
+          against `cc_first`, where it was 2 of 7, and 7 of 7 against `plus_one_timing`, where it was 7 of 7. No
+          error in 20 games, 878 of 894 plans proven, none by HiGHS. Four games left the plan at 3:16, each for the
+          reactor planned at 2:50 not started 20 s after its interval, which is not looked into. Seven games do not
+          tell 0 of 7 from 2 of 7, but the finer grid has not made the build better against `cc_first`.
     - **Proposed to the owner, and not answered yet**:
       - The strategy gives the reward for the game's state.
       - The order: the reward that follows the state, then the third base, and the hand-written strategies last.

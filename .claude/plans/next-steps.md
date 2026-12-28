@@ -88,7 +88,7 @@ As of 2026-12-27:
 - **0.10.5 is out** (2026-12-28, from 2509283, on the owner's word: "Yes, release it"), adding to the planner alone:
   `cancel_restart_delay`, for how long a plan that cancels a structure starts none of its type (#284), and
   `earliest_starts` and `latest_starts`, the game time before which and after which a plan starts none of a type
-  (#286). A bot changes nothing. AvocaDOS #107 still pins 0.10.4.
+  (#286). A bot changes nothing. AvocaDOS #107 pins it since its thirteenth commit.
 - **AvocaDOS #107 solves its plans with Gurobi and plays by an opening plan** for its first 4 minutes, made by the
   game that finds none in its file. Both needed nothing new of NachOS (`planner-plan.md`, Open 26).
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
