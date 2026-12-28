@@ -931,6 +931,19 @@ file as it was at `807304c`.
           with 11 s left, given up by a plan proven the best and not started again, not looked into.
         - Merged and released as 0.10.4 on the owner's word ("Yes, merge and release", 2026-12-28). AvocaDOS #107
           takes it in its eighth commit, with `config.plan_cancel_penalties` at 50.
+      - **The penalty grows with the structure's cost, in AvocaDOS** (the owner, 2026-12-28): "I think the
+        cancellation penalty should be proportional to the structures cost (plus a constant)." Asked whether as a new
+        argument of `plan_now`, a number for each mineral and vespene of the cost, or in AvocaDOS through the mapping
+        `cancel_penalties` takes: "I think we do it in avocados". So NachOS is unchanged. AvocaDOS #107's ninth commit
+        hands the planner 25 and 0.3 for each mineral and vespene ordering the structure costs, 47.5 for a refinery
+        and 145 for a command center.
+        - The 14 states solved to the proven best: none cancels, as with 50. With 25 and 0.2, 10 and 0.3, or 0 and
+          0.4, one does, the same refinery.
+        - The same six games on 0.10.4: all won, 1 structure cancelled where 4 were with 50, a refinery of a plan the
+          limit stopped 0.3 % from the best, started again 15 s later. Six games do not tell 1 from 4.
+        - The ten measured loans did not gain more for a costlier structure: the refinery gained the most, the
+          barracks the least. The share of the cost is there for costly structures and for a reward that follows the
+          game's state.
     - **Proposed to the owner, and not answered yet**:
       - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
       - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in
