@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import math
 from collections.abc import Callable, Collection, Mapping, Sequence
 from types import MappingProxyType
 from typing import TYPE_CHECKING, final
@@ -206,16 +207,12 @@ class StatePlanner:
         """`cancel_penalties` by the unit type each type counts as: one number as the penalty of each of the
         `cancellable_types`, and of two types that count as one, the higher penalty.
 
-        Raises `ValueError` for a negative penalty.
+        Raises `ValueError` for a penalty that is negative or not finite.
         """
         if not isinstance(cancel_penalties, Mapping):
-            if cancel_penalties < 0:
-                raise ValueError(f"a cancel penalty must not be negative, not {cancel_penalties}")
-
-            return dict.fromkeys(cancellable_types, float(cancel_penalties))
-
-        if any(penalty < 0 for penalty in cancel_penalties.values()):
-            raise ValueError(f"cancel penalties must not be negative: {dict(cancel_penalties)}")
+            cancel_penalties = dict.fromkeys(cancellable_types, float(cancel_penalties))
+        if not all(math.isfinite(penalty) and penalty >= 0 for penalty in cancel_penalties.values()):
+            raise ValueError(f"cancel penalties must be finite and not negative: {dict(cancel_penalties)}")
 
         penalties_by_counted_type: dict[UnitTypeId, float] = {}
         for unit_type, penalty in cancel_penalties.items():

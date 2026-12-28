@@ -116,7 +116,7 @@ the bot's to read and change:
 | `expected_losses` | The units the bot is sure to lose shortly, how many of each type: a barracks about to fall. The plan starts without them. |
 | `start_limits` | The most a plan may start of a type, for what the bot will not make. |
 | `cancellable_types` | The unit types of which a plan may cancel a structure that is going up, none by default. |
-| `cancel_penalties` | What a cancel has to gain before a plan makes it, in the reward's unit: one number, or one a unit type. 0 by default. |
+| `cancel_penalties` | What a cancel has to gain before a plan makes it, in the reward's unit: one number for every type, or one for each unit type. 0 by default. |
 | `time_limit`, `node_limit`, `relative_gap` | When the solve may stop. A node limit gives the same plan on every machine, for tests and recorded games. |
 
 A plan for a natural about to fall, with its command center, its refineries and the barracks beside it. The state

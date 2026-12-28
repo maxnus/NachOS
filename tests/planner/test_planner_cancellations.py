@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -306,12 +307,54 @@ class TestCancelPenalties:
         assert depots_cancelled_under({UnitTypeId.SUPPLY_DEPOT_LOWERED: 1e6}) == 0
         assert depots_cancelled_under({UnitTypeId.SUPPLY_DEPOT: 0.0, UnitTypeId.SUPPLY_DEPOT_LOWERED: 1e6}) == 0
 
-    @pytest.mark.parametrize("cancel_penalties", [-1.0, {UnitTypeId.BARRACKS: -1.0}])
-    def test_a_negative_penalty_is_refused(self, cancel_penalties: float | dict[UnitTypeId, float]) -> None:
+    @pytest.mark.parametrize(
+        "cancel_penalties",
+        [-1.0, math.inf, math.nan, {UnitTypeId.BARRACKS: -1.0}, {UnitTypeId.BARRACKS: math.inf}],
+    )
+    def test_a_penalty_that_is_negative_or_not_finite_is_refused(
+        self, cancel_penalties: float | dict[UnitTypeId, float]
+    ) -> None:
         state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP)
 
-        with pytest.raises(ValueError, match="must not be negative"):
-            StatePlanner(GAME_DATA).plan(_SCV_REWARD, state, cancel_penalties=cancel_penalties)
+        with pytest.raises(ValueError, match="must be finite and not negative"):
+            StatePlanner(GAME_DATA).plan(
+                _SCV_REWARD, state, cancellable_types=UnitTypeId.BARRACKS, cancel_penalties=cancel_penalties
+            )
+
+    def test_plan_now_hands_the_penalties_on(self) -> None:
+        """The barracks going up that a plan read from the game cancels with no penalty is kept under a high one."""
+        observation = make_main_base_observation(0)
+        observation.observation.raw_data.units.append(
+            make_unit(12, UnitTypeId.BARRACKS, at=(30.5, 30.5), build_progress=0.25)
+        )
+        game = make_main_base_game(observation, make_observation(1))
+        api = Api(extensions=Planner)
+        cancellation_counts: list[int] = []
+
+        @api.on(TurnEvent)
+        def plan_with_and_without_a_penalty(_: TurnEvent) -> None:
+            if cancellation_counts:
+                return
+
+            state = dataclasses.replace(
+                api.extensions.read_state(), resources=Resources(0, 0), mineral_fields=0, mineral_field_contents=()
+            )
+            for cancel_penalties in (0.0, 1e6):
+                plan = api.extensions.plan_now(
+                    _SCV_REWARD,
+                    horizon=GameTime(seconds=30),
+                    state=state,
+                    cancellable_types=UnitTypeId.BARRACKS,
+                    cancel_penalties=cancel_penalties,
+                    time_limit=None,
+                    node_limit=NODE_LIMIT,
+                )
+                assert plan is not None
+                cancellation_counts.append(len(plan.cancellations))
+
+        api.play(game.joined())
+
+        assert cancellation_counts == [1, 0]
 
     def test_a_penalty_adds_no_variable_and_no_constraint_to_the_program(self) -> None:
         state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP)
