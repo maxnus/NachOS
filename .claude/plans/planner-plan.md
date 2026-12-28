@@ -859,7 +859,8 @@ file as it was at `807304c`.
       - To measure before AvocaDOS turns it on: the same states planned with and without, cold; and in games how
         often a plan cancels and how often the next starts the same again (Risks, churn), since under a third of a
         game's plans are proven the best.
-    - **Built as #280** (open), with what differs from the proposal and what it found:
+    - **Built as #280**, merged on the owner's word (2026-12-28, "merge 280") and released as 0.10.3 ("Yes,
+      release it"), with what differs from the proposal and what it found:
       - The variable is whether a structure is cancelled, not whether it is kept, so that every constant of the
         program stays what it is: with "kept", a state that already uses more than it has, more supply than cap or
         more builders than SCVs, would have pushed the plan to cancel. The price: such a state cannot cancel a depot
@@ -903,7 +904,7 @@ file as it was at `807304c`.
         not a `UnitType` group, by type and not by structure, the refund in the planner's model and not the core, and
         a demo bot that does not cancel.
       - Not measured yet: in games, how often a plan cancels and how often the next starts the same again. That
-        comes with AvocaDOS #107 taking it up, after the release that carries #280.
+        comes with AvocaDOS #107 taking it up, now that 0.10.3 carries #280.
     - **Proposed to the owner, and not answered yet**:
       - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
       - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in
