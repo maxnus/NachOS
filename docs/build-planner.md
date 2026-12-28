@@ -118,6 +118,8 @@ the bot's to read and change:
 | `economy` | An `EconomyModel`: what workers and MULEs bring in, how long a worker walks to build, and how long after a new base is done its fields can be mined. |
 | `expected_losses` | The units the bot is sure to lose shortly, how many of each type: a barracks about to fall. The plan starts without them. |
 | `start_limits` | The most a plan may start of a type, for what the bot will not make. |
+| `earliest_starts` | The game time before which a plan starts none of a type, the bot's judgment: no Stimpack before 1:40. It makes a plan on a fine grid, or one with every item whole, cheaper to find. Nothing by default. |
+| `latest_starts` | The game time after which a plan starts none of a type, for what the bot stops making: no SCV after 6:00. Nothing by default. |
 | `cancellable_types` | The unit types of which a plan may cancel a structure that is going up, none by default. |
 | `cancel_penalties` | What a cancel has to gain before a plan makes it, in the reward's unit: one number for every type, or one for each unit type. 0 by default. |
 | `cancel_restart_delay` | For how long from its start a plan that cancels a structure starts none of the structure's type. No time by default. |

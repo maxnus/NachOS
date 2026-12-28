@@ -174,6 +174,8 @@ class TestPlan:
             economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
             expected_losses={},
             start_limits={},
+            earliest_starts={},
+            latest_starts={},
             cancellable_types=(),
             cancel_penalties=0.0,
             cancel_restart_delay=GameTime.ZERO,

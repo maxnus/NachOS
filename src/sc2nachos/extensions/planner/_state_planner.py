@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 
 NO_EXPECTED_LOSSES: Mapping[UnitTypeId, int] = MappingProxyType({})
 NO_START_LIMITS: Mapping[UnitTypeId | UpgradeId, int] = MappingProxyType({})
+NO_EARLIEST_STARTS: Mapping[UnitTypeId | UpgradeId, GameTime] = MappingProxyType({})
+NO_LATEST_STARTS: Mapping[UnitTypeId | UpgradeId, GameTime] = MappingProxyType({})
 
 
 @final
@@ -115,6 +117,8 @@ class StatePlanner:
         economy: EconomyModel = EconomyModel(),
         expected_losses: Mapping[UnitTypeId, int] = NO_EXPECTED_LOSSES,
         start_limits: Mapping[UnitTypeId | UpgradeId, int] = NO_START_LIMITS,
+        earliest_starts: Mapping[UnitTypeId | UpgradeId, GameTime] = NO_EARLIEST_STARTS,
+        latest_starts: Mapping[UnitTypeId | UpgradeId, GameTime] = NO_LATEST_STARTS,
         cancellable_types: UnitTypeId | Collection[UnitTypeId] = (),
         cancel_penalties: float | Mapping[UnitTypeId, float] = 0.0,
         cancel_restart_delay: GameTime = GameTime.ZERO,
@@ -146,6 +150,8 @@ class StatePlanner:
             economy=economy,
             expected_losses=expected_losses,
             start_limits=start_limits,
+            earliest_starts=earliest_starts,
+            latest_starts=latest_starts,
             cancellable_types=cancellable_types,
             cancel_penalties=cancel_penalties,
             cancel_restart_delay=cancel_restart_delay,
@@ -170,6 +176,8 @@ class StatePlanner:
         economy: EconomyModel,
         expected_losses: Mapping[UnitTypeId, int],
         start_limits: Mapping[UnitTypeId | UpgradeId, int],
+        earliest_starts: Mapping[UnitTypeId | UpgradeId, GameTime],
+        latest_starts: Mapping[UnitTypeId | UpgradeId, GameTime],
         cancellable_types: UnitTypeId | Collection[UnitTypeId],
         cancel_penalties: float | Mapping[UnitTypeId, float],
         cancel_restart_delay: GameTime,
@@ -196,6 +204,8 @@ class StatePlanner:
             reward=reward,
             economy=economy,
             start_limits=start_limits,
+            earliest_start_seconds=self._earliest_start_seconds_by_counted_type(earliest_starts, state),
+            latest_start_seconds=self._latest_start_seconds_by_counted_type(latest_starts, state),
             cancellable_types=cancellable_types,
             cancel_penalties=self._cancel_penalties_by_counted_type(cancel_penalties, cancellable_types),
             cancel_restart_delay_seconds=cancel_restart_delay.seconds,
@@ -206,6 +216,30 @@ class StatePlanner:
             spendable_income_fraction=self._spendable_income_fraction,
         )
         return PlanProgram(inputs)
+
+    def _earliest_start_seconds_by_counted_type(
+        self, earliest_starts: Mapping[UnitTypeId | UpgradeId, GameTime], state: PlannerState
+    ) -> dict[UnitTypeId | UpgradeId, float]:
+        """`earliest_starts` in seconds from the time of `state`, each unit type's under the type it counts as, the
+        latest of those of one type."""
+        seconds_by_counted_type: dict[UnitTypeId | UpgradeId, float] = {}
+        for made, earliest_start in earliest_starts.items():
+            counted = self._model.unit_type_counted_as(made) if isinstance(made, UnitTypeId) else made
+            seconds = (earliest_start - state.time).seconds
+            seconds_by_counted_type[counted] = max(seconds, seconds_by_counted_type.get(counted, -math.inf))
+        return seconds_by_counted_type
+
+    def _latest_start_seconds_by_counted_type(
+        self, latest_starts: Mapping[UnitTypeId | UpgradeId, GameTime], state: PlannerState
+    ) -> dict[UnitTypeId | UpgradeId, float]:
+        """`latest_starts` in seconds from the time of `state`, each unit type's under the type it counts as, the
+        earliest of those of one type."""
+        seconds_by_counted_type: dict[UnitTypeId | UpgradeId, float] = {}
+        for made, latest_start in latest_starts.items():
+            counted = self._model.unit_type_counted_as(made) if isinstance(made, UnitTypeId) else made
+            seconds = (latest_start - state.time).seconds
+            seconds_by_counted_type[counted] = min(seconds, seconds_by_counted_type.get(counted, math.inf))
+        return seconds_by_counted_type
 
     def _cancel_penalties_by_counted_type(
         self, cancel_penalties: float | Mapping[UnitTypeId, float], cancellable_types: frozenset[UnitTypeId]

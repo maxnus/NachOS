@@ -6,13 +6,19 @@
 | `replans` | a reward that never saturates from two made-up states in the middle of a game, at 3:00 and at 6:00 |
 | `items` | a wide reward, 38 items, from the game's start and the states of `replans` |
 | `cancellations` | the states of `replans` with three structures going up, without and with cancelling |
+| `opening` | the reward of `replans` with Stimpack from the game's start, every item whole on a fine grid |
 
-Every case plans on the planner's defaults: its grid, its `fluid_after`, its economy and its 5 minutes, and values the
-stock left at the horizon as the planner does by default, which is in its reward. `replans` is what a bot asks for most
+Every case but `opening` plans on the planner's defaults: its grid, its `fluid_after`, its economy and its 5 minutes,
+and values the stock left at the horizon as the planner does by default, which is in its reward. `replans` is what a
+bot asks for most
 of its plans: on its reward each count of marines, marauders and medivacs is still worth something. `items` adds ten
 more army types and eight upgrades to it, 38 items where the reward of `reference` brings 14. `cancellations` solves
 each plan twice, first as the planner does by default and then with every structure going up cancellable, and prints
-what the second cancels.
+what the second cancels. `opening` is what a bot solves once for a build's first minutes, with minutes to spend:
+every start whole, on intervals of 3 seconds to 2:01, of 6 to 4:03 and of 12 after. It solves each plan twice, the
+second time with an earliest start for everything past the first barracks, the orbital command, the add-ons, the
+marauder, Stimpack, the factory, the starport and the medivac, and prints what that plan starts at its earliest start,
+which is what an earliest start set too late shows as.
 
 `--horizon` sets another time, in seconds, and `--half-lives` the half-lives. `reference` plans from the start of a
 game, twelve SCVs on a main's eight fields beside its command center, 50 minerals and 12 of 15 supply, and every case
@@ -21,6 +27,7 @@ with at most three new command centers.
     uv run python tools/benchmark_planner.py reference --time-limit 3
     uv run python tools/benchmark_planner.py reference --time-limit 3 --horizon 600
     uv run python tools/benchmark_planner.py replans --time-limit 3 --solver gurobi
+    uv run python tools/benchmark_planner.py opening --time-limit 600 --solver gurobi --half-lives none
 """
 
 from __future__ import annotations
@@ -30,16 +37,19 @@ import dataclasses
 import time
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
+from types import MappingProxyType
 
 from sc2nachos import GameTime, Resources
 from sc2nachos.extensions.planner import (
     EconomyModel,
+    GridSegment,
     PlannedExpansion,
     PlannerState,
     ProducerActivity,
     Reward,
     Solver,
     StatePlanner,
+    TimeGrid,
     UnitCompletion,
     WeightCurve,
     WeightSegment,
@@ -267,17 +277,21 @@ def _solve_and_print(
     solver: Solver,
     horizon: GameTime,
     state: PlannerState | None = None,
+    grid: TimeGrid | None = None,
+    fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
+    earliest_starts: Mapping[UnitTypeId | UpgradeId, GameTime] = MappingProxyType({}),
     cancellable_types: Collection[UnitTypeId] = (),
     cancel_restart_delay: GameTime = GameTime.ZERO,
     first_seconds_shown: float = 90.0,
 ) -> None:
     """Plan for `reward` from `state`, the game's start if `None`, over `horizon` within `time_limit` seconds, on the
-    planner's defaults but with `cancellable_types` and `cancel_restart_delay`, and print what came of it, with what
-    the plan cancels and what it starts in its `first_seconds_shown`."""
+    planner's defaults but with `grid`, `fluid_after`, `earliest_starts`, `cancellable_types` and
+    `cancel_restart_delay`, and print what came of it, with what the plan cancels, what it starts at its earliest
+    start, and what it starts in its `first_seconds_shown`."""
     items = model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
     if state is None:
         state = _make_game_start_state()
-    planner = StatePlanner(model.game_data, solver=solver)
+    planner = StatePlanner(model.game_data, grid=grid, fluid_after=fluid_after, solver=solver)
     started = time.perf_counter()
     program = planner._build_program(
         reward,
@@ -286,6 +300,8 @@ def _solve_and_print(
         economy=EconomyModel(),
         expected_losses={},
         start_limits={},
+        earliest_starts=earliest_starts,
+        latest_starts={},
         cancellable_types=cancellable_types,
         cancel_penalties=0.0,
         cancel_restart_delay=cancel_restart_delay,
@@ -315,6 +331,11 @@ def _solve_and_print(
         print(
             f"    cancels: {', '.join(cancellation.product.name for cancellation in plan.cancellations) or 'nothing'}"
         )
+    if earliest_starts:
+        at_earliest_start = sorted(
+            {planned.product.name for planned in plan.items if earliest_starts.get(planned.product) == planned.start}
+        )
+        print(f"    at its earliest start: {', '.join(at_earliest_start) or 'nothing'}")
     first = [planned for planned in plan.items if (planned.start - plan.time).seconds < first_seconds_shown]
     starts = (f"{(planned.start - plan.time).seconds:.0f}s {planned.product.name}" for planned in first)
     print(f"    first {first_seconds_shown:.0f} s: " + ", ".join(starts))
@@ -423,6 +444,48 @@ def _run_cancellations(
                 )
 
 
+def _run_opening(
+    model: TerranModel, *, time_limit: float, solver: Solver, half_lives: Sequence[GameTime | None], horizon: GameTime
+) -> None:
+    """The unsaturated reward with Stimpack from the game's start at each half-life, every start whole on intervals
+    of 3 seconds to 2:01, of 6 to 4:03 and of 12 after: with no earliest start, and with one for everything past the
+    first barracks, each on an edge of the grid."""
+    fine_for_four_minutes = TimeGrid(
+        segments=[
+            GridSegment(interval_duration=GameTime(steps=68), end=GameTime(steps=2720)),
+            GridSegment(interval_duration=GameTime(steps=136), end=GameTime(steps=5440)),
+            GridSegment(interval_duration=GameTime(steps=272), end=GameTime.INFINITE),
+        ]
+    )
+    earliest_starts: dict[UnitTypeId | UpgradeId, GameTime] = {
+        UnitTypeId.ORBITAL_COMMAND: GameTime(steps=68 * 26),
+        UnitTypeId.TECH_LAB_BARRACKS: GameTime(steps=68 * 26),
+        UnitTypeId.REACTOR_BARRACKS: GameTime(steps=68 * 30),
+        UnitTypeId.MARAUDER: GameTime(steps=68 * 30),
+        UpgradeId.STIMPACK: GameTime(steps=68 * 30),
+        UnitTypeId.FACTORY: GameTime(steps=136 * 24),
+        UnitTypeId.STARPORT: GameTime(steps=136 * 30),
+        UnitTypeId.REACTOR_STARPORT: GameTime(steps=136 * 36),
+        UnitTypeId.MEDIVAC: GameTime(steps=136 * 36),
+    }
+    for half_life in half_lives:
+        for label, earliest_starts_of_the_solve in (("no earliest start", {}), ("earliest starts", earliest_starts)):
+            _solve_and_print(
+                f"opening, {_half_life_label(half_life)}, {label}",
+                model,
+                Reward.from_unit_weights(
+                    _UNSATURATED_WEIGHT_CURVES, upgrade_weights={UpgradeId.STIMPACK: 10.0}, half_life=half_life
+                ),
+                time_limit=time_limit,
+                solver=solver,
+                horizon=horizon,
+                grid=fine_for_four_minutes,
+                fluid_after=lambda _: GameTime.INFINITE,
+                earliest_starts=earliest_starts_of_the_solve,
+                first_seconds_shown=150.0,
+            )
+
+
 def _half_life_label(half_life: GameTime | None) -> str:
     """How a solve's label names `half_life`."""
     return f"half-life {'none' if half_life is None else f'{half_life.seconds:.0f} s'}"
@@ -433,6 +496,7 @@ _CASE_RUNNERS: Mapping[str, Callable[..., None]] = {
     "replans": _run_replans,
     "items": _run_items,
     "cancellations": _run_cancellations,
+    "opening": _run_opening,
 }
 
 
