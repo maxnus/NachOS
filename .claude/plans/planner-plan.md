@@ -1085,7 +1085,27 @@ file as it was at `807304c`.
           of the six games, and the sixth left the plan for it. Two barracks stand then, one with a tech lab and
           free, one with no add-on and training the marine of 2:19. `_constrain_producer_time` counts the seconds
           all barracks can make and `_constrain_add_ons_and_morphs` one add-on a host: nothing says the host with
-          no add-on is the one that is free. Not fixed, and not yet discussed with the owner.
+          no add-on is the one that is free.
+        - **Decided: the planner tells a host with an add-on from one with none**, for a time that is an argument.
+          The owner, 2026-12-28: "Yes, propose a fix"; of two kinds of barracks, "It sounds what you are suggesting
+          is the correct fix, but I am a bit worried about the additional variables. Will this be a configurable
+          change?"; and "Yes, build it" of `add_on_hosts_apart_for`, zero for the planner as it was and the whole
+          plan by default. Built in NachOS as #287, open:
+          - Each unit a host trains without a tech lab has a variable an interval for its starts at a host with
+            none. Two rules replace the one for all hosts: the hosts with none hold those starts and the add-ons
+            going up, the hosts with one a unit a tech lab and two a reactor. The rule for all hosts stays where
+            the state has more add-ons than hosts.
+          - `PlanItem.producer_has_add_on` says which host the plan means, and `ProducerActivity` has a field of
+            that name with no default.
+          - With zero the program is main's bit for bit. AvocaDOS's opening plan is 1,967 rows after presolve with
+            hosts apart for 4 minutes and 1,983 throughout, against 1,934 together and the license's 2,000; a
+            version with a third row an interval came to 2,004 and was refused.
+          - That plan, apart for 4 minutes: proven in 329 s, reward 11775.0 against 11783.9, reactors at 2:19 and
+            2:50, each on a barracks that trains nothing.
+          - Left open: it does not tell a tech lab from a reactor. Next: a release, then AvocaDOS trains each unit
+            at the host its item says, on #107, and plays a handful of games.
+        - **Fewer games for now.** The owner, 2026-12-28: "let's not run quite as many games at the moment. There
+          are more changes I would like to make and running so many games slows us down". Four to six a change.
     - **Proposed to the owner, and not answered yet**:
       - The strategy gives the reward for the game's state.
       - The order: the reward that follows the state, then the third base, and the hand-written strategies last.
