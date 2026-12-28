@@ -72,6 +72,16 @@ class Planner:
     is a third of each, and it is never under 30 seconds. A longer time makes a plan exact further ahead, and the solve
     slower.
 
+    `add_on_hosts_apart_for` is for how long from a plan's start the planner tells a barracks, factory or starport
+    with an add-on from one with none: for the whole plan by default. A barracks with no add-on makes one thing at a
+    time, a marine or its add-on, and a marine in training does not move. So for that long a plan chooses for each unit
+    that needs no tech lab whether a structure with an add-on trains it or one with none, which the item says as its
+    `producer_has_add_on`, and starts an add-on only on a structure that is free. Past it, and with `GameTime.ZERO`
+    throughout, the planner counts all of a type's structures together, and a plan may start a reactor at a barracks
+    that is training while another is free. A plan that tells them apart has a variable and up to two rows more for
+    each such unit in each interval, and none more where it holds no add-on or no such unit. It does not tell a tech
+    lab from a reactor: a marine at a tech lab may still keep a marauder waiting while a reactor has room.
+
     `max_ignored_overrun_fraction` is how far a build may run into the next interval and still leave that interval
     free for the next build of the same producer, as a fraction of the interval: by default a quarter. It matters where
     a build time is not a whole number of intervals. On the default grid, SCVs then follow each other every 272 game
@@ -121,7 +131,8 @@ class Planner:
       no command center.
 
     Raises `ValueError` for a player of a race other than Terran, a `max_ignored_overrun_fraction`, an
-    `unlock_fraction` or a `spendable_income_fraction` outside 0 to 1, or a `gurobi_threads` below 1; `NotPlayingError`
+    `unlock_fraction` or a `spendable_income_fraction` outside 0 to 1, a negative `add_on_hosts_apart_for`, or a
+    `gurobi_threads` below 1; `NotPlayingError`
     if built before the game starts; and, for `Solver.GUROBI`, `ImportError` without gurobipy and highspy installed and
     `RuntimeError` where Gurobi cannot start, as without a license.
     """
@@ -134,6 +145,7 @@ class Planner:
         *,
         grid: TimeGrid | None = None,
         fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
+        add_on_hosts_apart_for: GameTime = GameTime.INFINITE,
         max_ignored_overrun_fraction: float = 0.25,
         unlock_fraction: float = 1.0,
         spendable_income_fraction: float = 0.5,
@@ -149,6 +161,7 @@ class Planner:
             api.data,
             grid=grid,
             fluid_after=fluid_after,
+            add_on_hosts_apart_for=add_on_hosts_apart_for,
             max_ignored_overrun_fraction=max_ignored_overrun_fraction,
             unlock_fraction=unlock_fraction,
             spendable_income_fraction=spendable_income_fraction,

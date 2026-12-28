@@ -137,6 +137,7 @@ class TestFluidAfter:
                 reward,
                 horizon_seconds=60,
                 fluid_after=lambda _: fluid_after,
+                add_on_hosts_apart_for=GameTime.ZERO,
                 unlock_fraction=0.0,
             )
 

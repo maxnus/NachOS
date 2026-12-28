@@ -178,6 +178,7 @@ class PlannerStateReader:
                         time_until_start=start,
                         time_left=end,
                         needs_tech_lab=self._model.unit_items[unit_type].needs_tech_lab,
+                        producer_has_add_on=producer.add_on is not None,
                     )
                 )
         return completions, producer_activities, worker_builds
@@ -217,6 +218,7 @@ class PlannerStateReader:
                     time_until_start=start,
                     time_left=end,
                     needs_tech_lab=False,
+                    producer_has_add_on=False,
                 )
             )
         return completions, producer_activities

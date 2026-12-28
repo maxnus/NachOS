@@ -120,7 +120,7 @@ class Budget:
 
         match item.kind:
             case ProductionKind.TRAIN:
-                return self.train(product)
+                return self.train(product, producer_has_add_on=item.producer_has_add_on)
             case ProductionKind.BUILD:
                 return self.build_structure(product)
             case ProductionKind.ADD_ON:
@@ -130,16 +130,18 @@ class Budget:
             case ProductionKind.RESEARCH:
                 raise ValueError(f"{product} is no upgrade to research")
 
-    def train(self, unit_type: UnitTypeId) -> bool:
+    def train(self, unit_type: UnitTypeId, *, producer_has_add_on: bool | None = None) -> bool:
         """Train a `unit_type` at a finished structure with room in its queue, one with a tech lab for a unit that
         needs one, and one without a tech lab first for any other, so that the tech labs are left for the units that
-        need them."""
+        need them. Where the plan's item says `producer_has_add_on`, only a structure with an add-on trains it, or only
+        one with none: the plan counts on the other to be free, as a barracks for the reactor it builds next."""
         row = api.data.units[unit_type]
         needs_tech_lab = row.tech_requirements.needs_tech_lab
         producers = api.units.own.of_type(row.producers).complete.filter(
             lambda producer: (
                 len(producer.orders) < producer.production_capacity
                 and (producer.has_tech_lab or not needs_tech_lab)
+                and (producer_has_add_on is None or (producer.add_on is not None) == producer_has_add_on)
                 and _unit_is_free(producer)
             )
         )

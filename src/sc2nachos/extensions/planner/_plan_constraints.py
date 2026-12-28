@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING, final
 
 import numpy as np
 
-from sc2nachos.extensions.planner._milp import FloatArray, RowExpression, VariableBlock
+from sc2nachos.extensions.planner._milp import BoolArray, FloatArray, RowExpression, VariableBlock
+from sc2nachos.extensions.planner._production_kind import ProductionKind
 from sc2nachos.extensions.planner._time_grid import SECONDS_TOLERANCE
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.state import Supply
@@ -297,23 +298,37 @@ class PlanConstraints:
 
     def _constrain_producers(self) -> None:
         """For each set of producers an item takes, what its items and every item taking fewer of them keep busy at most
-        what those producers can make, and their tech labs for the items that need one."""
+        what those producers can make, and their tech labs for the items that need one. Where the plan tells a host
+        with an add-on from one with none, each of the two has its own such rule in place of the one for all, which the
+        two add up to. They do not where the state has more add-ons than hosts, a tech lab whose barracks fell: there
+        the one for all stays, or the add-on left over would train by itself."""
         items = self._variables.inputs.items
+        units = self._variables.inputs.state.units
+        model = self._variables.inputs.model
+        every_interval = np.ones(self._variables.interval_count, dtype=bool)
         producer_sets = {item.producers for item in items if not item.is_built_by_worker}
         for producers in sorted(producer_sets, key=sorted):
             members = [
                 index for index, item in enumerate(items) if not item.is_built_by_worker and item.producers <= producers
             ]
-            self._constrain_producer_time(producers, members, on_tech_labs=False)
+            hosts_apart = self._constrain_hosts_with_and_without_add_on(producers, members)
+            add_ons = sum(units.get(add_on, 0) for producer in producers for add_on in model.add_ons_of(producer))
+            has_add_on_with_no_host = add_ons > sum(units.get(producer, 0) for producer in producers)
+            intervals_of_all_hosts_together = every_interval if has_add_on_with_no_host else ~hosts_apart
+            self._constrain_producer_time(
+                producers, members, on_tech_labs=False, in_intervals=intervals_of_all_hosts_together
+            )
             if needing_tech_lab := [index for index in members if items[index].needs_tech_lab]:
-                self._constrain_producer_time(producers, needing_tech_lab, on_tech_labs=True)
+                self._constrain_producer_time(
+                    producers, needing_tech_lab, on_tech_labs=True, in_intervals=every_interval
+                )
 
     def _constrain_producer_time(
-        self, producers: frozenset[UnitTypeId], members: list[int], *, on_tech_labs: bool
+        self, producers: frozenset[UnitTypeId], members: list[int], *, on_tech_labs: bool, in_intervals: BoolArray
     ) -> None:
-        """The seconds the `members` and what is made now keep `producers` busy, or their tech labs, at most the seconds
-        those can make, a reactor making a second; and where an interval is shorter than every member's build, the
-        builds under way at most how many make them."""
+        """In each of `in_intervals`, the seconds the `members` and what is made now keep `producers` busy, or their
+        tech labs, at most the seconds those can make, a reactor making a second; and where an interval is shorter than
+        every member's build, the builds under way at most how many make them."""
         variables = self._variables
         model = variables.inputs.model
         intervals = variables.interval_count
@@ -341,10 +356,94 @@ class PlanConstraints:
             )
             busy.constant += seconds
             running.constant += seconds > SECONDS_TOLERANCE
-        seconds_of_capacity = RowExpression(intervals)
+        self._constrain_busy_at_most_capacity(busy, running, capacity, members, in_intervals=in_intervals)
+
+    def _constrain_hosts_with_and_without_add_on(
+        self, producers: frozenset[UnitTypeId], members: list[int]
+    ) -> BoolArray:
+        """Where the plan tells a host with an add-on from one with none, hold each of the two to what it can make, and
+        return the intervals that is done in: those of the variables' `add_on_hosts_apart`, or none where no member is
+        a unit a host makes either way.
+
+        A host with no add-on makes one thing at a time: such a unit started there, or its add-on, which it builds
+        while it has none. The hosts with an add-on make a unit for each tech lab and two for each reactor: those that
+        need a tech lab, and the others started there. So a plan starts no add-on on a host that is training, which the
+        one rule for all hosts allows wherever another host is free. An add-on whose host has flown off still counts as
+        its host's."""
+        variables = self._variables
+        model = variables.inputs.model
+        intervals = variables.interval_count
+        hosts_apart = variables.add_on_hosts_apart
+        if not any(index in variables.starts_without_add_on for index in members):
+            return np.zeros(intervals, dtype=bool)
+
+        hosts_without_add_on = RowExpression(intervals)
+        units_made_at_once_with_add_on = RowExpression(intervals)
+        for producer in sorted(producers):
+            hosts_without_add_on.add_expression(variables.count_alive(producer, at_end=False))
+            for add_on, units_made_at_once in ((model.tech_lab_of(producer), 1.0), (model.reactor_of(producer), 2.0)):
+                if add_on is not None:
+                    add_ons_done = variables.count_alive(add_on, at_end=False)
+                    hosts_without_add_on.add_expression(add_ons_done, -1.0)
+                    units_made_at_once_with_add_on.add_expression(add_ons_done, units_made_at_once)
+        for with_add_on, capacity in ((False, hosts_without_add_on), (True, units_made_at_once_with_add_on)):
+            busy, running = self._build_busy_expressions_of_hosts(producers, members, with_add_on=with_add_on)
+            self._constrain_busy_at_most_capacity(busy, running, capacity, members, in_intervals=hosts_apart)
+        return hosts_apart
+
+    def _build_busy_expressions_of_hosts(
+        self, producers: frozenset[UnitTypeId], members: list[int], *, with_add_on: bool
+    ) -> tuple[RowExpression, RowExpression]:
+        """The seconds of each interval that the `members` and what is made now keep busy the `producers` that have an
+        add-on, or those that have none, and how many builds are under way at them in it.
+
+        At those with none are the add-ons and, of each unit a host makes either way, the starts the variables'
+        `starts_without_add_on` hold. At those with one is every other start of a unit. What the state has in
+        production is at one with an add-on if it needs a tech lab or its `producer_has_add_on` says so."""
+        variables = self._variables
+        inputs = variables.inputs
+        busy = RowExpression(variables.interval_count)
+        running = RowExpression(variables.interval_count)
+        for index in members:
+            busy_seconds = variables.busy_seconds(index)
+            is_running = (busy_seconds > SECONDS_TOLERANCE).astype(float)
+            is_add_on = inputs.items[index].kind is ProductionKind.ADD_ON
+            if is_add_on != with_add_on:
+                variables.add_starts_but_those_without_add_on_to(busy, index, busy_seconds)
+                variables.add_starts_but_those_without_add_on_to(running, index, is_running)
+            elif index in variables.starts_without_add_on:
+                variables.add_starts_without_add_on_to(busy, index, busy_seconds)
+                variables.add_starts_without_add_on_to(running, index, is_running)
+        for producer_activity in inputs.state.producer_activities:
+            is_with_add_on = producer_activity.needs_tech_lab or producer_activity.producer_has_add_on
+            if producer_activity.producer_type in producers and is_with_add_on == with_add_on:
+                seconds = variables.busy_seconds_until(
+                    producer_activity.time_left.seconds, start_seconds=producer_activity.time_until_start.seconds
+                )
+                busy.constant += seconds
+                running.constant += seconds > SECONDS_TOLERANCE
+        return busy, running
+
+    def _constrain_busy_at_most_capacity(
+        self,
+        busy: RowExpression,
+        running: RowExpression,
+        capacity: RowExpression,
+        members: list[int],
+        *,
+        in_intervals: BoolArray,
+    ) -> None:
+        """In each of `in_intervals`, hold the `busy` seconds at most the seconds `capacity` producers can make in it;
+        and where the interval is shorter than every build of the items `members` and their starts in it are whole,
+        the builds `running` at most `capacity`."""
+        variables = self._variables
+        seconds_of_capacity = RowExpression(variables.interval_count)
         seconds_of_capacity.add_expression(capacity, variables.interval_seconds)
-        self._constrain_at_most(busy, seconds_of_capacity)
-        short_and_whole = variables.shorter_than_every_build_and_whole(members)
+        short_and_whole = variables.shorter_than_every_build_and_whole(members) & in_intervals
+        if in_intervals.all():
+            self._constrain_at_most(busy, seconds_of_capacity)
+        elif in_intervals.any():
+            self._constrain_at_most(busy.selected_rows(in_intervals), seconds_of_capacity.selected_rows(in_intervals))
         if short_and_whole.any():
             self._constrain_at_most(running.selected_rows(short_and_whole), capacity.selected_rows(short_and_whole))
 

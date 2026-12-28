@@ -132,6 +132,7 @@ class TestKnownPlans:
             time_until_start=GameTime.ZERO,
             time_left=time_left,
             needs_tech_lab=False,
+            producer_has_add_on=False,
         )
         state = make_game_start_state(
             minerals=1000.0,

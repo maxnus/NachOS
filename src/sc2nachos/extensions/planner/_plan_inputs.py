@@ -79,6 +79,9 @@ class PlanInputs:
     planned_expansions: Sequence[PlannedExpansion]
     """The expansions the plan's command centers take, in order. The plan starts at most that many, each bringing the
     geysers of the next of them once done, and its fields `economy`'s `new_base_walk_time` later."""
+    add_on_hosts_apart_seconds: float
+    """The seconds from the plan's start before which an interval must start for the plan to tell a host with an
+    add-on from one with none in it: none with 0, and every interval with infinity."""
     fluid_after_seconds: Sequence[float]
     """The seconds from the plan's start after which each item's starts are fluid, whole until then: one for each of
     `items`, in their order."""

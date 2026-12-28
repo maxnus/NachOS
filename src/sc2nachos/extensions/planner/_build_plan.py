@@ -47,6 +47,11 @@ class PlanItem:
     """Whether the planner planned it in fractions rather than whole, as it does far ahead. The plan then spreads its
     cost and its count over several intervals, and lists it once at `start`, where those fractions add up to one more
     item, rounded."""
+    producer_has_add_on: bool | None = None
+    """Whether the plan has it made by a barracks, factory or starport with an add-on, or by one with none, which a
+    bot trains it at so that the plan's next add-on finds its structure free. `None` where the plan does not say: for
+    anything but a unit such a structure trains with or without a tech lab, for one planned in fractions, and for one
+    that starts later than the planner's `add_on_hosts_apart_for` into the plan."""
 
     @property
     def end(self) -> GameTime:
@@ -55,9 +60,11 @@ class PlanItem:
         return self.start + self.duration
 
     def to_string(self) -> str:
-        """Its start as minutes and seconds and what it makes, for a log or an overlay: `"3:12 SUPPLY_DEPOT"`, and
-        `"5:40 MARINE (fluid)"` for one planned in fractions."""
-        return f"{self.start.to_string(0)} {self.product.name}{' (fluid)' if self.is_fluid else ''}"
+        """Its start as minutes and seconds and what it makes, for a log or an overlay: `"3:12 SUPPLY_DEPOT"`,
+        `"5:40 MARINE (fluid)"` for one planned in fractions, and `"2:19 MARINE (add-on)"` or `"2:19 MARINE (no
+        add-on)"` for one the plan has made by a structure with an add-on or with none."""
+        host = {None: "", True: " (add-on)", False: " (no add-on)"}[self.producer_has_add_on]
+        return f"{self.start.to_string(0)} {self.product.name}{' (fluid)' if self.is_fluid else ''}{host}"
 
     def to_dict(self) -> dict[str, Any]:
         """The item as a dict that `json` writes, as `BuildPlan.to_dict` holds it: its product by its member's name,
@@ -68,6 +75,7 @@ class PlanItem:
             "start": self.start.steps,
             "duration": self.duration.steps,
             "is_fluid": self.is_fluid,
+            "producer_has_add_on": self.producer_has_add_on,
         }
 
     @classmethod
@@ -82,6 +90,8 @@ class PlanItem:
             start=GameTime(steps=item_dict["start"]),
             duration=GameTime(steps=item_dict["duration"]),
             is_fluid=item_dict["is_fluid"],
+            # A plan written before plans told a structure with an add-on from one with none does not say.
+            producer_has_add_on=item_dict.get("producer_has_add_on"),
         )
 
 

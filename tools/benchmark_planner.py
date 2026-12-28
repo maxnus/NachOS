@@ -151,16 +151,23 @@ def _make_game_start_state() -> PlannerState:
 
 
 def _make_unit_in_production(
-    unit_type: UnitTypeId, producer_type: UnitTypeId, seconds_left: float, *, needs_tech_lab: bool = False
+    unit_type: UnitTypeId,
+    producer_type: UnitTypeId,
+    seconds_left: float,
+    *,
+    needs_tech_lab: bool = False,
+    at_reactor: bool = False,
 ) -> tuple[UnitCompletion, ProducerActivity]:
     """A unit of `unit_type` that a `producer_type` makes, done in `seconds_left`, and what keeps the producer busy
-    until then, its tech lab too if the unit `needs_tech_lab`."""
+    until then: one with a tech lab if the unit `needs_tech_lab`, one with a reactor if it is made `at_reactor`, and
+    one with no add-on otherwise."""
     time_left = GameTime(seconds=seconds_left)
     producer_activity = ProducerActivity(
         producer_type=producer_type,
         time_until_start=GameTime.ZERO,
         time_left=time_left,
         needs_tech_lab=needs_tech_lab,
+        producer_has_add_on=needs_tech_lab or at_reactor,
     )
     return UnitCompletion(unit_type=unit_type, time_left=time_left), producer_activity
 
@@ -168,10 +175,11 @@ def _make_unit_in_production(
 def _mid_game_states() -> dict[str, PlannerState]:
     """Two made-up states in the middle of a game, after what the planner's best plan for the unsaturated reward at a
     half-life of 480 s expects there, its fractions made whole: two bases at 3:00, four barracks making marines and a
-    marauder, a reactor and a supply depot going up; and at 6:00, five barracks and a starport."""
+    marauder, a reactor and a supply depot going up; and at 6:00, five barracks and a starport. Two of the marines at
+    3:00, and all three at 6:00, are in training at a reactor."""
     at_3_minutes = [
-        _make_unit_in_production(UnitTypeId.MARINE, UnitTypeId.BARRACKS, 10.0),
-        _make_unit_in_production(UnitTypeId.MARINE, UnitTypeId.BARRACKS, 10.0),
+        _make_unit_in_production(UnitTypeId.MARINE, UnitTypeId.BARRACKS, 10.0, at_reactor=True),
+        _make_unit_in_production(UnitTypeId.MARINE, UnitTypeId.BARRACKS, 10.0, at_reactor=True),
         _make_unit_in_production(UnitTypeId.MARINE, UnitTypeId.BARRACKS, 2.0),
         _make_unit_in_production(UnitTypeId.MARAUDER, UnitTypeId.BARRACKS, 5.0, needs_tech_lab=True),
         _make_unit_in_production(UnitTypeId.REACTOR_BARRACKS, UnitTypeId.BARRACKS, 20.0),
@@ -179,9 +187,9 @@ def _mid_game_states() -> dict[str, PlannerState]:
         _make_unit_in_production(UnitTypeId.SCV, UnitTypeId.ORBITAL_COMMAND, 4.0),
     ]
     at_6_minutes = [
-        _make_unit_in_production(UnitTypeId.MARINE, UnitTypeId.BARRACKS, 2.0),
-        _make_unit_in_production(UnitTypeId.MARINE, UnitTypeId.BARRACKS, 2.0),
-        _make_unit_in_production(UnitTypeId.MARINE, UnitTypeId.BARRACKS, 2.0),
+        _make_unit_in_production(UnitTypeId.MARINE, UnitTypeId.BARRACKS, 2.0, at_reactor=True),
+        _make_unit_in_production(UnitTypeId.MARINE, UnitTypeId.BARRACKS, 2.0, at_reactor=True),
+        _make_unit_in_production(UnitTypeId.MARINE, UnitTypeId.BARRACKS, 2.0, at_reactor=True),
         _make_unit_in_production(UnitTypeId.MARAUDER, UnitTypeId.BARRACKS, 5.0, needs_tech_lab=True),
         _make_unit_in_production(UnitTypeId.MARAUDER, UnitTypeId.BARRACKS, 5.0, needs_tech_lab=True),
         _make_unit_in_production(UnitTypeId.MEDIVAC, UnitTypeId.STARPORT, 14.0),

@@ -127,19 +127,36 @@ class PlanProgram:
 
     def _planned_items(self, values: FloatArray) -> tuple[PlanItem, ...]:
         """Each item started, in order of start, those of one interval in the order of the items: of fractional starts,
-        one each time their sum reaches a whole number, rounded, and fluid where its interval's starts are."""
+        one each time their sum reaches a whole number, rounded, and fluid where its interval's starts are. Of the whole
+        starts of an interval the plan tells a host with an add-on from one with none in, those at a host with none
+        come first, and each says which it is at."""
         variables = self._variables
         planned: list[tuple[int, int, PlanItem]] = []
         for index, item in enumerate(variables.inputs.items):
             starts = variables.item_starts[index]
-            whole = np.floor(values[starts.so_far.to_slice()] + 0.5)
+            started_so_far = values[starts.so_far.to_slice()].copy()
+            without_add_on = variables.starts_without_add_on.get(index)
+            if without_add_on is not None:
+                started_without_add_on = np.zeros(variables.interval_count)
+                started_without_add_on[: without_add_on.size] = values[without_add_on.to_slice()]
+                started_so_far += np.cumsum(started_without_add_on)
+            whole = np.floor(started_so_far + 0.5)
             for interval, count in enumerate(np.diff(whole, prepend=0.0)):
                 start = variables.time_after(float(variables.edge_seconds[interval]))
                 is_fluid = not starts.is_whole[interval]
-                entry = PlanItem(
-                    product=item.product, kind=item.kind, start=start, duration=item.cost.time, is_fluid=is_fluid
-                )
-                planned += [(interval, index, entry)] * int(count)
+                count_without_add_on = None
+                if without_add_on is not None and interval < without_add_on.size and not is_fluid:
+                    count_without_add_on = min(int(count), round(values[without_add_on.start + interval]))
+                for position in range(int(count)):
+                    entry = PlanItem(
+                        product=item.product,
+                        kind=item.kind,
+                        start=start,
+                        duration=item.cost.time,
+                        is_fluid=is_fluid,
+                        producer_has_add_on=None if count_without_add_on is None else position >= count_without_add_on,
+                    )
+                    planned.append((interval, index, entry))
         return tuple(entry for _, _, entry in sorted(planned, key=lambda entry: (entry[0], entry[1])))
 
     def _planned_intervals(self, values: FloatArray) -> tuple[PlanInterval, ...]:

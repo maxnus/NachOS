@@ -149,6 +149,7 @@ class TestLatestStarts:
             time_until_start=GameTime.ZERO,
             time_left=GameTime(seconds=6),
             needs_tech_lab=False,
+            producer_has_add_on=False,
         )
         state = make_game_start_state(
             time=GameTime(minutes=1),

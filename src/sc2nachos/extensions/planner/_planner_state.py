@@ -24,6 +24,10 @@ class ProducerActivity:
     """The time from the state's until it is done."""
     needs_tech_lab: bool
     """Whether it is a unit its producer makes only with a tech lab."""
+    producer_has_add_on: bool
+    """Whether the producer has a finished add-on, a reactor or a tech lab. A barracks that builds its add-on has none
+    yet, nor has a producer that takes none, as a command center. A plan counts a barracks with an add-on apart from
+    one with none, so a marine said to train at the wrong one leaves the plan a barracks free that is not."""
 
 
 @final
