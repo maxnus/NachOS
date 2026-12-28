@@ -19,9 +19,10 @@ As of 2026-12-27:
   phases. Phase 1, the extension for Terran, synchronous, is on main (#239, 2026-12-26) and in 0.10.0; phase 2 plays
   it in AvocaDOS, as a build of its own beside the hand-written ones (AvocaDOS #107, open). A plan may cancel a
   structure going up it no longer wants, designed so that a unit in training can follow: on main (#280, 2026-12-28)
-  and in 0.10.3, and only where that gains more than a penalty the bot sets (#282, in 0.10.4), which #107 takes at 50
-  (planner-plan.md, Open 26). Then in AvocaDOS, to be planned with the owner: an opening plan to each strategy, read
-  from a file, and the hand-written strategies gone once the planner wins against them, which it does not yet: 0 of 7
+  and in 0.10.3, and only where that gains more than a penalty the bot sets (#282, in 0.10.4), which #107 sets by
+  the structure's cost (planner-plan.md, Open 26). Then in AvocaDOS, to be planned with the owner: an opening plan to
+  each strategy, read from a file, and the hand-written strategies gone once the planner wins against them, which it
+  does not yet: 0 of 7
   against `cc_first`. Phase 3,
   replanning in a background process, follows in NachOS. `examples/terran_planner_bot.py` plays it too, a whole bot
   in one file held to the demo bots' bar.
@@ -84,6 +85,8 @@ As of 2026-12-27:
   (#280). A bot changes nothing unless it builds a `BuildPlan` by hand, which now takes `cancellations`.
 - **0.10.4 is out** (2026-12-28, from 6b557b1), adding to the planner alone: `cancel_penalties`, what a cancel has to
   gain before a plan makes it (#282). A bot changes nothing.
+- **On main and in no release yet**: `cancel_restart_delay` of the planner, for how long a plan that cancels a
+  structure starts none of its type, no time by default (#284).
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no

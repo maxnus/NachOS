@@ -931,6 +931,37 @@ file as it was at `807304c`.
           with 11 s left, given up by a plan proven the best and not started again, not looked into.
         - Merged and released as 0.10.4 on the owner's word ("Yes, merge and release", 2026-12-28). AvocaDOS #107
           takes it in its eighth commit, with `config.plan_cancel_penalties` at 50.
+      - **The penalty grows with the structure's cost, in AvocaDOS** (the owner, 2026-12-28): "I think the
+        cancellation penalty should be proportional to the structures cost (plus a constant)." Asked whether as a new
+        argument of `plan_now`, a number for each mineral and vespene of the cost, or in AvocaDOS through the mapping
+        `cancel_penalties` takes: "I think we do it in avocados". So NachOS is unchanged. AvocaDOS #107's ninth commit
+        hands the planner 25 and 0.3 for each mineral and vespene ordering the structure costs, 47.5 for a refinery
+        and 145 for a command center.
+        - The 14 states solved to the proven best: none cancels, as with 50. With 25 and 0.2, 10 and 0.3, or 0 and
+          0.4, one does, the same refinery.
+        - The same six games on 0.10.4: all won, 1 structure cancelled where 4 were with 50, a refinery of a plan the
+          limit stopped 0.3 % from the best, started again 15 s later. Six games do not tell 1 from 4.
+        - The ten measured loans did not gain more for a costlier structure: the refinery gained the most, the
+          barracks the least. The share of the cost is there for costly structures and for a reward that follows the
+          game's state.
+      - **A plan that cancels starts none of the type for a while: on main (#284), and not shown to help**
+        (2026-12-28). The owner asked whether a rebuild is the cancelling plan's or the next one's. Of the 11
+        structures the six games cancelled and started again within a minute, 8 were started again by the plan that
+        cancelled them, whole or in fractions, and 3 by a later plan alone; plans being 10 s apart, a later plan
+        gave the command for all but one. Asked how a rule against it would be built, and then: "Yes, build it".
+        `cancel_restart_delay` of `plan_now` is one row to each cancellable structure and no variable: the starts of
+        its type by the last interval that starts within the delay are at most their bound if it is kept, none if
+        cancelled.
+        - The 14 states solved to the proven best, no penalty: 10 cancel with no delay, 6 with 30 s, 5 with 60 s, the
+          solve time unchanged.
+        - Under the 3 s limit with AvocaDOS's penalty: 1 cancels with no delay, 2 with 30 s, 2 with 60 s. The rule
+          takes the rebuild out of a plan, not the cancel of a plan the limit cuts off, and such a plan is the worse
+          for a long delay: a supply depot cancelled with no depot for 61 s, 8.0 % from the best.
+        - The same six games with the penalty and 30 s: all won, 1 structure cancelled and started again, as with
+          the penalty alone.
+        - Merged on the owner's word, against a recommendation to close it for want of a measured benefit: "I think
+          we merge it. As you say, it's off by default" (2026-12-28). It is in no release yet, and AvocaDOS #107 does
+          not use it.
     - **Proposed to the owner, and not answered yet**:
       - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
       - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in
