@@ -1212,6 +1212,9 @@ file as it was at `807304c`.
     - **Proposed to the owner, and not answered yet**:
       - The strategy gives the reward for the game's state.
       - The order: the reward that follows the state, then the third base, and the hand-written strategies last.
+      - AvocaDOS: handle the army objectives (attack, defense, group-up, scouting) apart from what makes things,
+        which contend for the bank where those contend for units, as a PR of its own after #107. The owner,
+        2026-12-29: "let's leave this for later, I will review 107 first".
 
 ## Risks
 
