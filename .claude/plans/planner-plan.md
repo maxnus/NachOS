@@ -1174,8 +1174,12 @@ file as it was at `807304c`.
             become actions, so `build` and `command` both get it and the `Command` keeps no target. Before
             building, the sweep tried the aimed command with every unit on the site it had tried with no point:
             what holds the site gets an error and nothing lasts, and the player's own idle units still let it
-            build. A test in the game fails without the change. AvocaDOS #107 still pins 0.10.6, and gets it
-            with its pin moved; its hold stays, as it spares commands the game would refuse.
+            build. A test in the game fails without the change. AvocaDOS #107 pins 0.10.7 since its
+            twenty-first commit, with no change to its code; its hold stays, since an add-on the game gives up
+            still counts its plan item as started. Six games on it, 4 of 6 as before, all six to 4:00: 26 add-on
+            commands, each sent aimed at its structure and answered `Success`, 26 add-ons seen, and on Ley Lines
+            the hold acted in a game for the first time, for the computer's SCV at 2:22. Left open: the bot does
+            not read `api.action_failures`, so an opening plan's add-on the game gave up is not made again.
         - **Fewer games for now.** The owner, 2026-12-28: "let's not run quite as many games at the moment. There
           are more changes I would like to make and running so many games slows us down". Four to six a change.
     - **Proposed to the owner, and not answered yet**:

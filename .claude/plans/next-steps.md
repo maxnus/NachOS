@@ -97,7 +97,7 @@ As of 2026-12-27:
 - **0.10.7 is out** (2026-12-29, from 1bbbff2, on the owner's word: "Yes, merge it and make a release"): an add-on
   given no target goes out aimed at where its structure stands, since with no point the game drops it in silence
   while a unit holds its site, and from then on (#288). A bot changes nothing, and now finds a held site in
-  `api.action_failures`. AvocaDOS #107 still pins 0.10.6.
+  `api.action_failures`. AvocaDOS #107 pins it since its twenty-first commit.
 - **AvocaDOS #107 solves its plans with Gurobi and plays by an opening plan** for its first 4 minutes, made by the
   game that finds none in its file. Both needed nothing new of NachOS (`planner-plan.md`, Open 26).
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
