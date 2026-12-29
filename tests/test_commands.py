@@ -502,11 +502,17 @@ class TestTrainingBuildingAndResearching:
         extractor = drone.build(UnitTypeId.EXTRACTOR, target=geyser)
         tech_lab = barracks.build(UnitTypeId.TECH_LAB_BARRACKS)
         landing_reactor = flying_barracks.build(UnitTypeId.REACTOR_BARRACKS, target=(40.5, 41.5))
+        # Aimed at the structure's own position the game never drops an add-on in silence (in game).
+        reactor_where_it_stands = barracks.build(UnitTypeId.REACTOR_BARRACKS, target=barracks.position)
 
         assert (depot.ability, depot.target) == (AbilityId.SCV_BUILD_SUPPLY_DEPOT, Point((30.0, 31.0)))
         assert (extractor.ability, extractor.target) == (AbilityId.DRONE_MORPH_EXTRACTOR, geyser)
         assert (tech_lab.ability, tech_lab.target) == (AbilityId.BUILD_TECH_LAB, None)
         assert (landing_reactor.ability, landing_reactor.target) == (AbilityId.BUILD_REACTOR, Point((40.5, 41.5)))
+        assert (reactor_where_it_stands.ability, reactor_where_it_stands.target) == (
+            AbilityId.BUILD_REACTOR,
+            barracks.position,
+        )
 
     def test_a_rich_gas_building_is_built_with_its_plain_one_s_ability(self) -> None:
         """The game's tables give each rich one its plain one's creation ability, whose products name the plain one."""
@@ -1554,6 +1560,7 @@ class TestTellingAStructureToMakeTwo:
 # Commands that cost. These tables give them a cost, as the game's do.
 _BUILD_DEPOT = AbilityId.SCV_BUILD_SUPPLY_DEPOT
 _BUILD_REACTOR = AbilityId.BUILD_REACTOR
+_BUILD_TECH_LAB = AbilityId.BUILD_TECH_LAB
 _DRONE = AbilityId.LARVA_MORPH_DRONE
 _STORM = AbilityId.HIGH_TEMPLAR_STORM
 _BUILD_REFINERY = AbilityId.SCV_BUILD_REFINERY
@@ -1588,6 +1595,9 @@ _COSTING_TABLES = make_tables(
         data_pb2.AbilityData(ability_id=_BUILD_DEPOT.game_id, target=_AT_A_POINT, is_building=True),
         data_pb2.AbilityData(
             ability_id=_BUILD_REACTOR.game_id, target=data_pb2.AbilityData.Target.PointOrNone, is_building=True
+        ),
+        data_pb2.AbilityData(
+            ability_id=_BUILD_TECH_LAB.game_id, target=data_pb2.AbilityData.Target.PointOrNone, is_building=True
         ),
         data_pb2.AbilityData(ability_id=_TRAIN_MARINE.game_id),
         data_pb2.AbilityData(ability_id=_TRAIN_REAPER.game_id),
@@ -1702,8 +1712,8 @@ class TestACommandToSeveralUnits:
 
     @pytest.mark.parametrize(
         ("make", "ability", "target"),
-        [(_barracks, _TRAIN_MARINE, None), (_templar, _STORM, _SITE), (_barracks, _BUILD_REACTOR, None)],
-        ids=["a train", "a spell", "an add-on where each stands"],
+        [(_barracks, _TRAIN_MARINE, None), (_templar, _STORM, _SITE)],
+        ids=["a train", "a spell"],
     )
     def test_a_command_one_unit_of_an_action_carries_out_goes_to_each_in_an_action_of_its_own(
         self, make: Any, ability: AbilityId, target: tuple[float, float] | None
@@ -1714,6 +1724,38 @@ class TestACommandToSeveralUnits:
         game.book.command([game.own(1), game.own(2), game.own(3)], ability, target=target)
 
         assert _sent(game.flush()) == [(ability.game_id, [tag], target, False) for tag in (1, 2, 3)]
+
+    @pytest.mark.parametrize("ability", [_BUILD_TECH_LAB, _BUILD_REACTOR], ids=["a tech lab", "a reactor"])
+    def test_an_add_on_given_no_target_goes_to_each_structure_aimed_at_where_that_one_stands(
+        self, ability: AbilityId
+    ) -> None:
+        """With no point the game drops an add-on in silence while a unit holds its site, and goes on dropping it once
+        the site is clear; aimed at the structure's own position it is built there or refused (tool `sweep_orders`,
+        `add-on-site-held`). The command itself stays aimed at nothing, as it was given."""
+        game = _costing([ActionResult.SUCCESS] * 3)
+        standing_at = {1: (12.5, 12.5), 2: (20.5, 12.5), 3: (28.5, 30.5)}
+        game.observe(0, *(make_unit(tag, UnitTypeId.BARRACKS, at=at) for tag, at in standing_at.items()))
+
+        add_on = game.book.command([game.own(1), game.own(2), game.own(3)], ability)
+
+        assert add_on.target is None
+        assert _sent(game.flush()) == [(ability.game_id, [tag], at, False) for tag, at in standing_at.items()]
+
+    def test_a_queued_add_on_given_no_target_goes_out_aimed_at_where_its_structure_stands_too(self) -> None:
+        game = _costing([ActionResult.SUCCESS])
+        game.observe(0, _barracks(1))
+
+        game.book.command(game.own(1), _BUILD_REACTOR, queued=True)
+
+        assert _sent(game.flush()) == [(_BUILD_REACTOR.game_id, [1], (12.0, 12.0), True)]
+
+    def test_an_add_on_given_a_point_goes_out_aimed_at_that_point(self) -> None:
+        game = _costing([ActionResult.SUCCESS])
+        game.observe(0, _barracks(1))
+
+        game.book.command(game.own(1), _BUILD_REACTOR, target=(40.5, 41.5))
+
+        assert _sent(game.flush()) == [(_BUILD_REACTOR.game_id, [1], (40.5, 41.5), False)]
 
     def test_a_command_whose_ability_this_game_s_tables_lack_is_sent_as_its_ability_goes(self) -> None:
         """A move goes out as one action naming them all, and a train as an action to each, row or not."""
@@ -2479,6 +2521,53 @@ class _GroupTrainingBot:
             self.in_production.append(len(api.in_production(UnitType.Marine)))
 
 
+class _AddOnBot:
+    """A terran bot that raises two barracks by debug command under cheats for supply and resources, and a sieged tank
+    where the second's add-on goes. It gives both a tech lab in one command with no target, kills the tank once the
+    game has given up on the second's, and then gives the second its tech lab again, with no target."""
+
+    race = Race.TERRAN
+
+    def __init__(self, api: Api, player: int) -> None:
+        self.api = api
+        self.player = player
+        self.made = False
+        self.free: OwnUnit[UnitType.Barracks] | None = None
+        self.blocked: OwnUnit[UnitType.Barracks] | None = None
+        self.given_to_both = False
+        self.tank_killed = False
+        self.given_again = False
+
+    def turn(self, event: TurnEvent) -> None:
+        api = self.api
+        barracks = api.units.own.of_type(UnitType.Barracks).complete
+        tanks = api.units.own.of_type(UnitTypeId.SIEGE_TANK_SIEGED)
+        if not self.made:
+            cheats = (debug_pb2.DebugGameState.Value(name) for name in ("food", "all_resources"))
+            site = api.map.start_location.towards(api.map.playable_area.center, 12.0)
+            creates = [
+                _create(UnitTypeId.BARRACKS, site, self.player, quantity=1),
+                _create(UnitTypeId.BARRACKS, site + (0.0, 6.0), self.player, quantity=1),
+            ]
+            api.client.debug([*(debug_pb2.DebugCommand(game_state=cheat) for cheat in cheats), *creates])
+            self.made = True
+        elif self.blocked is None and len(barracks) == 2:
+            self.free, self.blocked = barracks
+            tank = _create(UnitTypeId.SIEGE_TANK_SIEGED, self.blocked.add_on_position, self.player, quantity=1)
+            api.client.debug([tank])
+        elif self.blocked is None:
+            return
+        elif not self.given_to_both and tanks:
+            barracks.build(UnitTypeId.TECH_LAB_BARRACKS)
+            self.given_to_both = True
+        elif not self.tank_killed and any(failure.unit is self.blocked for failure in api.action_failures):
+            api.client.debug([debug_pb2.DebugCommand(kill_unit=debug_pb2.DebugKillUnit(tag=[tanks[0].tag]))])
+            self.tank_killed = True
+        elif self.tank_killed and not self.given_again and not tanks:
+            self.blocked.build(UnitTypeId.TECH_LAB_BARRACKS)
+            self.given_again = True
+
+
 class _UnloadingBotUnloadingFirst(_UnloadingBot):
     unload_first = True
 
@@ -2585,6 +2674,19 @@ class TestAgainstTheRealGame:
         assert max(bot.in_production) == 3
         assert not [failure for failure in failures if failure.ability is _TRAIN_MARINE]
 
+    def test_an_add_on_given_no_target_is_built_or_given_up_with_an_error_and_never_dropped_in_silence(self) -> None:
+        """With no point the game drops the add-on of a structure whose site a sieged tank holds, reports nothing, and
+        goes on dropping it with the tank gone (tool `sweep_orders`, `add-on-site-held`)."""
+        bot, failures = _play_a_minute(_AddOnBot)
+
+        print("refused or given up:", failures)
+        assert bot.free is not None and bot.blocked is not None
+        assert bot.given_to_both and bot.tank_killed and bot.given_again
+        given_up = [(failure.unit, failure.ability, failure.action_result) for failure in failures]
+        assert given_up == [(bot.blocked, _BUILD_TECH_LAB, ActionResult.CANT_BUILD_LOCATION_INVALID)]
+        assert bot.free.add_on is not None
+        assert bot.blocked.add_on is not None
+
 
 def _play_a_minute[
     BotT: (
@@ -2595,6 +2697,7 @@ def _play_a_minute[
         _GroupUnloadingBot,
         _ProductionBot,
         _GroupTrainingBot,
+        _AddOnBot,
     )
 ](
     make_bot: type[BotT],

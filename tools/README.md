@@ -38,3 +38,8 @@ what it takes. Before measuring anything in game, look here: a sweep may already
 
 `_sandbox.py` is what the in-game tools share: a game to play, free ground to put structures on, and the requests they
 make of the game.
+
+Measure as a bot plays: ask for an observation after every step, and turn on no cheat the measurement can do without.
+The game's answer to a command has turned on both, as an add-on given to a structure whose site a unit holds
+([not understood yet](../docs/reference/game-behavior/not-understood-yet.md),
+[cheats](../docs/reference/game-behavior/cheats.md)).

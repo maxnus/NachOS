@@ -42,6 +42,16 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
 - **What an ability a busy structure refuses would do to what it is making** is still open: a lift, a morph and an
   add-on are answered `NotSupported`, so what they would do to a queue was never seen. Every ability a producer does
   take leaves what it is making alone (tool `sweep_orders`).
+- **Why an add-on's command is refused, rather than dropped, when no observation was asked for since its site was
+  taken.** A marine was told to hold position on a barracks's add-on site, four steps were run, and the tech lab was
+  given with no point. With an observation asked for after those steps, the command was dropped in silence and the
+  barracks went on dropping it, as [production](abilities-and-orders.md#production) has it. With none, the next
+  observation reported `CantBuildLocationInvalid`, and the barracks took the tech lab once the marine was gone (tool
+  `sweep_orders`, `add-on-site-held`, build 75689). A bot observes every step, so it sees the first.
+- **What the placement query answers for an add-on's ability at the add-on's site.** It answered
+  `CantLandLocationInvalid` for an enemy drone up to 1.6 right of the site's center or above it, where the command is
+  taken from 1.28, `Success` for a drone 1.0 to 1.2 below it, where the command is dropped, and `Success` at the clear
+  site of a structure that goes on dropping the command (tool `sweep_orders`, `add-on-site-held`, build 75689).
 - **Why UltraloveAIE_v2's two unbuildable plates keep a structure off more than their 2x2.** Each stands at a
   natural, and also keeps a structure off the 7 tiles beside its 2x2 that are not cliff: a 4x4 with its corners cut,
   as a 4x4 rock covers. Those tiles take a structure once the plate is killed. Every other plate covers its 2x2: those

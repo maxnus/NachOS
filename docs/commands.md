@@ -197,6 +197,15 @@ all the same. A morph or an add-on given to a structure making something is refu
 `NotSupported`, and so is a morph or a train queued behind a lifted structure's landing (in game): give it again once
 the structure is idle on the ground.
 
+**An add-on given no target goes out aimed at where its structure stands.** With no point the game can drop it in
+silence, and from then on: while an enemy unit on the ground stands where the add-on goes, or one of the player's own
+that the game does not push aside, the game answers `Success`, builds nothing and reports no error, and the structure
+goes on dropping that add-on's command once the site is clear (in game, under
+[production](reference/game-behavior/abilities-and-orders.md#production)). Aimed at the structure's own position the
+add-on is built where it would be with no point, and while its site is held `api.action_failures` lists it,
+`CantBuildLocationInvalid`, or at once `CantFindPlacementLocation` where a supply depot stands there. Give it again
+once the site is clear. The `Command` keeps the target it was given, none.
+
 ## Commands sent together
 
 Commands given apart go out as one action where they could have been one command: of an ability that joins other
