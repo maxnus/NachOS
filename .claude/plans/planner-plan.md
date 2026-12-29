@@ -1151,7 +1151,25 @@ file as it was at `807304c`.
             not enough alone: in its six games (4 of 6 as before) a probe stood on the reactor's site on
             Torches at 2:24, and the item was due again 181 times, every command dropped. Proposed to the owner
             instead: hold an add-on's command while an enemy unit is on its site, and pass over a structure
-            for the kind of add-on it dropped.
+            for the kind of add-on it dropped. Taken out again, since the owner chose the hold alone.
+          - **The hold is built**, AvocaDOS #107's nineteenth and twentieth commits, on the owner's "Let's only
+            do the first part, block the command if the add-on location is blocked" (2026-12-29). A structure is
+            passed over for an add-on while an enemy unit on the ground, or an own unit that cannot move, is
+            within half a tile of touching the add-on's site; the add-on keeps its barracks free of marines
+            meanwhile. Six games, 4 of 6 as before, all six played the opening plan to 4:00, no enemy unit near
+            a site before then in any.
+          - **What the game does is a sweep now**, `sweep_orders.py add-on-site-held`, with the findings in the
+            game-behavior pages (#288), and it found what the scratch runs had missed:
+              - The drop is of the command given **with no point**. Aimed at the structure's own position the
+                same command is never dropped in silence: taken on a free site, refused with
+                `CantBuildLocationInvalid` on a held one with nothing lasting, and taken by a structure that
+                dropped it with no point. Barracks, factory and starport, both add-ons, 6 of 6 each.
+              - An own unit holding position holds the site too, in silence and for good: the scratch run that
+                saw an error there had asked for no observation since the hold, which changes the answer.
+              - A drone holds the site up to 1.22 from its center, an infestor up to 1.40.
+          - **Proposed to the owner, not answered yet**: aim an add-on at the structure's own position. In
+            NachOS, `build` and `train` would do it for a landed structure given no point, for every bot; in
+            AvocaDOS it is one argument. Either ends the lasting drop and has the game say when it refuses.
         - **Fewer games for now.** The owner, 2026-12-28: "let's not run quite as many games at the moment. There
           are more changes I would like to make and running so many games slows us down". Four to six a change.
     - **Proposed to the owner, and not answered yet**:
