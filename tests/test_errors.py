@@ -8,6 +8,7 @@ import pytest
 
 import sc2nachos
 from sc2nachos import NachOSError, NotPlayingError
+from sc2nachos.ladder_zip import LadderZipError
 from sc2nachos.protocol import ConnectionClosedError, ConnectionTimeoutError
 from sc2nachos.run import (
     GameLaunchError,
@@ -39,6 +40,7 @@ def test_every_exception_the_library_defines_is_one_of_its_own() -> None:
         (GameLaunchError, OSError),
         (GameVersionError, LookupError),
         (InstallationNotFoundError, FileNotFoundError),
+        (LadderZipError, RuntimeError),
         (MapNotFoundError, LookupError),
         (NotPlayingError, RuntimeError),
         (UnitIdsExhaustedError, OverflowError),

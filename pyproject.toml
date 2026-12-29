@@ -26,6 +26,8 @@ dependencies = [
     "scipy>=1.14",
     "semita>=0.2.1",
     "loguru>=0.7",
+    # sc2nachos.ladder_zip decides a requirement's markers for the ladder's image with it.
+    "packaging>=24",
 ]
 
 [project.urls]

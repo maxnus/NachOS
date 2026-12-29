@@ -131,3 +131,51 @@ holds no answer to the request the close cut off.
 A ladder game has no time limit. A bot ends one early only by leaving it, with `api.leave_game()`, which concedes it.
 A ladder may end one early by closing the connection, as AvocaDOS has seen when a bot crashes or fails to start: the
 run logs a warning and its result is `Result.UNDECIDED`, leaving the ladder's own result to say whose fault it was.
+
+## Building the ladder zip
+
+AI Arena plays a Python bot from a zip with its `run.py` at the root, in a Docker image that already carries a long list
+of packages: of what NachOS needs, numpy, scipy, loguru and the protocol, but neither semita nor websocket-client.
+`sc2nachos.ladder_zip` builds the zip from the bot's project and its `uv.lock`, with uv:
+
+```bash
+uv run python -m sc2nachos.ladder_zip --name MyBot
+```
+
+It writes `build/ladder/MyBot_<version>.zip`, the version being the one `uv build` gives the bot, which holds:
+
+- the bot's game script as `run.py`, `run.py` of the project unless `--run` names another, such as
+  `--run scripts/run.py`;
+- the bot's own package, from its wheel, so the project needs a build backend, as `uv init --package` gives it;
+- each package of the lock the image lacks, but those of a dependency group such as `dev`, as Linux installs it for
+  the image's Python, 3.12, whatever machine builds the zip, each from a wheel on PyPI with a hash the lock holds;
+- each package the bot takes from a URL, such as a fork on GitHub, even of a package the image carries;
+- each file or folder of the project `--include` names, at its place there: `--include data/openings`.
+
+`--run` and `--include` are read against the project, `--project`, the current folder by default.
+
+What the image carries is left out, and the ladder imports the image's copy, at the image's version. The build warns of
+each such package the bot locks at another version, since its tests ran on a version the ladder does not run:
+
+```
+numpy: the bot locks 2.6.0, and the ladder imports the image's 2.4.4
+```
+
+To test what the ladder runs, hold the lock to the image's versions in `pyproject.toml`, and lock again:
+
+```toml
+[tool.uv]
+constraint-dependencies = ["numpy==2.4.4", "scipy==1.17.1", "loguru==0.7.3"]
+```
+
+It warns too of a zip larger than 50 MiB, the most AI Arena takes from a free account.
+
+What the image carries is NachOS's reading of `aiarena/arenaclient-bot-base:v0.9.0`, from its source's lock,
+`LadderImage.shipped()`. Three packages the image installs beside that lock, protobuf, Blizzard's s2clientprotocol and
+torchvision, are left out with no version to compare.
+
+The build refuses a lock that `pyproject.toml` has moved past: run `uv lock`. A source given as a local path, such as a
+NachOS checkout, is built on the machine that builds the zip, so it must be pure Python, as NachOS is. A package the
+lock takes from an index other than PyPI fails to install, with uv's own message: the image carries torch, the usual
+reason for another index.
+`build_ladder_zip` does the same from Python, and says what it left out and which versions differ.
