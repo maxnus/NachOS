@@ -481,7 +481,8 @@ Code the owner chose to keep as it is, which a review could otherwise propose to
 - **A template for NachOS bots**, a GitHub template repository, planned in
   [bot-template-plan.md](bot-template-plan.md) (the owner, 2026-12-29: "Yes, plan it"). The zip builder and the
   release workflow move into NachOS and the upload into aiarena-api, so that the template and AvocaDOS call the same
-  code. Each of its "Open" is settled with the owner before the step it belongs to; step 1, in aiarena-api, is first.
+  code. Each of its "Open" is settled with the owner before the step it belongs to. Step 1 is done: aiarena-api 0.2.0
+  has `aiarena-api update-bot`.
 - **Matching sent commands against reported orders**, to plan with the owner, now that #265 is on main with the
   command vocabulary and the unit's three reads of its commands (above): a command stops being pending once the unit
   shows it, the window kept as a ceiling for what never shows as an order (a stim's buff, a MULE, a rally, a move
