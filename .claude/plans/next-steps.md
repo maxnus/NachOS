@@ -98,6 +98,12 @@ As of 2026-12-27:
   given no target goes out aimed at where its structure stands, since with no point the game drops it in silence
   while a unit holds its site, and from then on (#288). A bot changes nothing, and now finds a held site in
   `api.action_failures`. AvocaDOS #107 pins it since its twenty-first commit.
+- **Not released yet: what shapes a plan is an argument of `plan_now`** (#291, the owner, 2026-12-29: "build the
+  split"). `grid`, `fluid_after`, `add_on_hosts_apart_for` and the three fractions left the planner's constructors for
+  `Planner.plan_now` and `StatePlanner.plan`, and the solver's four settings may be set on the planner later. It breaks
+  a bot that passes one of the six to a constructor, which AvocaDOS #107 does: it changes when it takes the release,
+  and its `plan_add_on_hosts_apart_for` then moves from its config to its strategy's parameters. A release is the
+  owner's call.
 - **AvocaDOS #107 hands a plan's item out again** when the game refuses or gives up its command, or its builder
   dies before the structure stands (its twenty-second and twenty-third commits, on the owner's word, 2026-12-29);
   the add-on hold is gone. It showed the bot sending structures to a site on an unbuildable plate, which the game

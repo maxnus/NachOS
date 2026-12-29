@@ -166,7 +166,7 @@ class TestPlan:
     def test_the_solve_report_holds_the_size_of_the_program(self, plan_of_scvs_from_30_seconds: BuildPlan) -> None:
         """The program of the same plan, built again, is the size the plan's report says."""
         reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
-        planner = StatePlanner(GAME_DATA, grid=UNIFORM_2_SECOND_TIME_GRID)
+        planner = StatePlanner(GAME_DATA)
         program = planner._build_program(
             reward,
             _STATE_AT_30_SECONDS,
@@ -180,6 +180,12 @@ class TestPlan:
             cancel_penalties=0.0,
             cancel_restart_delay=GameTime.ZERO,
             planned_expansions=(),
+            grid=UNIFORM_2_SECOND_TIME_GRID,
+            fluid_after=None,
+            add_on_hosts_apart_for=GameTime.INFINITE,
+            max_ignored_overrun_fraction=0.25,
+            unlock_fraction=1.0,
+            spendable_income_fraction=0.5,
         ).linear_program
         size = plan_of_scvs_from_30_seconds.solve_report.program_size
 

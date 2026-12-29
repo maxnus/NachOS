@@ -121,8 +121,8 @@ class RewardTerm:
     A term may have `requirements`, upgrades and unit types, and is then worth nothing until all of them are met. It is
     what units are worth more with something than without, beside the term for what they are worth anyway. An upgrade
     required must be done: marines worth more with combat shield. A plan starts such an upgrade whole over all its
-    horizon, whatever the planner's `fluid_after` says. Of a unit type required, a unit must be alive: hellions worth
-    more once an armory stands.
+    horizon, whatever the `fluid_after` of `plan_now` says. Of a unit type required, a unit must be alive: hellions
+    worth more once an armory stands.
 
     Raises `ValueError` for no group, an `end` not later than `start`, or a negative weight in a term of several groups
     or with requirements.

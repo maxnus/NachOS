@@ -46,73 +46,70 @@ class StatePlanner:
     ```
 
     `game_data` is the game's data, an api's `data`, from which what Terran makes is read. Every other argument is
-    `Planner`'s, which says what each does and what the planner assumes of the game.
+    `Planner`'s, which says what each does and what the planner assumes of the game, and like there each is an
+    attribute that may be set later.
 
-    Raises `ValueError` for a `max_ignored_overrun_fraction`, an `unlock_fraction` or a `spendable_income_fraction`
-    outside 0 to 1, a negative `add_on_hosts_apart_for`, or a `gurobi_threads` below 1; and, for `Solver.GUROBI`,
-    `ImportError` without gurobipy and highspy installed and `RuntimeError` where Gurobi cannot start, as without a
-    license.
+    Raises `ValueError` for a `gurobi_threads` below 1; and, for `Solver.GUROBI`, `ImportError` without gurobipy and
+    highspy installed and `RuntimeError` where Gurobi cannot start, as without a license.
     """
 
-    __slots__ = (
-        "_add_on_hosts_apart_for",
-        "_fluid_after",
-        "_grid",
-        "_gurobi_presolve_with_highs",
-        "_gurobi_threads",
-        "_max_ignored_overrun_fraction",
-        "_model",
-        "_solver",
-        "_solver_display",
-        "_spendable_income_fraction",
-        "_unlock_fraction",
-    )
+    __slots__ = ("_gurobi_presolve_with_highs", "_gurobi_threads", "_model", "_solver", "_solver_display")
 
     def __init__(
         self,
         game_data: GameData,
         *,
-        grid: TimeGrid | None = None,
-        fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
-        add_on_hosts_apart_for: GameTime = GameTime.INFINITE,
-        max_ignored_overrun_fraction: float = 0.25,
-        unlock_fraction: float = 1.0,
-        spendable_income_fraction: float = 0.5,
         solver: Solver = Solver.HIGHS,
         solver_display: bool = False,
         gurobi_threads: int = 1,
         gurobi_presolve_with_highs: bool = True,
     ) -> None:
-        if not 0 <= max_ignored_overrun_fraction <= 1:
-            raise ValueError(
-                f"the overrun ignored must be a fraction of an interval, 0 to 1, not {max_ignored_overrun_fraction}"
-            )
-        if not 0 <= unlock_fraction <= 1:
-            raise ValueError(f"the unlock fraction must be 0 to 1, not {unlock_fraction}")
-        if not 0 <= spendable_income_fraction <= 1:
-            raise ValueError(f"the spendable income fraction must be 0 to 1, not {spendable_income_fraction}")
-        if gurobi_threads < 1:
-            raise ValueError(f"Gurobi must run on a thread at least, not {gurobi_threads}")
-        if add_on_hosts_apart_for < GameTime.ZERO:
-            raise ValueError(f"add_on_hosts_apart_for must not be negative, not {add_on_hosts_apart_for}")
-        if solver is Solver.GUROBI:
-            check_gurobi_starts()
-        self._grid = TimeGrid.doubling() if grid is None else grid
-        self._fluid_after = fluid_after
-        self._add_on_hosts_apart_for = add_on_hosts_apart_for
-        self._max_ignored_overrun_fraction = max_ignored_overrun_fraction
-        self._unlock_fraction = unlock_fraction
-        self._spendable_income_fraction = spendable_income_fraction
-        self._solver = solver
-        self._solver_display = solver_display
-        self._gurobi_threads = gurobi_threads
-        self._gurobi_presolve_with_highs = gurobi_presolve_with_highs
+        self.solver = solver
+        self.solver_display = solver_display
+        self.gurobi_threads = gurobi_threads
+        self.gurobi_presolve_with_highs = gurobi_presolve_with_highs
         self._model = TerranModel(game_data)
 
     @property
-    def grid(self) -> TimeGrid:
-        """The grid of time intervals plans start on."""
-        return self._grid
+    def solver(self) -> Solver:
+        """The solver that finds the plans from now on, as `Planner.solver` says."""
+        return self._solver
+
+    @solver.setter
+    def solver(self, solver: Solver) -> None:
+        if solver is Solver.GUROBI:
+            check_gurobi_starts()
+        self._solver = solver
+
+    @property
+    def solver_display(self) -> bool:
+        """Whether the solver prints its log of each solve from now on, as `Planner.solver_display` says."""
+        return self._solver_display
+
+    @solver_display.setter
+    def solver_display(self, solver_display: bool) -> None:
+        self._solver_display = solver_display
+
+    @property
+    def gurobi_threads(self) -> int:
+        """How many threads Gurobi solves on from now on, as `Planner.gurobi_threads` says."""
+        return self._gurobi_threads
+
+    @gurobi_threads.setter
+    def gurobi_threads(self, gurobi_threads: int) -> None:
+        if gurobi_threads < 1:
+            raise ValueError(f"Gurobi must run on a thread at least, not {gurobi_threads}")
+        self._gurobi_threads = gurobi_threads
+
+    @property
+    def gurobi_presolve_with_highs(self) -> bool:
+        """Whether Gurobi solves what HiGHS's presolve leaves of a plan's program from now on, as
+        `Planner.gurobi_presolve_with_highs` says."""
+        return self._gurobi_presolve_with_highs
+
+    @gurobi_presolve_with_highs.setter
+    def gurobi_presolve_with_highs(self, gurobi_presolve_with_highs: bool) -> None:
+        self._gurobi_presolve_with_highs = gurobi_presolve_with_highs
 
     def plan(
         self,
@@ -129,6 +126,12 @@ class StatePlanner:
         cancel_penalties: float | Mapping[UnitTypeId, float] = 0.0,
         cancel_restart_delay: GameTime = GameTime.ZERO,
         planned_expansions: Sequence[PlannedExpansion] = (),
+        grid: TimeGrid | None = None,
+        fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
+        add_on_hosts_apart_for: GameTime = GameTime.INFINITE,
+        max_ignored_overrun_fraction: float = 0.25,
+        unlock_fraction: float = 1.0,
+        spendable_income_fraction: float = 0.5,
         time_limit: float | None = 3.0,
         node_limit: int | None = None,
         relative_gap: float = 1e-4,
@@ -162,6 +165,12 @@ class StatePlanner:
             cancel_penalties=cancel_penalties,
             cancel_restart_delay=cancel_restart_delay,
             planned_expansions=planned_expansions,
+            grid=TimeGrid.doubling() if grid is None else grid,
+            fluid_after=fluid_after,
+            add_on_hosts_apart_for=add_on_hosts_apart_for,
+            max_ignored_overrun_fraction=max_ignored_overrun_fraction,
+            unlock_fraction=unlock_fraction,
+            spendable_income_fraction=spendable_income_fraction,
         )
         return program.solve(
             solver=self._solver,
@@ -188,11 +197,27 @@ class StatePlanner:
         cancel_penalties: float | Mapping[UnitTypeId, float],
         cancel_restart_delay: GameTime,
         planned_expansions: Sequence[PlannedExpansion],
+        grid: TimeGrid,
+        fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None,
+        add_on_hosts_apart_for: GameTime,
+        max_ignored_overrun_fraction: float,
+        unlock_fraction: float,
+        spendable_income_fraction: float,
     ) -> PlanProgram:
         """The program of the plan `plan` solves for the same arguments, not yet solved.
 
         Raises `ValueError` for what `plan` does, but for a solve's limits.
         """
+        if not 0 <= max_ignored_overrun_fraction <= 1:
+            raise ValueError(
+                f"the overrun ignored must be a fraction of an interval, 0 to 1, not {max_ignored_overrun_fraction}"
+            )
+        if not 0 <= unlock_fraction <= 1:
+            raise ValueError(f"the unlock fraction must be 0 to 1, not {unlock_fraction}")
+        if not 0 <= spendable_income_fraction <= 1:
+            raise ValueError(f"the spendable income fraction must be 0 to 1, not {spendable_income_fraction}")
+        if add_on_hosts_apart_for < GameTime.ZERO:
+            raise ValueError(f"add_on_hosts_apart_for must not be negative, not {add_on_hosts_apart_for}")
         if any(limit < 0 for limit in start_limits.values()):
             raise ValueError(f"start limits must not be negative: {dict(start_limits)}")
         if cancel_restart_delay < GameTime.ZERO:
@@ -205,7 +230,7 @@ class StatePlanner:
         inputs = PlanInputs(
             items=items,
             model=self._model,
-            edge_seconds=self._grid.edge_seconds(horizon),
+            edge_seconds=grid.edge_seconds(horizon),
             state=state,
             reward=reward,
             economy=economy,
@@ -216,11 +241,13 @@ class StatePlanner:
             cancel_penalties=self._cancel_penalties_by_counted_type(cancel_penalties, cancellable_types),
             cancel_restart_delay_seconds=cancel_restart_delay.seconds,
             planned_expansions=planned_expansions,
-            add_on_hosts_apart_seconds=self._add_on_hosts_apart_for.seconds,
-            fluid_after_seconds=self._fluid_after_seconds_of(items, state=state, economy=economy),
-            max_ignored_overrun_fraction=self._max_ignored_overrun_fraction,
-            unlock_fraction=self._unlock_fraction,
-            spendable_income_fraction=self._spendable_income_fraction,
+            add_on_hosts_apart_seconds=add_on_hosts_apart_for.seconds,
+            fluid_after_seconds=self._fluid_after_seconds_of(
+                items, fluid_after=fluid_after, state=state, economy=economy
+            ),
+            max_ignored_overrun_fraction=max_ignored_overrun_fraction,
+            unlock_fraction=unlock_fraction,
+            spendable_income_fraction=spendable_income_fraction,
         )
         return PlanProgram(inputs)
 
@@ -323,14 +350,15 @@ class StatePlanner:
         self,
         items: Sequence[ProductionItem],
         *,
+        fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None,
         state: PlannerState,
         economy: EconomyModel,
         default_seconds_per_hundred_resources: float = 60.0,
         min_default_seconds: float = 30.0,
     ) -> tuple[float, ...]:
         """The seconds from the plan's start after which each of `items` is fluid, starting in whole numbers until then:
-        what the planner's `fluid_after` returns for what it makes or researches, or where that is `None`, its default
-        for a plan from `state` by `economy`, as `Planner` says.
+        what `fluid_after` returns for what it makes or researches, or where that is `None` or there is no function,
+        the default for a plan from `state` by `economy`, as `Planner.plan_now` says.
 
         By default an item starts whole for `default_seconds_per_hundred_resources` for each 100 minerals and vespene it
         costs at the income a game starts with, less in proportion at a higher income, but for `min_default_seconds` at
@@ -350,7 +378,7 @@ class StatePlanner:
         seconds_per_hundred_resources = default_seconds_per_hundred_resources * start_income_fraction
         seconds: list[float] = []
         for item in items:
-            returned = None if self._fluid_after is None else self._fluid_after(item.product)
+            returned = None if fluid_after is None else fluid_after(item.product)
             if returned is None:
                 by_cost = seconds_per_hundred_resources * (item.cost.minerals + item.cost.vespene) / 100
                 seconds.append(max(min_default_seconds, by_cost))

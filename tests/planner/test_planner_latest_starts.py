@@ -169,7 +169,7 @@ class TestLatestStarts:
 
     def test_latest_starts_add_no_variable_and_no_row(self) -> None:
         def program_size(latest_starts: dict[UnitTypeId | UpgradeId, GameTime]) -> tuple[int, int, int]:
-            program = StatePlanner(GAME_DATA, grid=TimeGrid.uniform(GameTime(seconds=2)))._build_program(
+            program = StatePlanner(GAME_DATA)._build_program(
                 _SCV_REWARD,
                 make_game_start_state(),
                 horizon=GameTime(seconds=60),
@@ -182,6 +182,12 @@ class TestLatestStarts:
                 cancel_penalties=0.0,
                 cancel_restart_delay=GameTime.ZERO,
                 planned_expansions=(),
+                grid=TimeGrid.uniform(GameTime(seconds=2)),
+                fluid_after=None,
+                add_on_hosts_apart_for=GameTime.INFINITE,
+                max_ignored_overrun_fraction=0.25,
+                unlock_fraction=1.0,
+                spendable_income_fraction=0.5,
             )
             size = program.linear_program.size
             return size.variable_count, size.integral_variable_count, size.constraint_count
