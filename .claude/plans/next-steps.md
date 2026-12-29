@@ -104,6 +104,17 @@ As of 2026-12-27:
   `Planner.plan_now` and `StatePlanner.plan`, and the solver's four settings may be set on the planner later. A bot
   that passed one of the six to a constructor passes it to `plan_now`. AvocaDOS #107 pins it since its twenty-seventh
   commit, where `plan_add_on_hosts_apart_for` moved from its config to its strategy's parameters.
+- **0.11.1 is out** (2026-12-29, from abee375, on the owner's word: "Merge and release"), adding to the planner
+  alone: `PlannerState.idle_workers`, the workers of a state that neither mine, collect nor build, which a plan has
+  bring in nothing for `initial_harvest_delay`, and which `read_state` says of all twelve at a game's first step
+  (#292; the name is the owner's). A bot changes nothing; one that makes a game's start by hand says the twelve.
+  AvocaDOS #107 pins it since its twenty-eighth commit, where its opening plan starts from twelve idle workers and
+  is made again: another opening, with both refineries by 1:19 and +1 weapons at 2:56 for 3:26. To make it, the
+  engineering bay may start from 2:00 and Concussive Shells from 4:00, the agent's choices, the second to stay
+  within Gurobi's license (1982 rows of 2000). In four games minerals reach the plan's count 0.0 to 1.7 s late
+  until 1:40 where they were 2.6 to 4.9 s late, vespene at most 1.0 s late in three and 5.1 s in one where it was
+  17 to 33 s late, and +1 weapons starts 4.8 to 7.7 s late where it was 31 to 46 s; all four play the opening plan
+  to its end. Three won against the VeryHard computer, one lost to `cc_first`.
 - **AvocaDOS #107 hands a plan's item out again** when the game refuses or gives up its command, or its builder
   dies before the structure stands (its twenty-second and twenty-third commits, on the owner's word, 2026-12-29);
   the add-on hold is gone. It showed the bot sending structures to a site on an unbuildable plate, which the game
@@ -115,20 +126,21 @@ As of 2026-12-27:
   left two things for NachOS (`planner-plan.md`). One is done: `Planner` took `add_on_hosts_apart_for` only as it was
   built, so a bot could not set it for a strategy chosen later, which 0.11.0 changed. The other was the agent's
   mistake: that the planner counts no delay for a worker sent to collect. It counts 3 seconds.
-- **Why AvocaDOS's opening runs behind its plan**, measured from the recordings of three games against the plan's
-  own `collected_resources` (2026-12-29, the owner: "Yes, look into it"). Nothing is changed yet.
+- **Why AvocaDOS's opening ran behind its plan**, measured from the recordings of three games against the plan's
+  own `collected_resources` (2026-12-29, the owner: "Yes, look into it"). The first cause is fixed, the second not.
   - **A plan from a game's start counts its twelve workers as mining already.** The plan has 78 minerals collected by
     0:06 and the games 30 to 35, and they stay 3.0 to 3.8 s behind, about 43 minerals, until 1:45. That is the
     3 seconds of `initial_harvest_delay`, which a plan charges a worker that starts to mine, and none of these:
     `_constrain_work_starts` takes every SCV of the state that neither collects nor builds to be mining. NachOS's.
-    **Built as #292, not merged and not released** (the owner, 2026-12-29: "build the NachOS fix"):
-    `PlannerState.idle_workers`, which `read_state` fills at a game's first step (`planner-plan.md`, Open 28,
-    in #292). AvocaDOS's opening plan is made from a state written by hand, which says the twelve once it is out.
+    **Fixed in 0.11.1** (#292, the owner, 2026-12-29: "build the NachOS fix"): `PlannerState.idle_workers`, which
+    `read_state` fills at a game's first step (`planner-plan.md`, Open 28).
   - **The bot's collectors stand three and one at two refineries, where the plan counts on two and two.** The plan
     asks for four before the second refinery is done, the third goes to the first, and nothing moves it. Between
     2:20 and 3:26 the games collect 3.5 to 3.65 vespene a second for the plan's 4.39, 80 to 83%. AvocaDOS's.
-  - **The rest is not told apart**: by 3:26 the games have 29 SCVs for the plan's 33 and their minerals are 6 to 12 s
-    behind. To measure again once the two above are fixed.
+    Not changed. The opening plan made on 0.11.1 has both refineries done within six seconds, and vespene was late
+    in one game of four with it; whether that game had them three and one was not read.
+  - **The rest is not told apart**: by 3:26 the games had 29 SCVs for the plan's 33 and their minerals were 6 to
+    12 s behind. With the first fixed, minerals are 2.9 to 7.0 s behind from 3:15 to 3:52.
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no
