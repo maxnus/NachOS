@@ -1197,12 +1197,16 @@ file as it was at `807304c`.
                 `cc_first` in a batch (Pylon, 14:06). Seen in a game: a refusal matched 46 times on Ley Lines,
                 and on Pylon a barracks given up 84 loops after its command, as the SCV arrived. Not seen in a
                 game: an add-on given up, and a builder killed on its way; the tests hold both.
-              - **Found by it, and open with the owner**: on Ley Lines the bot sent a starport 26 times and a
-                barracks 20 times to (45.5, 62.5), a site on a neutral unbuildable plate at (45, 61), which the
-                game refuses as the command is sent. AvocaDOS's placement check does not know plates. Before
-                the retry the plan asked for that site once a plan and counted the item started. Whether the
-                plates belong in NachOS's placement or in AvocaDOS is not decided, nor whether a refused site
-                is set aside for a while.
+              - **Found by it, and fixed** in AvocaDOS #107's twenty-fourth commit on the owner's word ("Yes,
+                fix it", 2026-12-29): on Ley Lines the bot sent a starport 26 times and a barracks 20 times to
+                (45.5, 62.5), a site on a neutral unbuildable plate at (45, 61), which the game refuses as the
+                command is sent. AvocaDOS's site search and placement check now also read
+                `api.placement.dynamic`, which closes a plate's 2 by 2; NachOS needed nothing new. On that
+                game's recording the site is no longer offered, and four games on it (3 of 4) had no build
+                refused or given up.
+              - **Left open**: an item the game refuses every time for another reason is still tried again
+                every few seconds while a plan lists it; and Ultralove's two plates keep a structure off 7
+                tiles more than `api.placement.dynamic` closes ("Not understood yet").
         - **Fewer games for now.** The owner, 2026-12-28: "let's not run quite as many games at the moment. There
           are more changes I would like to make and running so many games slows us down". Four to six a change.
     - **Proposed to the owner, and not answered yet**:
