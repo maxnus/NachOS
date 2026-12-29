@@ -183,9 +183,10 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
    maxnus/aiarena-api#4 and released as 0.2.0 (2026-12-29, the owner: "Release v0.2.0"), whose command runs from PyPI
    as `uvx aiarena-api@0.2.0 update-bot`. Its settings are three pairs of flags, `--zip-public` and `--zip-private`,
    `--data-public` and `--data-private`, `--data-enabled` and `--data-disabled`, each sent only if given.
-2. **NachOS**: the zip builder, the image's list and the tool that writes it, its tests, and a section of
-   `docs/ladder.md`, "Building the ladder zip", which says what goes in and why. Built as maxnus/NachOS#294, open:
-   AvocaDOS v1.4.6's zip holds the same 264 files as its release's, and warns that it locks pandas 3.0.2.
+2. Done: **NachOS**: the zip builder, the image's list and the tool that writes it, its tests, and a section of
+   `docs/ladder.md`, "Building the ladder zip", which says what goes in and why. Merged as maxnus/NachOS#294
+   (0bca01a, 2026-12-29, the owner: "Merge when green"): AvocaDOS v1.4.6's zip holds the same 264 files as its
+   release's, and warns that it locks pandas 3.0.2. It is in no release yet; step 3's minor release carries it.
 3. **NachOS**: `ladder-release.yml`, its check, and a section of `docs/github-actions.md`; then a release, a minor one,
    since it adds a module. Needs step 1 released and step 2 merged.
 4. **The template**, a new repository (Open 1), made a template, once step 3 is released. Its checks: its own CI
