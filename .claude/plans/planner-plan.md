@@ -1216,6 +1216,23 @@ file as it was at `807304c`.
         which contend for the bank where those contend for units, as a PR of its own after #107. The owner,
         2026-12-29: "let's leave this for later, I will review 107 first".
 
+27. **What shapes a plan is an argument of the call that makes it; the solver is the planner's, and may be set
+    later** (the owner, 2026-12-29). It began with AvocaDOS #107, whose strategy could not set
+    `add_on_hosts_apart_for` because the planner is built before a strategy is chosen: "shouldn't the extension take
+    `add_on_hosts_apart_for` as a regular per plan argument, rather than when creating the extension?", then the rule,
+    "unless there is a good reason not to, anything that can be configured on a per-plan basis, belongs into an
+    argument of the function call", and for the solver's settings "the alternative is to allow Planner attributes to be
+    writable, e.g. you can set the thread number". Offered both for all ten, the owner: "build the split".
+    - `grid`, `fluid_after`, `add_on_hosts_apart_for`, `max_ignored_overrun_fraction`, `unlock_fraction` and
+      `spendable_income_fraction` are arguments of `Planner.plan_now` and `StatePlanner.plan`, with the defaults they
+      had, and no longer of either constructor. The planner kept nothing between plans that depended on one. Items 11,
+      14 and the `fluid_after` of the Decisions above name them as `Planner(...)` arguments, which they were then.
+    - `solver`, `solver_display`, `gurobi_threads` and `gurobi_presolve_with_highs` stay arguments of the constructors
+      and are attributes a bot may set, for the plans from then on. Setting `solver` to Gurobi checks that Gurobi
+      starts, as building with it does, so a bot still fails where it chooses the solver and not at its first plan.
+    - `Planner.grid` and `StatePlanner.grid` are gone: a plan's intervals say what grid it was made on.
+    - It breaks a bot that passes one of the six to a constructor. AvocaDOS #107 does, and takes it with the release.
+
 ## Risks
 
 - **Solve time on the full model.** A time limit with the incumbent, the old plan kept when nothing feasible comes

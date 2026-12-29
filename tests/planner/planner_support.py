@@ -99,17 +99,7 @@ def make_best_plan(
     `cancel_restart_delay`, `planned_expansions`, `max_ignored_overrun_fraction`, `unlock_fraction` and
     `spendable_income_fraction`, which `solver` proves the best, Gurobi on what HiGHS's presolve leaves unless
     `gurobi_presolve_with_highs` is off."""
-    planner = StatePlanner(
-        GAME_DATA,
-        grid=grid,
-        fluid_after=fluid_after,
-        add_on_hosts_apart_for=add_on_hosts_apart_for,
-        max_ignored_overrun_fraction=max_ignored_overrun_fraction,
-        unlock_fraction=unlock_fraction,
-        spendable_income_fraction=spendable_income_fraction,
-        solver=solver,
-        gurobi_presolve_with_highs=gurobi_presolve_with_highs,
-    )
+    planner = StatePlanner(GAME_DATA, solver=solver, gurobi_presolve_with_highs=gurobi_presolve_with_highs)
     plan = planner.plan(
         reward,
         state,
@@ -122,6 +112,12 @@ def make_best_plan(
         cancel_penalties=cancel_penalties,
         cancel_restart_delay=cancel_restart_delay,
         planned_expansions=planned_expansions,
+        grid=grid,
+        fluid_after=fluid_after,
+        add_on_hosts_apart_for=add_on_hosts_apart_for,
+        max_ignored_overrun_fraction=max_ignored_overrun_fraction,
+        unlock_fraction=unlock_fraction,
+        spendable_income_fraction=spendable_income_fraction,
         time_limit=None,
         node_limit=NODE_LIMIT,
     )
@@ -144,14 +140,7 @@ def count_whole_numbers(
     """How many whole numbers the program of a plan for `reward` from `state` holds, over `horizon_seconds` on `grid`,
     each item whole for what `fluid_after` gives, a host with an add-on told from one with none for
     `add_on_hosts_apart_for`, by `economy` and with `unlock_fraction`."""
-    planner = StatePlanner(
-        GAME_DATA,
-        grid=grid,
-        fluid_after=fluid_after,
-        add_on_hosts_apart_for=add_on_hosts_apart_for,
-        unlock_fraction=unlock_fraction,
-    )
-    program = planner._build_program(
+    program = StatePlanner(GAME_DATA)._build_program(
         reward,
         state,
         horizon=GameTime(seconds=horizon_seconds),
@@ -164,6 +153,12 @@ def count_whole_numbers(
         cancel_penalties=0.0,
         cancel_restart_delay=GameTime.ZERO,
         planned_expansions=(),
+        grid=grid,
+        fluid_after=fluid_after,
+        add_on_hosts_apart_for=add_on_hosts_apart_for,
+        max_ignored_overrun_fraction=0.25,
+        unlock_fraction=unlock_fraction,
+        spendable_income_fraction=0.5,
     )
     return program.linear_program.integral_count
 

@@ -51,7 +51,7 @@ class PlanItem:
     """Whether the plan has it made by a barracks, factory or starport with an add-on, or by one with none, which a
     bot trains it at so that the plan's next add-on finds its structure free. `None` where the plan does not say: for
     anything but a unit such a structure trains with or without a tech lab, for one planned in fractions, and for one
-    that starts later than the planner's `add_on_hosts_apart_for` into the plan."""
+    that starts later into the plan than the `add_on_hosts_apart_for` it was made with."""
 
     @property
     def end(self) -> GameTime:
@@ -248,14 +248,14 @@ class SolveReport:
     seconds: float
     """The wall-clock seconds the solve took."""
     solver: Solver
-    """The solver that found the plan: `Solver.HIGHS` where the planner was built with `Solver.GUROBI` but Gurobi
+    """The solver that found the plan: `Solver.HIGHS` where the planner's `solver` was `Solver.GUROBI` but Gurobi
     refused the program, as one larger than its license allows."""
     program_size: ProgramSize
     """How large the plan's program is as the planner wrote it, before any solver's presolve."""
     presolved_program_size: ProgramSize | None
     """How large what HiGHS's presolve left of the program is, where the planner ran that presolve itself: for a plan
-    Gurobi found, unless the planner was built with `gurobi_presolve_with_highs=False`. `None` for a plan HiGHS found,
-    which presolves the program within its solve and does not say what it left."""
+    Gurobi found, unless the planner's `gurobi_presolve_with_highs` was off. `None` for a plan HiGHS found, which
+    presolves the program within its solve and does not say what it left."""
 
     def to_dict(self) -> dict[str, Any]:
         """The report as a dict that `json` writes, as `BuildPlan.to_dict` holds it: its solver by its value."""
@@ -287,9 +287,9 @@ class SolveReport:
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
 class BuildPlan:
-    """What to make, in order, with when each is expected to start, and each interval of the planner's grid with what it
-    expects of it: the workers mining and collecting in it, and at its start and its end the minerals and vespene in
-    stock, how many of each unit type are alive, and the upgrades done.
+    """What to make, in order, with when each is expected to start, and each interval of the grid it was made on with
+    what it expects of it: the workers mining and collecting in it, and at its start and its end the minerals and
+    vespene in stock, how many of each unit type are alive, and the upgrades done.
 
     A bot carries it out in order, each item as soon as it can be afforded, rather than to the second: the times are the
     model's, which rounds each start to an interval's start. Far ahead the plan starts items in fractions. Such an item
@@ -480,9 +480,9 @@ class BuildPlan:
         - The stock is paid for everything that starts in the interval from its start, and then grows with the income.
 
         So the stock can read below zero early in an interval. The plan lets a start be paid partly from the income of
-        its interval, the planner's `spendable_income_fraction` of it, which has not come in yet at the interval's
-        start. A bot's stock does not go below zero: it starts the item a little later in the interval, once it can
-        pay."""
+        its interval, the `spendable_income_fraction` the plan was made with, which has not come in yet at the
+        interval's start. A bot's stock does not go below zero: it starts the item a little later in the interval, once
+        it can pay."""
         if time > self.intervals[-1].end.time:
             return None
 

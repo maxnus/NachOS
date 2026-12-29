@@ -21,6 +21,7 @@ from planner_support import (
 from sc2nachos import AbilityId, Api, GameTime, UnitType
 from sc2nachos.events import TurnEvent
 from sc2nachos.extensions.planner import BuildPlan, EconomyModel, PlannedExpansion, Planner, Reward, Solver
+from sc2nachos.extensions.planner._milp._matrix_form import MatrixForm, SolverResult
 from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.extensions.planner._planner_state_reader import PlannerStateReader
 from sc2nachos.ids import UnitTypeId
@@ -261,15 +262,15 @@ class TestPlanner:
             Api(extensions=Planner).play(game.joined())
 
     @pytest.mark.parametrize(
-        "arguments",
+        ("arguments", "refused"),
         [
-            {"max_ignored_overrun_fraction": -0.1},
-            {"max_ignored_overrun_fraction": 1.1},
-            {"unlock_fraction": -0.1},
-            {"unlock_fraction": 1.1},
-            {"spendable_income_fraction": -0.1},
-            {"spendable_income_fraction": 1.1},
-            {"gurobi_threads": 0},
+            ({"max_ignored_overrun_fraction": -0.1}, "overrun ignored"),
+            ({"max_ignored_overrun_fraction": 1.1}, "overrun ignored"),
+            ({"unlock_fraction": -0.1}, "unlock fraction"),
+            ({"unlock_fraction": 1.1}, "unlock fraction"),
+            ({"spendable_income_fraction": -0.1}, "spendable income fraction"),
+            ({"spendable_income_fraction": 1.1}, "spendable income fraction"),
+            ({"add_on_hosts_apart_for": GameTime(seconds=-1)}, "add_on_hosts_apart_for"),
         ],
         ids=[
             "an overrun ignored below 0",
@@ -278,13 +279,75 @@ class TestPlanner:
             "an unlock fraction above 1",
             "a spendable income fraction below 0",
             "a spendable income fraction above 1",
-            "Gurobi on no thread",
+            "a negative time to tell add-on hosts apart for",
         ],
     )
-    def test_an_argument_out_of_its_range_raises(self, arguments: dict[str, Any]) -> None:
+    def test_a_plan_asked_for_with_an_argument_out_of_its_range_raises(
+        self, arguments: dict[str, Any], refused: str
+    ) -> None:
+        game = ScriptedGame([make_observation(0), make_observation(1)], data=shipped_game_data())
+        api = Api(extensions=Planner)
+
+        @api.on(TurnEvent)
+        def plan_with_the_arguments(_: TurnEvent) -> None:
+            api.extensions.plan_now(Reward(half_life=None), **arguments)
+
+        with pytest.raises(ValueError, match=refused):
+            api.play(game.joined())
+
+    def test_a_planner_for_gurobi_on_no_thread_raises(self) -> None:
         game = ScriptedGame([make_observation(0), make_observation(1)])
-        with pytest.raises(ValueError):
-            Api(extensions=lambda api: Planner(api, **arguments)).play(game.joined())
+        with pytest.raises(ValueError, match="thread"):
+            Api(extensions=lambda api: Planner(api, gurobi_threads=0)).play(game.joined())
+
+    def test_the_solver_and_how_it_runs_may_be_set_later(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A planner built for HiGHS hands its next solve to Gurobi, with the settings it was given since."""
+        handed: list[dict[str, object]] = []
+
+        def find_no_values(_: MatrixForm, **arguments: object) -> SolverResult:
+            handed.append(arguments)
+            return SolverResult.not_found(seconds=0.0, message="not solved", solver=Solver.GUROBI)
+
+        monkeypatch.setattr(MatrixForm, "maximize_with_gurobi", find_no_values)
+        game = ScriptedGame([make_observation(0), make_observation(1)], data=shipped_game_data())
+        api = Api(extensions=Planner)
+
+        @api.on(TurnEvent, at_time=GameTime(steps=0))
+        def plan_with_gurobi(_: TurnEvent) -> None:
+            planner = api.extensions
+            assert (planner.solver, planner.solver_display) == (Solver.HIGHS, False)
+            assert (planner.gurobi_threads, planner.gurobi_presolve_with_highs) == (1, True)
+            planner.solver = Solver.GUROBI
+            planner.solver_display = True
+            planner.gurobi_threads = 2
+            planner.gurobi_presolve_with_highs = False
+            planner.plan_now(Reward(half_life=None), horizon=GameTime(seconds=60))
+
+        api.play(game.joined())
+
+        (by_gurobi,) = handed
+        assert (by_gurobi["display"], by_gurobi["threads"], by_gurobi["presolve_with_highs"]) == (True, 2, False)
+
+    def test_setting_what_the_constructor_refuses_raises_and_changes_nothing(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        kept: list[tuple[Solver, int]] = []
+        monkeypatch.setitem(sys.modules, "gurobipy", None)
+        game = ScriptedGame([make_observation(0), make_observation(1)], data=shipped_game_data())
+        api = Api(extensions=Planner)
+
+        @api.on(TurnEvent, at_time=GameTime(steps=0))
+        def set_what_is_refused(_: TurnEvent) -> None:
+            planner = api.extensions
+            with pytest.raises(ImportError, match=r"pip install sc2nachos\[gurobi\]"):
+                planner.solver = Solver.GUROBI
+            with pytest.raises(ValueError, match="thread"):
+                planner.gurobi_threads = 0
+            kept.append((planner.solver, planner.gurobi_threads))
+
+        api.play(game.joined())
+
+        assert kept == [(Solver.HIGHS, 1)]
 
     def test_a_planner_for_gurobi_without_gurobipy_installed_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setitem(sys.modules, "gurobipy", None)
@@ -343,12 +406,14 @@ class TestPlanner:
 
     def test_a_negative_time_from_fluid_after_raises(self) -> None:
         game = ScriptedGame([make_observation(0), make_observation(1)], data=shipped_game_data())
-        api = Api(extensions=lambda api: Planner(api, fluid_after=lambda _: GameTime(seconds=-1)))
+        api = Api(extensions=Planner)
 
         @api.on(TurnEvent)
         def plan_marines(_: TurnEvent) -> None:
             api.extensions.plan_now(
-                Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None), horizon=GameTime(seconds=10)
+                Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_life=None),
+                horizon=GameTime(seconds=10),
+                fluid_after=lambda _: GameTime(seconds=-1),
             )
 
         with pytest.raises(ValueError, match="negative time"):

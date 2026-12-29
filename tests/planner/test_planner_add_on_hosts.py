@@ -225,10 +225,7 @@ class TestWhatAnItemSays:
 class TestTheProgramsSize:
     def _program_size(self, reward: Reward, add_on_hosts_apart_for: GameTime) -> tuple[int, int]:
         """The variables and the rows of the program of a minute's plan for `reward` from two barracks."""
-        planner = StatePlanner(
-            GAME_DATA, grid=UNIFORM_2_SECOND_TIME_GRID, add_on_hosts_apart_for=add_on_hosts_apart_for
-        )
-        program = planner._build_program(
+        program = StatePlanner(GAME_DATA)._build_program(
             reward,
             _make_state_with_two_barracks(),
             horizon=GameTime(seconds=60),
@@ -241,6 +238,12 @@ class TestTheProgramsSize:
             cancel_penalties=0.0,
             cancel_restart_delay=GameTime.ZERO,
             planned_expansions=(),
+            grid=UNIFORM_2_SECOND_TIME_GRID,
+            fluid_after=None,
+            add_on_hosts_apart_for=add_on_hosts_apart_for,
+            max_ignored_overrun_fraction=0.25,
+            unlock_fraction=1.0,
+            spendable_income_fraction=0.5,
         )
         size = program.linear_program.size
         return size.variable_count, size.constraint_count
@@ -263,4 +266,6 @@ class TestTheProgramsSize:
 
 def test_a_negative_time_is_refused() -> None:
     with pytest.raises(ValueError, match="add_on_hosts_apart_for"):
-        StatePlanner(GAME_DATA, add_on_hosts_apart_for=GameTime(seconds=-1))
+        StatePlanner(GAME_DATA).plan(
+            Reward(half_life=None), _make_state_with_two_barracks(), add_on_hosts_apart_for=GameTime(seconds=-1)
+        )
