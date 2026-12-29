@@ -962,15 +962,256 @@ file as it was at `807304c`.
         - Merged on the owner's word, against a recommendation to close it for want of a measured benefit: "I think
           we merge it. As you say, it's off by default" (2026-12-28). It is in no release yet, and AvocaDOS #107 does
           not use it.
+    - **Plans are solved by Gurobi in AvocaDOS, locally and on the ladder** (the owner, 2026-12-28: "I also thing we
+      should use gurobi, both locally and on the ladder"). Built in #107: a setting, Gurobi on one thread by default,
+      the planner made with HiGHS where Gurobi cannot start, and the ladder zip ships gurobipy and highspy, 18.1 MB
+      with them. The same six games, a plan's limit 3 s: 334 plans, every one solved by Gurobi and none too large for
+      its license, 292 proven the best, 87 %, where HiGHS proved 98 of 320, 31 %; a plan took 0.45 to 1.01 s at the
+      median by game where it took 3.02 s. Whether a ladder bot is the "non-production, non-commercial use" Gurobi
+      gives that license for is the owner's call, and no game was played on the ladder with it.
+    - **The opening plan is built in #107, a file to the build, made by the game that finds none** (the owner,
+      2026-12-28: "I think we should already add the offline optimized starting plans in 107", and "I would suggest
+      that we don't have a separate script, but the optimization is just performed in the moment that the file is
+      not missing"). It needed nothing new of NachOS: `StatePlanner` with a `fluid_after` of the horizon, and
+      `to_dict` and `from_dict`.
+      - **How long an opening can be**, for AvocaDOS's reward from the game's start on the default grid, every item
+        whole: 5 minutes, 86 items, is proven the best in 4.8 s by Gurobi on four threads, 12.2 s on one, and 68 s
+        by HiGHS. 7, 8 and 10 minutes are within 0.28, 0.40 and 0.22 % of the best after 10 minutes of Gurobi, and 7
+        minutes within 2.0 % of HiGHS. A plan of 7 minutes whole for 5 is proven in 75 s by Gurobi. Whole items cost
+        3.6 % of the reward over 5 minutes.
+      - **The grid is what limits an opening plan, not the solver.** On the default grid an interval is 12 s long
+        from 1:37 and 24 s from 3:14, and a plan lists an item at the start of its interval and starts it anywhere
+        in it. A grid of 6 s all through is 2.7 % from the best after 10 minutes, one of 4 s 6.4 %, both by HiGHS,
+        the license of Gurobi refusing them. Planning in game hides this, each plan's fine intervals being the next
+        seconds.
+      - **A plan of 10 minutes takes a third base**, two command centers, which none of 5 minutes does: the horizon
+        is why the build stops at two bases.
+      - **What AvocaDOS does**: the file holds the plan with the reward and the settings it was made from, and a game
+        that finds none made from those makes it as it starts, 11.3 s with Gurobi, and writes it. The NachOS that
+        made it is recorded and not compared, since a game against a NachOS checkout would write the committed file
+        anew each time. The build plays by the plan to 4:00, or until an item is not started 20 s after the interval
+        it is planned in, and plans every 10 s from then on. A test fails while the committed file is not the one
+        the build would make.
+      - **Its games**, the same six, Gurobi on one thread: all won, in 7:38 on average where it was 9:10 with no
+        opening plan, which six games do not tell apart for sure; all six played by the plan to 4:00, and no error
+        was logged. Not played: with the plan ending at 3:00.
+      - **Against the hand-written builds**, both sides #107, the sides swapped by map, seven maps each: 2 of 7
+        against `cc_first`, where it was 0 of 7, and 7 of 7 against `plus_one_timing`, where it was 5 of 7. All 14
+        played by the opening plan to 4:00 with no error logged; of 722 plans 688 were proven the best, every one
+        solved by Gurobi, in games of up to 17:27. The games do not say how much is the opening plan and how much
+        Gurobi. The hand-written strategies stay: `cc_first` still wins 5 of 7.
+      - **An opening plan gets a grid of its own, fine at the start, and earliest starts make that affordable.**
+        The owner, 2026-12-28: "I think for the opening plan we need to use a separate time grid, that is finer for
+        longer", and of a grid of 6 s to 4:03: "when it comes to actually optimizing the starting build, we can afford
+        to spend an hour or even a few hours on it. I think it's important to have 3s intervals in the beginning
+        though. can we make the planning cheaper in other ways? E.g. is it possible to ignore unit types or upgrades
+        prior to a certain time (e.g. ignore stim prior to minute x)?" Of an argument for that: "Yes, build it". It
+        is `earliest_starts` of `plan_now` and `StatePlanner.plan`, #286: the game time before which a plan starts
+        none of a type, which adds no variable and no row. `latest_starts`, the time after which a plan starts none,
+        is in #286 too, for what a bot stops making: "while we are at it, should we not also add a latest_start
+        option? For example if a user does not want to build a certain unit after some time", and of the proposal:
+        "Yes, add it". A plan may still start one in the interval its latest start lies in, and no solve was timed
+        with one. #286 is merged and released as 0.10.5 on the owner's word ("Yes, merge it", "Yes, release it").
+        - **Finer grids, with no earliest start**, AvocaDOS's reward over 5 minutes, every item whole, Gurobi on one
+          thread, 5 minutes for each solve: 6 s to 4:03 then 12 s, 45 intervals, is proven the best in 228 s, in 112 s
+          on four threads and 41 s on eight; 3 s to 1:00 before that, 55 intervals, and 3 s to 2:00, 65 intervals,
+          are refused by Gurobi's license, 2,001 and 2,376 rows after presolve, and HiGHS ends 2.5 and 4.4 % from the
+          best.
+        - **With earliest starts**, the same, Gurobi on four threads, 10 minutes: times that say only what the tech
+          chain allows change nothing, the presolve finding those itself, the two grids of 3 s staying refused and
+          HiGHS ending 1.9 and 2.9 % from the best. Times set by judgment, Stimpack from 1:40, the factory from 2:30,
+          the starport from 3:20, the medivac from 4:00 and a dozen more, bring both under the license: 3 s to 1:00 is
+          proven the best in 221 s and 3 s to 2:00 in 145 s. Stimpack starts at its 1:40 in both, so that time was set
+          too late: a plan that starts something at its earliest start is the sign to look for.
+        - **The plans of 3 s take no expansion** in their 5 minutes, one base with three barracks and 36 SCVs, where
+          that of 6 s builds a command center at 0:48, their rewards within 1 % of each other. Over 5 minutes an
+          expansion barely pays, so an opening is to be solved over a longer horizon than it is played for. Not looked
+          into: whether the grid or the times set by judgment tip it.
+        - **Hours of HiGHS do not stand in for the license.** After an hour on one thread HiGHS is 1.0 % from the
+          best on the 5-minute plan of 3 s to 2:00 with no earliest start, at the reward Gurobi proves the best with
+          them, so those times cut nothing off there, and 0.7 % on an 8-minute plan the license refuses.
+        - **The horizon and the expansions decide the opening, not the grid** (the owner: "Yes, measure it"). On a
+          grid of 3 s to 1:00, 6 s to 3:02, 12 s to 4:03 and 24 s after, items whole for 4 minutes, Gurobi on four
+          threads, with earliest starts loosened until no plan starts anything at one: 5 minutes takes no
+          expansion, three barracks from 0:36 (183 s); 6 minutes a command center at 0:57 and a barracks at 1:06
+          (32 s); 7 and 8 minutes with two expansions build two command centers, 0:54 and 1:18, before the first
+          barracks at 1:37 (10 and 15 s); 8 minutes with one expansion opens barracks 0:45, command center 1:12
+          (157 s). The planner knows of no enemy, so a longer horizon is a greedier opening. For 8 minutes the
+          license takes a grid of 3 s only where it coarsens from 3:02 on.
+        - **No reward before 2:00**, the owner's: "I would also suggest setting the reward factor to 0.0 for the first
+          2 minutes, if we don't do this already. What half time are we using btw?" The half-life is NachOS's
+          default of 3 minutes, which AvocaDOS does not set, and nothing zeroed the first minutes. `Reward.time_factor`
+          does it with no change to NachOS, and it changed none of four openings it was tried on: before 2:00 the
+          reward is SCVs, which every plan trains without a pause anyway. It is in the build's reward all the same.
+        - **Built in AvocaDOS #107** (its thirteenth commit, on the owner's "Yes, build it" of one expansion and no
+          reward before 2:00): the opening plan on 3 s to 1:31, 6 s to 3:02, 12 s to 4:03 and 24 s after, 8 minutes,
+          whole to 4:00, one expansion, twelve earliest starts, on NachOS 0.10.5. Proven the best in 261 s on four
+          threads, 1,842 rows after presolve. It opens command center 0:54, barracks 1:03, Stimpack 2:19, where the
+          plan it replaces opened barracks 0:42, command center 1:12, and a grid of 3 s to 1:00 with the same
+          settings barracks 0:45, command center 1:12: which of two openings worth nearly the same a plan takes
+          turns on the grid.
+        - **A plan held back does not always start at its earliest start**: a barracks held to 0:45 started at 0:48,
+          the interval after the first it might, worth the same. So AvocaDOS takes a first start within 10 seconds
+          of the time for the sign that the time is set too late.
+        - **Its games**: the six against the VeryHard computer all won, in 8:45 on average where it was 7:38; 0 of 7
+          against `cc_first`, where it was 2 of 7, and 7 of 7 against `plus_one_timing`, where it was 7 of 7. No
+          error in 20 games, 878 of 894 plans proven, none by HiGHS. Four games left the plan at 3:16, each for the
+          reactor planned at 2:50 not started 20 s after its interval. Seven games do not tell 0 of 7 from 2 of 7,
+          but the finer grid has not made the build better against `cc_first`.
+        - **Why the reactor was not started** (the owner: "Yes, look into it"): vespene came 8 to 10 s later than the
+          plan has it, in all twenty games, since a plan counts a collector's vespene from the start of its interval
+          and the bot sent the worker only then; and the marine planned after the reactor took the one barracks with
+          no add-on, since an item that could not start held back only its own product. The owner, 2026-12-28: "I
+          agree with these two fixes but let's not run quite as many games at the moment. There are more changes I
+          would like to make and running so many games slows us down". Built as #107's fourteenth commit: workers
+          are sent to collect 5 s ahead of the plan, and an add-on that waits keeps its barracks. In four games, the
+          pairings that left the plan, all play it to 4:00, and the first reactor starts 3 to 7 s late where it was
+          10 to 13 s. Vespene is still about 5 s behind, concussive shells 12 to 16 s, and the second refinery
+          starts 4 to 5 s late as before. **A handful of games a change, not twenty**, until the owner says
+          otherwise.
+        - **The reward, the owner's, 2026-12-28**: "I think we should make some changes to the reward. I don't see
+          the point of the army time factor, so I would remove it. I think orbitals need to give reward, but should
+          only use 75% of their energies for mules. Worker reward should probably have at least one kink: e.g. 1.0
+          until 60 and 0.5 until 80 workers. Maybe combatshield and marauder slow can also get a reward that scales
+          with their respective units, similar as we have for stimpack", and "Yes, build it" of: no army time
+          factor; an SCV 1.0 up to 60 and 0.5 to 80; an orbital command 1.0, about what the MULEs of a quarter of
+          its energy would mine; plans on `EconomyModel(mule_energy_fraction=0.75)`, the bot's MULEs unchanged;
+          Combat Shield 0.15 a marine up to 60 and Concussive Shells 0.2 a marauder up to 20, their flat weights
+          gone, Stimpack as it was. All in AvocaDOS, #107's fifteenth commit, with no change to NachOS.
+        - **Its opening plan** is proven in 292 s, 1,934 rows after presolve, 66 under the license's limit: command
+          center 0:48, three barracks by 1:43, Stimpack 2:07, reactor 2:25, orbital commands 2:56 and 3:26. Six
+          games: 3 of 3 against the computer, 0 of 2 against `cc_first`, 1 of 1 against `plus_one_timing`, no error.
+        - **A plan starts an add-on on a barracks that is busy.** The reactor at 2:25 started 9 to 21 s late in five
+          of the six games, and the sixth left the plan for it. Two barracks stand then, one with a tech lab and
+          free, one with no add-on and training the marine of 2:19. `_constrain_producer_time` counts the seconds
+          all barracks can make and `_constrain_add_ons_and_morphs` one add-on a host: nothing says the host with
+          no add-on is the one that is free.
+        - **Decided: the planner tells a host with an add-on from one with none**, for a time that is an argument.
+          The owner, 2026-12-28: "Yes, propose a fix"; of two kinds of barracks, "It sounds what you are suggesting
+          is the correct fix, but I am a bit worried about the additional variables. Will this be a configurable
+          change?"; and "Yes, build it" of `add_on_hosts_apart_for`, zero for the planner as it was and the whole
+          plan by default. Built in NachOS as #287, merged as c4ff938 and released as 0.10.6 on the owner's word
+          ("Merge and release"):
+          - Each unit a host trains without a tech lab has a variable an interval for its starts at a host with
+            none. Two rules replace the one for all hosts: the hosts with none hold those starts and the add-ons
+            going up, the hosts with one a unit a tech lab and two a reactor. The rule for all hosts stays where
+            the state has more add-ons than hosts.
+          - `PlanItem.producer_has_add_on` says which host the plan means, and `ProducerActivity` has a field of
+            that name with no default.
+          - With zero the program is main's bit for bit. AvocaDOS's opening plan is 1,967 rows after presolve with
+            hosts apart for 4 minutes and 1,983 throughout, against 1,934 together and the license's 2,000; a
+            version with a third row an interval came to 2,004 and was refused.
+          - That plan, apart for 4 minutes: proven in 329 s, reward 11775.0 against 11783.9, reactors at 2:19 and
+            2:50, each on a barracks that trains nothing.
+          - Left open: it does not tell a tech lab from a reactor.
+          - **AvocaDOS took it**, on the owner's "Yes, do it", as #107's sixteenth and seventeenth commits: the pin
+            at 0.10.6, in-game plans telling hosts apart for 2 minutes and the opening plan for its 4, each unit
+            trained at the host its item says, and the opening plan made again (327 s, 1,967 rows, reward 11775.0).
+            Six games: 3 of 3 against the computer, 0 of 2 against `cc_first`, 1 of 1 against `plus_one_timing`,
+            no error, 204 of 225 plans proven, none refused by the license. The first reactor started at 2:23 to
+            2:32 where it started at 2:34 to 2:46, the second at 2:52 to 2:59 where it was planned at 3:14.
+          - **Marauders still start late**, 20 to 26 s in three of the six games, and Ley Lines left the opening
+            plan at 3:16 for one: a marine whose item says a barracks with an add-on takes the tech lab while the
+            reactor is full.
+          - **The bot keeps the tech lab for a marauder that is due**, on the owner's "Yes, build it"
+            (2026-12-28) to that proposal over telling a tech lab from a reactor in NachOS, which would add rows
+            to an opening plan 33 under the license's limit. #107's eighteenth commit: a plan unit that is due
+            and needs a tech lab keeps a free structure with one from a unit that needs none. The same six
+            games: 4 of 6 as before, and in the five that played the opening plan to 4:00 no marauder more than
+            18.8 s late, the latest item of a game 9.3 to 18.8 s where it was 11.2 to 23.4 s.
+          - **Found in those games, not fixed**: the game dropped a tech lab's command two steps after it went
+            out (Persephone, 1:54), the plan had the item as started, and the build left the opening plan at
+            2:33. A plan made in game recovers by its next plan; the opening plan never makes the item again.
+          - **Why the game dropped it**, looked into on the owner's "should we maybe first understand why the
+            command was dropped?" (2026-12-28). Measured in game on build 75689 with scratch scripts, not yet a
+            sweep, and not yet in `docs/reference/game-behavior/`:
+              - An add-on's command is answered `Success`, raises no action error and gives no order while an
+                **enemy** unit stands on the add-on's 2x2 site. An own or a neutral unit there does not block,
+                nor does an enemy unit 0.5 outside the footprint. The placement query for the add-on at the site
+                answers `CantLandLocationInvalid` then, and also for an enemy unit just beside it.
+              - **It sticks**: the same structure then drops every later command for the same kind of add-on,
+                with the site clear: at once, after a refused stop or cancel, after 400 steps, after a marine
+                trained and cancelled. 80 in a row in a recorded `cc_first` game. A command for the other kind
+                of add-on is taken, and once that is cancelled the first kind is taken again.
+              - Under the `control_enemy` cheat the game reports `CantBuildLocationInvalid` and nothing sticks.
+              - Own units, on the owner's "what if we place an own unit to block and keep commanding it to
+                stay on that spot": an idle marine, and one ordered back onto the site every step, are pushed
+                aside and the add-on is built. A marine or an SCV on hold position stays: the command is dropped
+                with a `CantBuildLocationInvalid` action error, and nothing sticks. A sieged tank, a burrowed
+                widow mine and a supply depot there do as an enemy unit does: no error, and the kind sticks.
+                So it is what the game cannot push aside that sticks, and what it reports no error for.
+              - The repeats do reach the game, on the owner's "are we not just dropping the command in NachOS or
+                in the bot": the record of the Torches game holds 182 reactor commands to the one barracks, each
+                answered `Success`, and the experiments send raw requests.
+              - Lifting off and landing does not clear it, on the owner's "does lifting and landing the
+                barracks fix it?": not on the same spot, for a tech lab or for a reactor, nor 22 away, where the
+                site is another. The kind sticks to the structure, not to the site.
+              - Not tried: a factory or starport, longer than 400 steps.
+          - **Handing the item out again is built but not committed**, on the owner's "Yes, build it", and is
+            not enough alone: in its six games (4 of 6 as before) a probe stood on the reactor's site on
+            Torches at 2:24, and the item was due again 181 times, every command dropped. Proposed to the owner
+            instead: hold an add-on's command while an enemy unit is on its site, and pass over a structure
+            for the kind of add-on it dropped. Taken out again, since the owner chose the hold alone.
+          - **The hold is built**, AvocaDOS #107's nineteenth and twentieth commits, on the owner's "Let's only
+            do the first part, block the command if the add-on location is blocked" (2026-12-29). A structure is
+            passed over for an add-on while an enemy unit on the ground, or an own unit that cannot move, is
+            within half a tile of touching the add-on's site; the add-on keeps its barracks free of marines
+            meanwhile. Six games, 4 of 6 as before, all six played the opening plan to 4:00, no enemy unit near
+            a site before then in any.
+          - **What the game does is a sweep now**, `sweep_orders.py add-on-site-held`, with the findings in the
+            game-behavior pages (#288), and it found what the scratch runs had missed:
+              - The drop is of the command given **with no point**. Aimed at the structure's own position the
+                same command is never dropped in silence: taken on a free site, refused with
+                `CantBuildLocationInvalid` on a held one with nothing lasting, and taken by a structure that
+                dropped it with no point. Barracks, factory and starport, both add-ons, 6 of 6 each.
+              - An own unit holding position holds the site too, in silence and for good: the scratch run that
+                saw an error there had asked for no observation since the hold, which changes the answer.
+              - A drone holds the site up to 1.22 from its center, an infestor up to 1.40.
+          - **NachOS aims an add-on given no target at its structure's own position**, built on #288, merged
+            as 1bbbff2 and released as 0.10.7 on the owner's word ("Yes, merge it and make a release",
+            2026-12-29). The owner, 2026-12-29, asked whether to do it in NachOS for every bot or in
+            AvocaDOS alone: "Yes we should prevent this from happening in NachOS". It is done where commands
+            become actions, so `build` and `command` both get it and the `Command` keeps no target. Before
+            building, the sweep tried the aimed command with every unit on the site it had tried with no point:
+            what holds the site gets an error and nothing lasts, and the player's own idle units still let it
+            build. A test in the game fails without the change. AvocaDOS #107 pins 0.10.7 since its
+            twenty-first commit, with no change to its code; its hold stays, since an add-on the game gives up
+            still counts its plan item as started. Six games on it, 4 of 6 as before, all six to 4:00: 26 add-on
+            commands, each sent aimed at its structure and answered `Success`, 26 add-ons seen, and on Ley Lines
+            the hold acted in a game for the first time, for the computer's SCV at 2:22. Left open: the bot does
+            not read `api.action_failures`, so an opening plan's add-on the game gave up is not made again.
+          - **A plan's item the game refuses or gives up is handed out again**, AvocaDOS #107's twenty-second
+            and twenty-third commits, and the hold is taken out. The owner, 2026-12-29, asked whether the hold
+            was still needed on 0.10.7: "I think the retry is better, but should it not also apply to other
+            structures? They can also get blocked by enemies or own units on hold position", then "Yes, build
+            it and also cover the killed SCV".
+              - The plan manager keeps each started item with its command and reads `api.action_failures`
+                every turn; a failure of that command's unit and ability puts the item among the items left
+                again. A structure is watched until it stands at its site, and handed out again when its
+                builder is dead before that, for which the game reports the death alone.
+              - The item waits `config.plan_retry_delay`, 2 seconds, as work no handler is asked for and that
+                counts as not started, so an add-on keeps its barracks meanwhile. The twenty-second commit set
+                it aside instead, which gave the barracks to a marine; my review found it, the twenty-third
+                fixed it.
+              - Ten games: 4 of 6 on the twenty-second, 4 of 4 on the twenty-third with the first win against
+                `cc_first` in a batch (Pylon, 14:06). Seen in a game: a refusal matched 46 times on Ley Lines,
+                and on Pylon a barracks given up 84 loops after its command, as the SCV arrived. Not seen in a
+                game: an add-on given up, and a builder killed on its way; the tests hold both.
+              - **Found by it, and fixed** in AvocaDOS #107's twenty-fourth commit on the owner's word ("Yes,
+                fix it", 2026-12-29): on Ley Lines the bot sent a starport 26 times and a barracks 20 times to
+                (45.5, 62.5), a site on a neutral unbuildable plate at (45, 61), which the game refuses as the
+                command is sent. AvocaDOS's site search and placement check now also read
+                `api.placement.dynamic`, which closes a plate's 2 by 2; NachOS needed nothing new. On that
+                game's recording the site is no longer offered, and four games on it (3 of 4) had no build
+                refused or given up.
+              - **Left open**: an item the game refuses every time for another reason is still tried again
+                every few seconds while a plan lists it; and Ultralove's two plates keep a structure off 7
+                tiles more than `api.placement.dynamic` closes ("Not understood yet").
+        - **Fewer games for now.** The owner, 2026-12-28: "let's not run quite as many games at the moment. There
+          are more changes I would like to make and running so many games slows us down". Four to six a change.
     - **Proposed to the owner, and not answered yet**:
-      - A file to each strategy to start with, not to each map, the check below showing whether a map needs its own.
-      - The strategy holds the reward of its opening and gives the reward for the game's state, and one script in
-        AvocaDOS writes every strategy's file from them, so that the tool and the reward cannot drift apart. The file
-        of the bot's own can say which reward and which NachOS made it, for a test to find a stale plan.
-      - Planning in game starts when the game is too far from the opening plan (`BuildPlan.measure_deviation`), or
-        when the opening plan nears its end.
-      - The order: #107, then the opening plan, the check and the reward that follows the state, then the third
-        base, and the hand-written strategies last.
+      - The strategy gives the reward for the game's state.
+      - The order: the reward that follows the state, then the third base, and the hand-written strategies last.
 
 ## Risks
 

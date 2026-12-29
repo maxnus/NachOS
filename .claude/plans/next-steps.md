@@ -85,8 +85,26 @@ As of 2026-12-27:
   (#280). A bot changes nothing unless it builds a `BuildPlan` by hand, which now takes `cancellations`.
 - **0.10.4 is out** (2026-12-28, from 6b557b1), adding to the planner alone: `cancel_penalties`, what a cancel has to
   gain before a plan makes it (#282). A bot changes nothing.
-- **On main and in no release yet**: `cancel_restart_delay` of the planner, for how long a plan that cancels a
-  structure starts none of its type, no time by default (#284).
+- **0.10.5 is out** (2026-12-28, from 2509283, on the owner's word: "Yes, release it"), adding to the planner alone:
+  `cancel_restart_delay`, for how long a plan that cancels a structure starts none of its type (#284), and
+  `earliest_starts` and `latest_starts`, the game time before which and after which a plan starts none of a type
+  (#286). A bot changes nothing. AvocaDOS #107 pins it since its thirteenth commit.
+- **0.10.6 is out** (2026-12-28, from c4ff938, on the owner's word: "Merge and release"), adding to the planner alone:
+  a plan tells a host with an add-on from one with none, for `add_on_hosts_apart_for`, the whole plan by default
+  (#287). A bot that carries plans out trains each unit at the host its item's `producer_has_add_on` says, and one
+  that makes a `ProducerActivity` by hand now says `producer_has_add_on`. AvocaDOS #107 pins it and trains so since
+  its sixteenth commit.
+- **0.10.7 is out** (2026-12-29, from 1bbbff2, on the owner's word: "Yes, merge it and make a release"): an add-on
+  given no target goes out aimed at where its structure stands, since with no point the game drops it in silence
+  while a unit holds its site, and from then on (#288). A bot changes nothing, and now finds a held site in
+  `api.action_failures`. AvocaDOS #107 pins it since its twenty-first commit.
+- **AvocaDOS #107 hands a plan's item out again** when the game refuses or gives up its command, or its builder
+  dies before the structure stands (its twenty-second and twenty-third commits, on the owner's word, 2026-12-29);
+  the add-on hold is gone. It showed the bot sending structures to a site on an unbuildable plate, which the game
+  refuses every time (Ley Lines, 46 tries in one game): fixed in its twenty-fourth commit by reading
+  `api.placement.dynamic`, with nothing new needed of NachOS (`planner-plan.md`).
+- **AvocaDOS #107 solves its plans with Gurobi and plays by an opening plan** for its first 4 minutes, made by the
+  game that finds none in its file. Both needed nothing new of NachOS (`planner-plan.md`, Open 26).
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no
