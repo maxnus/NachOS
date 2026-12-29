@@ -134,7 +134,10 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
 - The same command aimed at the structure's own position is never dropped in silence. On a free site it is taken. On a
   held one it is answered `Success`, the next observation reports the action error `CantBuildLocationInvalid`, and the
   structure takes the command with no point once the unit is gone. A structure that dropped the command with no point
-  takes it aimed at its own position, and drops it with no point afterwards all the same (tool `sweep_orders`,
+  takes it aimed at its own position, and drops it with no point afterwards all the same. Each unit that holds a
+  barracks's site, listed next, got the tech lab aimed at the barracks's own position given up with
+  `CantBuildLocationInvalid`, but a supply depot, for which the answer itself was `CantFindPlacementLocation`, and
+  with each gone the command with no point was taken. Each that holds nothing let it build (tool `sweep_orders`,
   `add-on-site-held`).
 - What holds an add-on's site is an enemy unit on the ground, a drone or a probe, and what of the player's own the game
   does not push aside: a sieged tank, a burrowed widow mine, a supply depot, and a marine or an SCV holding position,

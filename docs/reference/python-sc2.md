@@ -150,6 +150,10 @@ with it.
   anything else, a train, an add-on, a morph or a spell, as an action to each, so three barracks given a marine train
   three (`AbilityData.multi_unit`). A research given to several units raises `ValueError`, and so does a build, a
   landing, a rooting or a warp-in given to several at one point, which only one of them could carry out: pick the unit.
+- **An add-on given no target is sent aimed at the structure's own position.** python-sc2 sends it with no point,
+  which the game drops in silence while a unit holds the add-on's site, and goes on dropping once the site is clear.
+  NachOS's is built in the same place, and a held site shows in `api.action_failures`
+  ([commands](../commands.md#one-command-a-unit-a-turn)).
 - **Nothing is subtracted as you command, and nothing is checked.** python-sc2's `subtract_cost` keeps its own
   tally; NachOS reads what the game reports, which already counts a build's cost from the step it was given
   ([game behavior](game-behavior/abilities-and-orders.md#builds-and-work-lost)). It sends every command as given,

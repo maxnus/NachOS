@@ -15,13 +15,14 @@ from sc2nachos.gamedata._techtree import (
     MULTI_UNIT_ABILITIES,
 )
 from sc2nachos.geometry import Point
+from sc2nachos.ids import AbilityId
 from sc2nachos.units import Unit
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping, Sequence
 
     from sc2nachos.commands._command import Command
-    from sc2nachos.ids import AbilityId, UnitTypeId
+    from sc2nachos.ids import UnitTypeId
     from sc2nachos.units import OwnUnit, Target
 
 
@@ -91,13 +92,25 @@ def _actions_of_each(
     commands: Iterable[tuple[Command, tuple[OwnUnit[Any], ...]]],
 ) -> Iterator[tuple[Command, int, Target | None, tuple[OwnUnit[Any], ...]]]:
     """Each action each of `commands` goes out as on its own, with its command: one naming its units for an ability
-    every unit of a command carries out, or one for each ability it is sent as, and one to each unit for any other."""
+    every unit of a command carries out, or one for each ability it is sent as, and one to each unit for any other. An
+    add-on given no target goes out aimed at where its structure stands."""
     for command, units in commands:
         sent_as = ABILITIES_SENT_AS_ANOTHER.get(command.ability, SENT_UNCHANGED)
         groups = (units,) if command.ability in MULTI_UNIT_ABILITIES else tuple((unit,) for unit in units)
+        # With no point the game drops an add-on in silence while a unit holds its site, and goes on dropping it once
+        # the site is clear. Aimed at the structure's own position it is built there or refused (in game).
+        goes_where_its_structure_stands = command.target is None and command.ability in (
+            AbilityId.BUILD_TECH_LAB,
+            AbilityId.BUILD_REACTOR,
+        )
         for group in groups:
-            for ability, target, named in _actions_of_ability(command.ability, group, command.target, sent_as):
-                yield command, ability, target, named
+            target = command.target
+            if goes_where_its_structure_stands:
+                # An add-on's command goes out to each structure on its own.
+                (structure,) = group
+                target = structure.position
+            for ability, target_sent, named in _actions_of_ability(command.ability, group, target, sent_as):
+                yield command, ability, target_sent, named
 
 
 def _actions_of_ability(

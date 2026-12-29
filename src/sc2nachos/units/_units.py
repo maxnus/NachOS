@@ -337,8 +337,9 @@ class Units(Sequence[U]):
         competes with the turn's other commands like any other.
 
         An ability that goes out as another for some types (`AbilityData.sent_as`) goes out as that one to their units,
-        in actions of its own, which join other commands' as the ability's own do. An action the game refuses is listed
-        in `api.action_failures` once for each unit it names, under the ability of that unit's command.
+        in actions of its own, which join other commands' as the ability's own do. An add-on given no target goes out
+        aimed at where its structure stands, as `build` says. An action the game refuses is listed in
+        `api.action_failures` once for each unit it names, under the ability of that unit's command.
 
         Raises `ValueError` for no units, and `TypeError` for a unit that is not this player's. Raises `TypeError` for
         a target the ability cannot be aimed at, for an add-on with no point given to a flying structure, and for a
@@ -385,6 +386,11 @@ class Units(Sequence[U]):
 
         It commands a structure a worker makes, and an add-on; `train` commands what a structure or a larva makes that
         is not a structure, and `command` the rest, a morph such as an orbital command's or a lair's among them.
+
+        An add-on given no target goes out aimed at where its structure stands, which builds it beside the structure as
+        no target would. With no point the game drops it in silence while a unit holds the add-on's site, and goes on
+        dropping it once the site is clear (in game); aimed there, a held site is listed in `api.action_failures`. The
+        `Command` keeps the target it was given, none.
 
         Raises `ValueError` where one of the units does not build `unit_type`, saying what does, and where two of them
         make it with different abilities. Raises otherwise as `command` does: `ValueError` for workers given one site.

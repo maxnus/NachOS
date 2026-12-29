@@ -54,8 +54,9 @@ and runs its trials in turn::
 - `add-on-site-held` plays without `free`, and gives a barracks, factory and starport a tech lab or a reactor while an
   enemy drone stands where it goes, then again with the drone gone, 400 steps on, and after the other kind; the same
   aimed at the structure's own position, on a free site, a held one and after a drop; a barracks a tech lab with each
-  of several units on its site, an enemy's, a neutral one and its own, idle, holding position and ordered back; with
-  an enemy unit at each of several distances from the site; and again once it has lifted and landed.
+  of several units on its site, an enemy's, a neutral one and its own, idle, holding position and ordered back, with
+  no point and aimed at its own position; with an enemy unit at each of several distances from the site; and again
+  once it has lifted and landed.
   `add-on-site-held-control-enemy` does the same under `control_enemy`, which changes the answer.
 - `queue-cases` plays without `free`, and has an SCV, a probe and a drone build 30 away, an SCV whose site a depot
   fills before it arrives, and a flying command center and barracks land with a morph or a train queued behind.
@@ -4649,7 +4650,9 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
 
     _, barracks_type, tech_lab, reactor, cancel = add_on_hosts[0]
 
-    def unit_on_the_site(unit_type: UnitTypeId, owner: int, doing: str) -> Callable[[Trial], None]:
+    def unit_on_the_site(
+        unit_type: UnitTypeId, owner: int, doing: str, *, aimed_at_its_own_position: bool
+    ) -> Callable[[Trial], None]:
         def run(trial: Trial) -> None:
             made = game.create(barracks_type, game.spot(game.toward(14), 4))
             units = game.create(unit_type, site_of(made[0]), owner=owner) if made else []
@@ -4670,10 +4673,12 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
                 trial.notes["hold"] = game.order(AbilityId.HOLD_POSITION, [unit])
                 # Stepped past the harness, which observes after every step it takes.
                 game.client.step(4)
-            if command_add_on(trial, "the unit on the site", host, tech_lab, cancel, each_step=each_step, watched=unit):
+            label = "at its own position, the unit on the site" if aimed_at_its_own_position else "the unit on the site"
+            target = _at(host) if aimed_at_its_own_position else None
+            if command_add_on(trial, label, host, tech_lab, cancel, target=target, each_step=each_step, watched=unit):
                 return
             kill_and_wait_until_gone(unit)
-            if not command_add_on(trial, "the unit gone", host, tech_lab, cancel):
+            if not command_add_on(trial, "with no point, the unit gone", host, tech_lab, cancel):
                 command_add_on(trial, "the other kind", host, reactor, cancel)
 
         return run
@@ -4692,8 +4697,11 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
         ("a burrowed widow mine of its own", UnitTypeId.WIDOW_MINE_BURROWED, game.player, "idle"),
         ("a supply depot of its own", UnitTypeId.SUPPLY_DEPOT, game.player, "idle"),
     ):
-        name = f"a barracks given a tech lab with {unit_name} on its site, {doing}"
-        trials.append(game.trial(name, unit_on_the_site(unit_type, owner, doing)))
+        for aimed_at_its_own_position in (False, True):
+            aimed = " at its own position" if aimed_at_its_own_position else ""
+            name = f"a barracks given a tech lab{aimed} with {unit_name} on its site, {doing}"
+            run = unit_on_the_site(unit_type, owner, doing, aimed_at_its_own_position=aimed_at_its_own_position)
+            trials.append(game.trial(name, run))
 
     def unit_near_the_site(unit_type: UnitTypeId, offset: tuple[float, float]) -> Callable[[Trial], None]:
         def run(trial: Trial) -> None:
