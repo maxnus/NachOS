@@ -67,17 +67,23 @@ A module run as a command, `uv run python -m sc2nachos.ladder_zip --name MyBot -
 
 1. builds the bot's own wheel, `uv build --wheel`, so that its build backend decides what the bot's package holds and
    writes its version into it;
-2. lists the bot's locked dependencies, `uv export --frozen --no-dev --no-emit-project`, with their hashes;
+2. lists the bot's locked dependencies, `uv export --locked --no-default-groups --no-emit-project --no-editable`, with
+   their hashes, refusing a stale lock, and reads each marker for the image with packaging, which becomes a
+   dependency of sc2nachos (the owner, review of #294: "packaging decides (Recommended)", over `uv pip compile`, which
+   refused a pin needing a newer Python than the image's even where the zip leaves it out);
 3. leaves out those the ladder's image carries, read from a list NachOS ships, and warns of each the bot locks at
-   another version than the image's;
-4. installs the rest into a folder, with `--python-platform`, `--python-version 3.12`, `--no-deps` and
-   `--require-hashes`, and the bot's wheel beside them;
+   another version than the image's; a URL is never left out, as it may be a fork;
+4. installs the rest into a folder, with `--python-platform`, `--python-version 3.12`, `--no-deps`, `--no-build` and
+   `--require-hashes`, from PyPI alone (the owner, review of #294: "Document PyPI only (Recommended)"), and the bot's
+   wheel, each URL and each local path from a requirements file, built on the machine;
 5. adds the bot's `run.py` at the folder's root, and any file `--include` names, drops `bin/` and caches, and zips it;
 6. warns if the zip is larger than the free tier's 50 MB.
 
 The list of what the image carries is written by a tool, `tools/write_ladder_image_packages.py`, from the image's
 `uv.lock` at a release tag, as `tools/write_shipped_game_data.py` writes the game's data. It names the image's
-release, so a warning can say which image it compared with.
+release, so a warning can say which image it compared with. Step 3 corrects it from the image itself (the owner,
+2026-12-29: "The lock now, image later"); until then a `python_full_version` marker reads the image's Python as
+3.12.0.
 
 NachOS's tests check what is left out and what is warned of, from a made-up lock and image list, with no network. The
 whole build is checked by the release workflow's check (below).
@@ -178,7 +184,8 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
    as `uvx aiarena-api@0.2.0 update-bot`. Its settings are three pairs of flags, `--zip-public` and `--zip-private`,
    `--data-public` and `--data-private`, `--data-enabled` and `--data-disabled`, each sent only if given.
 2. **NachOS**: the zip builder, the image's list and the tool that writes it, its tests, and a section of
-   `docs/ladder.md`, "Building the ladder zip", which says what goes in and why.
+   `docs/ladder.md`, "Building the ladder zip", which says what goes in and why. Built as maxnus/NachOS#294, open:
+   AvocaDOS v1.4.6's zip holds the same 264 files as its release's, and warns that it locks pandas 3.0.2.
 3. **NachOS**: `ladder-release.yml`, its check, and a section of `docs/github-actions.md`; then a release, a minor one,
    since it adds a module. Needs step 1 released and step 2 merged.
 4. **The template**, a new repository (Open 1), made a template, once step 3 is released. Its checks: its own CI
