@@ -114,8 +114,18 @@ As of 2026-12-27:
 - **The owner reviewed AvocaDOS #107** (2026-12-29); its twenty-fifth and twenty-sixth commits apply the review. It
   left two things for NachOS (`planner-plan.md`). One is done: `Planner` took `add_on_hosts_apart_for` only as it was
   built, so a bot could not set it for a strategy chosen later, which 0.11.0 changed. The other was the agent's
-  mistake: that the planner counts no delay for a worker sent to collect. It counts 3 seconds. What is open is why
-  AvocaDOS's opening runs 3 to 9 s behind its plan before any vespene is spent, and half a minute by 3:30.
+  mistake: that the planner counts no delay for a worker sent to collect. It counts 3 seconds.
+- **Why AvocaDOS's opening runs behind its plan**, measured from the recordings of three games against the plan's
+  own `collected_resources` (2026-12-29, the owner: "Yes, look into it"). Nothing is changed yet.
+  - **A plan from a game's start counts its twelve workers as mining already.** The plan has 78 minerals collected by
+    0:06 and the games 30 to 35, and they stay 3.0 to 3.8 s behind, about 43 minerals, until 1:45. That is the
+    3 seconds of `initial_harvest_delay`, which a plan charges a worker that starts to mine, and none of these:
+    `_constrain_work_starts` takes every SCV of the state that neither collects nor builds to be mining. NachOS's.
+  - **The bot's collectors stand three and one at two refineries, where the plan counts on two and two.** The plan
+    asks for four before the second refinery is done, the third goes to the first, and nothing moves it. Between
+    2:20 and 3:26 the games collect 3.5 to 3.65 vespene a second for the plan's 4.39, 80 to 83%. AvocaDOS's.
+  - **The rest is not told apart**: by 3:26 the games have 29 SCVs for the plan's 33 and their minerals are 6 to 12 s
+    behind. To measure again once the two above are fixed.
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no
