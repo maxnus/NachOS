@@ -114,6 +114,7 @@ jobs:
     permissions:
       contents: write
     with:
+      tag: ${{ inputs.tag }}   # empty on a release, which builds and deploys itself
       bot-name: MyBot
       aiarena-bot-id: ${{ vars.AIARENA_BOT_ID }}
       description: ladder/description.md
@@ -133,8 +134,8 @@ builder it can call, and refuses a bot that locks an older one, saying what to b
 `ladder-release-check.yml` calls it the way a bot would, with `examples/run_game.py` as the bot, as `match-check.yml`
 calls `match.yml`. It builds the zip, then imports the zip's `run.py` inside `aiarena/arenaclient-bot-base`, the
 ladder's own image, which loads every module of the bot without starting a game: the game starts under
-`if __name__ == "__main__"`, and an api is built with no connection. That proves the zip carries what the image lacks, and that NachOS's lower bounds admit the image's
-versions.
+`if __name__ == "__main__"`, and an api is built with no connection. That proves the zip carries what the image lacks,
+and that NachOS's lower bounds admit the image's versions.
 
 ### The template
 
@@ -190,7 +191,7 @@ Each to settle with the owner before its step; the recommendation first.
 
 1. **Names**: the repository `maxnus/nachos-bot-template`, public; the module `sc2nachos.ladder_zip`; the workflow
    `ladder-release.yml`; the command `aiarena-api update-bot`.
-2. **A bot that locks another version than the image of what the image carries**: the builder warns, in the log and
+2. **A package the image carries, which the bot locks at another version**: the builder warns, in the log and
    the run's summary, rather than refusing, since the image can change any day without the bot's release, so the
    check can only compare with the list NachOS last wrote. The alternative refuses, which AvocaDOS would fail today on
    numpy and scipy.
@@ -204,4 +205,4 @@ Each to settle with the owner before its step; the recommendation first.
    maps, a change in step 3. The alternative is the config checking NachOS out for its maps, as AvocaDOS's does, at a
    ref to bump with the pin.
 6. **The template's licence**: MIT-0, so that a bot made from it owes the template nothing.
-7. **Python 3.12 for AvocaDOS's tests**, as the shared workflow tests: AvocaDOS's call, in step 5.
+7. **Python 3.12 for AvocaDOS's tests and its executable**, as the shared workflow tests, in step 5.
