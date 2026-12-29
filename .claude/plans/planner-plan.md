@@ -1167,9 +1167,14 @@ file as it was at `807304c`.
               - An own unit holding position holds the site too, in silence and for good: the scratch run that
                 saw an error there had asked for no observation since the hold, which changes the answer.
               - A drone holds the site up to 1.22 from its center, an infestor up to 1.40.
-          - **Proposed to the owner, not answered yet**: aim an add-on at the structure's own position. In
-            NachOS, `build` and `train` would do it for a landed structure given no point, for every bot; in
-            AvocaDOS it is one argument. Either ends the lasting drop and has the game say when it refuses.
+          - **NachOS aims an add-on given no target at its structure's own position**, built on #288 and not
+            merged or released yet. The owner, 2026-12-29, asked whether to do it in NachOS for every bot or in
+            AvocaDOS alone: "Yes we should prevent this from happening in NachOS". It is done where commands
+            become actions, so `build` and `command` both get it and the `Command` keeps no target. Before
+            building, the sweep tried the aimed command with every unit on the site it had tried with no point:
+            what holds the site gets an error and nothing lasts, and the player's own idle units still let it
+            build. A test in the game fails without the change. AvocaDOS gets it with a release and its pin
+            moved; its hold stays, as it spares commands the game would refuse.
         - **Fewer games for now.** The owner, 2026-12-28: "let's not run quite as many games at the moment. There
           are more changes I would like to make and running so many games slows us down". Four to six a change.
     - **Proposed to the owner, and not answered yet**:
