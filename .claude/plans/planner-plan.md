@@ -1216,8 +1216,9 @@ file as it was at `807304c`.
               things like thread numbers etc)"; "the reward should be a attribute of the strategy"; "the opening
               plan should also be a attribute of the strategy". So `BaseStrategy.reward` and `opening_plan`, an
               opening plan's settings as its own fields, and those of the plans made in game in the strategy's
-              `Parameters`. `config.plan_add_on_hosts_apart_for` stays in the config, since NachOS's `Planner` is
-              built with it before a strategy is chosen: `plan_now` taking it would let it move.
+              `Parameters`. `config.plan_add_on_hosts_apart_for` stayed in the config at first, since NachOS's
+              `Planner` was built with it before a strategy is chosen; with `plan_now` taking it (Open 27, 0.11.0)
+              it is the strategy's too, since #107's twenty-seventh commit.
             - **No fallback to HiGHS where Gurobi cannot start**: "I'm not sure I actually want this safety layer
               - I think crashing would be OK...?". NachOS still solves a plan too large for the license with HiGHS.
             - **A missing id is curated in NachOS**, not guarded against in the bot: "should we not just currate
@@ -1230,10 +1231,14 @@ file as it was at `807304c`.
               weapons and 0.12 for armor, which are the agent's numbers, not the owner's.
             - **Found doing it**: the opening plan's program is at the size Gurobi's license takes, 1998 rows of
               2000 after presolve; weapons and armor per unit were refused at 2007, so the opening plan starts no
-              armory and no second level. And vespene runs behind the plan: +1 weapons, planned at 3:26, started
-              at 3:57 to 4:12 in four games of four. The planner counts a collector's vespene from the start of
-              the interval it has it in, with no walk to the refinery, which the owner asked about ("are we not
-              modelling the delay in moving to the gas building in NachOS?"). Open, and NachOS's to fix.
+              armory and no second level. And +1 weapons, planned at 3:26, started at 3:57 to 4:12 in four games
+              of four. The owner asked "are we not modelling the delay in moving to the gas building in NachOS?",
+              and the agent answered that the planner models none, which was wrong, as the owner said ("I really
+              thought that we have a delay for moving workers to collecting gas in the planner"): it is
+              `EconomyModel.initial_harvest_delay`, 3 seconds, Open 13. The opening is 3 to 9 s behind its plan
+              before any vespene is spent (SCVs +3.2 s from 0:12, the barracks +4.3 to +8.2 s, the refineries
+              +3.6 and +4.5 s on Torches), so what the refineries bring starts that late. Why the opening runs
+              behind is open, and not known to be NachOS's.
             - Eight games: 3 of 4 on the twenty-fifth commit, 4 of 4 on the twenty-sixth.
     - **Proposed to the owner, and not answered yet**:
       - The strategy gives the reward for the game's state.

@@ -98,12 +98,12 @@ As of 2026-12-27:
   given no target goes out aimed at where its structure stands, since with no point the game drops it in silence
   while a unit holds its site, and from then on (#288). A bot changes nothing, and now finds a held site in
   `api.action_failures`. AvocaDOS #107 pins it since its twenty-first commit.
-- **Not released yet: what shapes a plan is an argument of `plan_now`** (#291, the owner, 2026-12-29: "build the
-  split"). `grid`, `fluid_after`, `add_on_hosts_apart_for` and the three fractions left the planner's constructors for
-  `Planner.plan_now` and `StatePlanner.plan`, and the solver's four settings may be set on the planner later. It breaks
-  a bot that passes one of the six to a constructor, which AvocaDOS #107 does: it changes when it takes the release,
-  and its `plan_add_on_hosts_apart_for` then moves from its config to its strategy's parameters. A release is the
-  owner's call.
+- **0.11.0 is out** (2026-12-29, from e37f40c, on the owner's word: "Merge and release"), a minor version since it
+  changes what a bot passes: what shapes a plan is an argument of `plan_now` (#291, the owner: "build the split").
+  `grid`, `fluid_after`, `add_on_hosts_apart_for` and the three fractions left the planner's constructors for
+  `Planner.plan_now` and `StatePlanner.plan`, and the solver's four settings may be set on the planner later. A bot
+  that passed one of the six to a constructor passes it to `plan_now`. AvocaDOS #107 pins it since its twenty-seventh
+  commit, where `plan_add_on_hosts_apart_for` moved from its config to its strategy's parameters.
 - **AvocaDOS #107 hands a plan's item out again** when the game refuses or gives up its command, or its builder
   dies before the structure stands (its twenty-second and twenty-third commits, on the owner's word, 2026-12-29);
   the add-on hold is gone. It showed the bot sending structures to a site on an unbuildable plate, which the game
@@ -111,10 +111,11 @@ As of 2026-12-27:
   `api.placement.dynamic`, with nothing new needed of NachOS (`planner-plan.md`).
 - **AvocaDOS #107 solves its plans with Gurobi and plays by an opening plan** for its first 4 minutes, made by the
   game that finds none in its file. Both needed nothing new of NachOS (`planner-plan.md`, Open 26).
-- **The owner reviewed AvocaDOS #107** (2026-12-29); its twenty-fifth and twenty-sixth commits apply the review. Two
-  things it leaves for NachOS (`planner-plan.md`): a plan's vespene comes later in the game than the planner counts
-  it, which no walk to the refinery is modelled for, and `Planner` takes `add_on_hosts_apart_for` only as it is
-  built, so a bot cannot set it for a strategy chosen later.
+- **The owner reviewed AvocaDOS #107** (2026-12-29); its twenty-fifth and twenty-sixth commits apply the review. It
+  left two things for NachOS (`planner-plan.md`). One is done: `Planner` took `add_on_hosts_apart_for` only as it was
+  built, so a bot could not set it for a strategy chosen later, which 0.11.0 changed. The other was the agent's
+  mistake: that the planner counts no delay for a worker sent to collect. It counts 3 seconds. What is open is why
+  AvocaDOS's opening runs 3 to 9 s behind its plan before any vespene is spent, and half a minute by 3:30.
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no
