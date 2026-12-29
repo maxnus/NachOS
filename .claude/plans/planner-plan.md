@@ -1240,6 +1240,62 @@ file as it was at `807304c`.
               +3.6 and +4.5 s on Torches), so what the refineries bring starts that late. Why the opening runs
               behind is open, and not known to be NachOS's.
             - Eight games: 3 of 4 on the twenty-fifth commit, 4 of 4 on the twenty-sixth.
+        - **The owner's second review of AvocaDOS #107** (2026-12-29, nine comments), applied in its commit
+          adc1906: "I mainly want to tweak the reward a bit at this point. In particular, I want the resemblance
+          of a standard barracks first build, without rushing the engineering bay".
+            - **A plan from a game's start builds its command center first, whatever the weights**: an orbital
+              command at 2.0 or 4.0, marines at 1.0 or 1.5 and the reward counted from 1:00 or from the start
+              all leave the command center at 0:54 and the barracks after it. Going barracks first costs the plan
+              about 300 of its 12,500, which a term has to bring in over the half minute the barracks stands
+              sooner.
+            - **What brings the barracks first is a term for it.** Offered marines worth 10 more from 1:30 to
+              2:30, the owner: "I don't really see a reason why marines would be worth more between 1:30 and
+              2:30. Maybe this could also be achieved by increasing the reward for marines (and possible
+              marauders) and maybe adding a segment?". Offered the first four marines worth 5 more each: "that's
+              a really heavy reward difference for the marine. I would rather try other things. Maybe start
+              counting reward from 1 minute? Give the first barracks a reward?". Built: the first barracks worth
+              12 a second, the reward counted from 1:00 ("Yes, build it"). At 10 the barracks comes at 1:06, at
+              12 at 0:36.
+            - **The medivac's weight decides between medivacs and an engineering bay**, since both want the
+              vespene: at 0.7 the plan makes no medivac in 8 minutes and builds an engineering bay at 3:26, at
+              0.75 it builds one starport with a reactor and no engineering bay, at 0.8 two starports ("also we
+              are now building two starports?").
+            - **The other weights**, the first the owner's and the rest the agent's numbers: an orbital command
+              2.0 ("let's try 2.0"); a level of weapons 0.10 with a marauder for as much as a marine and a level
+              of armor 0.08 with a marauder for one and a half ("I don't think marauder's get twice as much value
+              from an attack upgrade as marines, I think it's closer to 1:1"); Stimpack with no end count.
+            - **The opening plan takes two expansions** ("I think this is an issue with the reward function,
+              rather than \"knowing of the enemy\". I think we should allow up to 2 expansions and then tweak the
+              reward"), read with the MULE fraction from the build's parameters, where each was repeated.
+            - **Upgrade levels as one whole variable from 0 to 3 would save nothing** (the owner asked: "could we
+              save some variables in our model?"). Read in the model, not built: each level is an item with its
+              own cost, time and requirement, which a count of levels cannot tell apart without a yes or no for
+              each; and a term's worth is the units times the level, a product a linear program writes only with
+              a yes or no for each level. Each level costs a whole variable and a prerequisite row an interval,
+              and its term a variable and two rows.
+            - **An `end_count` costs a term a variable and two rows an interval** it counts in, where a term of
+              one group and one weight with no requirement costs nothing (the owner asked). A term of a time
+              window alone, `start` and `end`, costs nothing either.
+            - Four games: 4 of 4. From 4:00 to 7:00, 67 of the 74 plans made in game went to HiGHS for their
+              size, unproven in 3 seconds, where the games before had 1 of 72.
+            - **A plan made in game has no interval shorter than 3 seconds** (AvocaDOS 709c22a,
+              `Parameters.plan_grid`). The owner: "maybe we could make the time grid coarser?", then on a grid with
+              half the default's count of each interval: "You went quite a bit coarser. Is 1.5s actually a good
+              shortest unit or would 3s serve us just as well?", and to compare by one plan, not by games: "there
+              will be a lot of randomness involved". Decided: "Yes let's do 3s as the smallest interval".
+              - One plan from the state the opening plan has at 4:02, 5 minutes ahead. The default grid: 45
+                intervals, 2106 presolved rows, refused by Gurobi, HiGHS unproven after 120 s. 3 s shortest with
+                the default's counts: 37 intervals, 1851 rows, proven in 5.5 s on four threads, and **the same
+                plan**: the same number of everything, each type's first start within 3 s but Concussive Shells
+                (12 s). The opening plan's grid already had 3 s as its shortest.
+              - **Halving the count of each interval changes the plan** (`initial_interval_count=8`, 29 intervals,
+                1334 rows): one engineering bay where the others build two, at +5 s where they build it at +91 s,
+                and 79 marines to 16 marauders where they make 72 to 19. Six games on it had the engineering bay at
+                4:04 to 4:24. With 3 s shortest as well (23 intervals, 1073 rows) the plan is nearer the default's.
+              - Four games on the 3 s grid: no plan of 122 by HiGHS, 91 proven and 31 at their 3 seconds; three
+                won, Ley Lines against the VeryHard Terran lost at 6:50, as one of three was on the halved grid.
+              - Seen on the way: two `TimeGrid`s of the same segments do not compare equal, so AvocaDOS's test
+                compares by identity.
     - **Proposed to the owner, and not answered yet**:
       - The strategy gives the reward for the game's state.
       - The order: the reward that follows the state, then the third base, and the hand-written strategies last.

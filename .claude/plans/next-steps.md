@@ -145,6 +145,16 @@ As of 2026-12-27:
     Nothing was needed of NachOS: speed mining's `collect` moves a held collector to the refinery it is handed.
   - **The rest is not told apart**: by 3:26 the games had 29 SCVs for the plan's 33 and their minerals were 6 to
     12 s behind. With the first fixed, minerals are 2.9 to 7.0 s behind from 3:15 to 3:52.
+- **The owner's second review of AvocaDOS #107** (2026-12-29) is about its reward: "I want the resemblance of a
+  standard barracks first build, without rushing the engineering bay". Applied in its commit adc1906, with nothing
+  needed of NachOS (`planner-plan.md`). The opening plan now builds its barracks at 0:36, where it built a command
+  center at 0:54 and the barracks at 1:06, then a factory, one starport and medivacs from 3:38, and no engineering
+  bay in its 8 minutes. Four games: 4 of 4.
+  - From 4:00 to 7:00 nearly every plan made in game was then too large for Gurobi's size-limited license and
+    solved by HiGHS, unproven in its 3 seconds (67 of 74, where the games before had 1 of 72). **Fixed in its commit
+    709c22a by a coarser grid for the plans made in game**, the owner's idea: no interval shorter than 3 seconds,
+    `TimeGrid.doubling(initial_interval_duration=GameTime(steps=68))`, which gives the same plan as the default grid
+    (`planner-plan.md`). Still open: that plan has 1851 of the license's 2000 rows, which is little room.
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no
