@@ -193,6 +193,7 @@ game_start = PlannerState(
     supply_used=12,
     supply_cap=15,
     units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1},
+    workers_not_working=12,
     mineral_fields=8,
     free_geysers=2,
 )
@@ -203,6 +204,11 @@ plan = planner.plan(
     planned_expansions=[PlannedExpansion(mineral_fields=8, geysers=2)],
 )
 ```
+
+`workers_not_working` is how many of the state's workers neither mine, collect nor build yet. A plan has each of them
+bring in nothing for the economy's `initial_harvest_delay`, 3 seconds, as it does a new SCV or one moved to a refinery.
+A game starts with all twelve so, and `read_state` counts them at a game's first step and none after it, when the
+game no longer tells: a bot whose workers stand idle, or scout, says how many.
 
 ## Saving a plan
 

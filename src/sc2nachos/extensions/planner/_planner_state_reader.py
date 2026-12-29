@@ -68,6 +68,7 @@ class PlannerStateReader:
             mineral_field_contents=field_contents,
             gas_buildings_with_vespene=counts.gas_buildings_with_vespene,
             vespene_collectors=counts.vespene_collectors,
+            workers_not_working=self._count_workers_not_working(counts, builder_count=len(worker_builds)),
             free_geysers=max(free_geysers - refineries_not_begun, 0),
             orbital_command_energies=self._energies_of_orbital_commands(),
             mule_times_left=self._times_left_of_mules(),
@@ -96,6 +97,15 @@ class PlannerStateReader:
         return OwnUnitCounts(
             units=counts, gas_buildings_with_vespene=gas_buildings_with_vespene, vespene_collectors=vespene_collectors
         )
+
+    def _count_workers_not_working(self, counts: OwnUnitCounts, *, builder_count: int) -> int:
+        """How many of this player's SCVs neither mine, collect nor build now, as far as the game tells: every SCV of
+        `counts` but its collectors and the `builder_count` that build, at the game's first step, and none after it.
+        A game starts with its workers already ordered to gather and counted as harvesters, twelve of twelve (in
+        game), though none has reached a field, and later their orders do not tell either."""
+        if self._api.time > GameTime.ZERO:
+            return 0
+        return max(counts.units.get(UnitTypeId.SCV, 0) - counts.vespene_collectors - builder_count, 0)
 
     def _energies_of_orbital_commands(self) -> tuple[float, ...]:
         """The energy of each of this player's finished units counted as an orbital command, the most first."""

@@ -74,8 +74,8 @@ class PlannerState:
     It holds each unit as the type it counts as, as `Planner` says: a barracks for a flying one, a siege tank for a
     sieged one, a hellion for a hellbat, a refinery for a rich one.
 
-    Raises `ValueError` for `orbital_command_energies` of more or fewer orbital commands than `units` counts, and for
-    `mineral_field_contents` of more or fewer fields than `mineral_fields`."""
+    Raises `ValueError` for `orbital_command_energies` of more or fewer orbital commands than `units` counts, for
+    `mineral_field_contents` of more or fewer fields than `mineral_fields`, and for negative `workers_not_working`."""
 
     time: GameTime
     """The game time it was taken at, from which the plan's times count."""
@@ -113,7 +113,13 @@ class PlannerState:
     """This player's finished gas buildings with vespene left."""
     vespene_collectors: int = 0
     """The workers collecting vespene now: those the game counts as assigned to those gas buildings. The planner takes
-    every other worker that builds nothing to be mining."""
+    every other worker that builds nothing to be mining, but the `workers_not_working`."""
+    workers_not_working: int = 0
+    """The workers that neither mine, collect nor build now: none by default. A plan has each start to mine or to
+    collect, and so bring in nothing for the economy's `initial_harvest_delay`, as any worker that starts work does.
+    At a game's start it is every worker, since the first minerals come in only once each has walked to a field, mined
+    and walked back (in game), and `Planner.read_state` says so of that moment alone. From then on the game's orders do
+    not tell a worker at work from one that is not, so the count is the bot's to set: of its scouts, say."""
     free_geysers: int = 0
     """The geysers without a gas building at bases with a finished townhall of this player's, less one for each gas
     building a worker is on its way to build."""
@@ -143,3 +149,5 @@ class PlannerState:
                 f"mineral_field_contents holds the minerals of {len(contents)} fields, but mineral_fields is "
                 f"{self.mineral_fields}"
             )
+        if self.workers_not_working < 0:
+            raise ValueError(f"workers_not_working must not be negative, not {self.workers_not_working}")
