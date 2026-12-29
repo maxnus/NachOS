@@ -121,6 +121,9 @@ As of 2026-12-27:
     0:06 and the games 30 to 35, and they stay 3.0 to 3.8 s behind, about 43 minerals, until 1:45. That is the
     3 seconds of `initial_harvest_delay`, which a plan charges a worker that starts to mine, and none of these:
     `_constrain_work_starts` takes every SCV of the state that neither collects nor builds to be mining. NachOS's.
+    **Built as #292, not merged and not released** (the owner, 2026-12-29: "build the NachOS fix"):
+    `PlannerState.workers_not_working`, which `read_state` fills at a game's first step (`planner-plan.md`, Open 28,
+    in #292). AvocaDOS's opening plan is made from a state written by hand, which says the twelve once it is out.
   - **The bot's collectors stand three and one at two refineries, where the plan counts on two and two.** The plan
     asks for four before the second refinery is done, the third goes to the first, and nothing moves it. Between
     2:20 and 3:26 the games collect 3.5 to 3.65 vespene a second for the plan's 4.39, 80 to 83%. AvocaDOS's.
