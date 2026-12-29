@@ -299,7 +299,8 @@ def _solve_and_print(
     items = model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
     if state is None:
         state = _make_game_start_state()
-    planner = StatePlanner(model.game_data, grid=grid, fluid_after=fluid_after, solver=solver)
+    planner = StatePlanner(model.game_data, solver=solver)
+    grid = TimeGrid.doubling() if grid is None else grid
     started = time.perf_counter()
     program = planner._build_program(
         reward,
@@ -315,10 +316,16 @@ def _solve_and_print(
         cancel_restart_delay=cancel_restart_delay,
         # The expansions a plan may take: three full bases.
         planned_expansions=(PlannedExpansion(mineral_fields=8, geysers=2),) * 3,
+        grid=grid,
+        fluid_after=fluid_after,
+        add_on_hosts_apart_for=GameTime.INFINITE,
+        max_ignored_overrun_fraction=0.25,
+        unlock_fraction=1.0,
+        spendable_income_fraction=0.5,
     )
     built = time.perf_counter() - started
     plan = program.solve(time_limit=time_limit, solver=solver, node_limit=None, relative_gap=1e-4)
-    intervals = len(planner.grid.edge_seconds(horizon)) - 1
+    intervals = len(grid.edge_seconds(horizon)) - 1
     size = (
         f"{len(items)} items, {intervals} intervals, {program.linear_program.integral_count} integers, "
         f"built in {built * 1000:.0f} ms"

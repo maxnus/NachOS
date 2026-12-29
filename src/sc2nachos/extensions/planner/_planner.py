@@ -55,49 +55,8 @@ class Planner:
     api = Api(extensions=Extensions)
     ```
 
-    Its arguments say how the planner lays a plan out in time. Each has a default that suits a normal game.
-
-    `grid` is the grid of time intervals a plan is laid out on, by default `TimeGrid.doubling()`: short intervals at
-    first and longer ones later. Whatever a plan starts, it starts at the beginning of an interval, and a build counts
-    as done from the first boundary between intervals at or after its end.
-
-    `fluid_after` says for how long each thing is planned in whole numbers. The planner plans the near future exactly:
-    one barracks, then another. Further ahead it plans in fractions, 0.4 of a barracks, say, which is far faster to
-    solve and loses little, since the bot carries out only the first steps before it plans again. `fluid_after` is a
-    function that takes a unit type or an upgrade and returns the time from the plan's start after which it may be
-    planned in fractions, or `None` for the default; `GameTime.INFINITE` keeps it whole throughout. The default grows
-    with what the thing costs and shrinks as the income grows. At the income a game starts with, it is 60 seconds for
-    each 100 minerals and vespene: 4:00 for a command center, 2:30 for a factory or a starport, 2:00 for an upgrade of
-    100 and 100, 1:30 for a barracks or an orbital command, and 1:00 for a supply depot. At three times that income it
-    is a third of each, and it is never under 30 seconds. A longer time makes a plan exact further ahead, and the solve
-    slower.
-
-    `add_on_hosts_apart_for` is for how long from a plan's start the planner tells a barracks, factory or starport with
-    an add-on from one with none: for the whole plan by default. A barracks with no add-on makes one thing at a time, a
-    marine or its add-on (in game), and a marine in training does not move. So for that long a plan chooses for each
-    unit that needs no tech lab whether a structure with an add-on trains it or one with none, which the item says as
-    its `producer_has_add_on`, and starts an add-on only on a structure that is free. Past it, and with `GameTime.ZERO`
-    throughout, the planner counts all of a type's structures together, and a plan may start a reactor at a barracks
-    that is training while another is free. A plan that tells them apart has a variable and up to two rows more for each
-    such unit in each interval, and none more where it holds no add-on or no such unit. It does not tell a tech lab from
-    a reactor: a marine at a tech lab may still keep a marauder waiting while a reactor has room.
-
-    `max_ignored_overrun_fraction` is how far a build may run into the next interval and still leave that interval
-    free for the next build of the same producer, as a fraction of the interval: by default a quarter. It matters where
-    a build time is not a whole number of intervals. On the default grid, SCVs then follow each other every 272 game
-    steps, as in the game, marauders every 476 for their 480, and marines every 408 for their 400. With 0 no overrun is
-    ignored, and with 1 every one is.
-
-    `unlock_fraction` is how much of a requirement must be done before what needs it may start, by default 1: no
-    starport before a whole factory. It matters only far ahead, where structures are planned in fractions. A lower value
-    lets that share of a factory unlock a starport. With 0 any fraction does: the solve is faster, but a plan may then
-    make units on a structure it never lists.
-
-    `spendable_income_fraction` is how much of an interval's income may pay for what starts in that interval, beside
-    what is in the bank at its start: by default a half. A thing the bot can afford in the first half of an interval
-    then counts as started at the interval's start, and one it can afford only later waits for the next, so a start is
-    at most half an interval early or late. With 0 every start waits until the bank alone pays for it, up to an interval
-    late, and with 1 every start is as early as it could be. It matters most where intervals are long.
+    Its arguments say which solver finds a plan and how it runs. Each is also an attribute of the planner, which a bot
+    may set later, for the plans it asks for from then on: `planner.gurobi_threads = 4`.
 
     `solver` is the `Solver` that finds a plan, HiGHS by default. With `solver_display` the solver prints its log of
     each solve, which it does not by default. `gurobi_threads` is how many threads Gurobi solves on, one by default;
@@ -130,10 +89,8 @@ class Planner:
       `plan_now`, its fields from the `EconomyModel`'s `new_base_walk_time` after it is done. With none, a plan starts
       no command center.
 
-    Raises `ValueError` for a player of a race other than Terran, a `max_ignored_overrun_fraction`, an
-    `unlock_fraction` or a `spendable_income_fraction` outside 0 to 1, a negative `add_on_hosts_apart_for`, or a
-    `gurobi_threads` below 1; `NotPlayingError`
-    if built before the game starts; and, for `Solver.GUROBI`, `ImportError` without gurobipy and highspy installed and
+    Raises `ValueError` for a player of a race other than Terran, or a `gurobi_threads` below 1; `NotPlayingError` if
+    built before the game starts; and, for `Solver.GUROBI`, `ImportError` without gurobipy and highspy installed and
     `RuntimeError` where Gurobi cannot start, as without a license.
     """
 
@@ -143,12 +100,6 @@ class Planner:
         self,
         api: Api[object],
         *,
-        grid: TimeGrid | None = None,
-        fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
-        add_on_hosts_apart_for: GameTime = GameTime.INFINITE,
-        max_ignored_overrun_fraction: float = 0.25,
-        unlock_fraction: float = 1.0,
-        spendable_income_fraction: float = 0.5,
         solver: Solver = Solver.HIGHS,
         solver_display: bool = False,
         gurobi_threads: int = 1,
@@ -159,12 +110,6 @@ class Planner:
         self._api = api
         self._state_planner = StatePlanner(
             api.data,
-            grid=grid,
-            fluid_after=fluid_after,
-            add_on_hosts_apart_for=add_on_hosts_apart_for,
-            max_ignored_overrun_fraction=max_ignored_overrun_fraction,
-            unlock_fraction=unlock_fraction,
-            spendable_income_fraction=spendable_income_fraction,
             solver=solver,
             solver_display=solver_display,
             gurobi_threads=gurobi_threads,
@@ -176,9 +121,41 @@ class Planner:
         self._plan: BuildPlan | None = None
 
     @property
-    def grid(self) -> TimeGrid:
-        """The grid of time intervals plans start on."""
-        return self._state_planner.grid
+    def solver(self) -> Solver:
+        """The solver that finds the plans asked for from now on. Set to `Solver.GUROBI` it raises `ImportError`
+        without gurobipy and highspy installed and `RuntimeError` where Gurobi cannot start, as without a license."""
+        return self._state_planner.solver
+
+    @solver.setter
+    def solver(self, solver: Solver) -> None:
+        self._state_planner.solver = solver
+
+    @property
+    def solver_display(self) -> bool:
+        """Whether the solver prints its log of each solve from now on."""
+        return self._state_planner.solver_display
+
+    @solver_display.setter
+    def solver_display(self, solver_display: bool) -> None:
+        self._state_planner.solver_display = solver_display
+
+    @property
+    def gurobi_threads(self) -> int:
+        """How many threads Gurobi solves on from now on. Set below 1 it raises `ValueError`."""
+        return self._state_planner.gurobi_threads
+
+    @gurobi_threads.setter
+    def gurobi_threads(self, gurobi_threads: int) -> None:
+        self._state_planner.gurobi_threads = gurobi_threads
+
+    @property
+    def gurobi_presolve_with_highs(self) -> bool:
+        """Whether Gurobi solves what HiGHS's presolve leaves of a plan's program from now on, or the whole program."""
+        return self._state_planner.gurobi_presolve_with_highs
+
+    @gurobi_presolve_with_highs.setter
+    def gurobi_presolve_with_highs(self, gurobi_presolve_with_highs: bool) -> None:
+        self._state_planner.gurobi_presolve_with_highs = gurobi_presolve_with_highs
 
     @property
     def plan(self) -> BuildPlan | None:
@@ -216,6 +193,12 @@ class Planner:
         cancel_penalties: float | Mapping[UnitTypeId, float] = 0.0,
         cancel_restart_delay: GameTime = GameTime.ZERO,
         expansions: Sequence[Expansion] = (),
+        grid: TimeGrid | None = None,
+        fluid_after: Callable[[UnitTypeId | UpgradeId], GameTime | None] | None = None,
+        add_on_hosts_apart_for: GameTime = GameTime.INFINITE,
+        max_ignored_overrun_fraction: float = 0.25,
+        unlock_fraction: float = 1.0,
+        spendable_income_fraction: float = 0.5,
         time_limit: float | None = 3.0,
         node_limit: int | None = None,
         relative_gap: float = 1e-4,
@@ -292,6 +275,51 @@ class Planner:
         already going up, or one a worker is on its way to build, needs no entry: the state holds what it brings, which
         is nothing for one built at no expansion.
 
+        The next six say how the plan is laid out in time. Each has a default that suits a normal game.
+
+        `grid` is the grid of time intervals a plan is laid out on, by default `TimeGrid.doubling()`: short intervals at
+        first and longer ones later. Whatever a plan starts, it starts at the beginning of an interval, and a build
+        counts as done from the first boundary between intervals at or after its end.
+
+        `fluid_after` says for how long each thing is planned in whole numbers. The planner plans the near future
+        exactly: one barracks, then another. Further ahead it plans in fractions, 0.4 of a barracks, say, which is far
+        faster to solve and loses little, since the bot carries out only the first steps before it plans again.
+        `fluid_after` is a function that takes a unit type or an upgrade and returns the time from the plan's start
+        after which it may be planned in fractions, or `None` for the default; `GameTime.INFINITE` keeps it whole
+        throughout. The default grows with what the thing costs and shrinks as the income grows. At the income a game
+        starts with, it is 60 seconds for each 100 minerals and vespene: 4:00 for a command center, 2:30 for a factory
+        or a starport, 2:00 for an upgrade of 100 and 100, 1:30 for a barracks or an orbital command, and 1:00 for a
+        supply depot. At three times that income it is a third of each, and it is never under 30 seconds. A longer time
+        makes a plan exact further ahead, and the solve slower.
+
+        `add_on_hosts_apart_for` is for how long from a plan's start the planner tells a barracks, factory or starport
+        with an add-on from one with none: for the whole plan by default. A barracks with no add-on makes one thing at a
+        time, a marine or its add-on (in game), and a marine in training does not move. So for that long a plan chooses
+        for each unit that needs no tech lab whether a structure with an add-on trains it or one with none, which the
+        item says as its `producer_has_add_on`, and starts an add-on only on a structure that is free. Past it, and with
+        `GameTime.ZERO` throughout, the planner counts all of a type's structures together, and a plan may start a
+        reactor at a barracks that is training while another is free. A plan that tells them apart has a variable and up
+        to two rows more for each such unit in each interval, and none more where it holds no add-on or no such unit. It
+        does not tell a tech lab from a reactor: a marine at a tech lab may still keep a marauder waiting while a
+        reactor has room.
+
+        `max_ignored_overrun_fraction` is how far a build may run into the next interval and still leave that interval
+        free for the next build of the same producer, as a fraction of the interval: by default a quarter. It matters
+        where a build time is not a whole number of intervals. On the default grid, SCVs then follow each other every
+        272 game steps, as in the game, marauders every 476 for their 480, and marines every 408 for their 400. With 0
+        no overrun is ignored, and with 1 every one is.
+
+        `unlock_fraction` is how much of a requirement must be done before what needs it may start, by default 1: no
+        starport before a whole factory. It matters only far ahead, where structures are planned in fractions. A lower
+        value lets that share of a factory unlock a starport. With 0 any fraction does: the solve is faster, but a plan
+        may then make units on a structure it never lists.
+
+        `spendable_income_fraction` is how much of an interval's income may pay for what starts in that interval, beside
+        what is in the bank at its start: by default a half. A thing the bot can afford in the first half of an interval
+        then counts as started at the interval's start, and one it can afford only later waits for the next, so a start
+        is at most half an interval early or late. With 0 every start waits until the bank alone pays for it, up to an
+        interval late, and with 1 every start is as early as it could be. It matters most where intervals are long.
+
         `time_limit`, `node_limit` and `relative_gap` say when the solve may stop. `plan_now` solves before it returns,
         so a turn that plans is that much longer. `time_limit` is the most seconds of wall-clock time the solve may
         take, 3 by default, and `node_limit` the most nodes of branching; `None` for either is no limit. A node limit
@@ -301,8 +329,10 @@ class Planner:
 
         Raises `ValueError` for a unit type or an upgrade in the reward that Terran does not make; a horizon not longer
         than 0; a `time_limit` or `node_limit` not above 0; a negative `relative_gap`, expected loss, start limit,
-        cancel penalty or cancel restart delay; a cancel penalty that is not finite; more expected losses of a type than
-        the state has alive; a negative time from `fluid_after` or from `economy`'s `builder_walk_time`; a factor from
+        cancel penalty, cancel restart delay or `add_on_hosts_apart_for`; a cancel penalty that is not finite; more
+        expected losses of a type than the state has alive; a `max_ignored_overrun_fraction`, an `unlock_fraction` or a
+        `spendable_income_fraction` outside 0 to 1; a negative time from `fluid_after` or from `economy`'s
+        `builder_walk_time`; a factor from
         the reward's `time_factor`, or from a term's `time_factor` or `count_factor`, that is negative or not finite; or
         a `state` holding a unit in production that Terran does not make.
         """
@@ -319,6 +349,12 @@ class Planner:
             cancel_penalties=cancel_penalties,
             cancel_restart_delay=cancel_restart_delay,
             planned_expansions=self._state_reader.planned_expansions_of(expansions),
+            grid=grid,
+            fluid_after=fluid_after,
+            add_on_hosts_apart_for=add_on_hosts_apart_for,
+            max_ignored_overrun_fraction=max_ignored_overrun_fraction,
+            unlock_fraction=unlock_fraction,
+            spendable_income_fraction=spendable_income_fraction,
             time_limit=time_limit,
             node_limit=node_limit,
             relative_gap=relative_gap,

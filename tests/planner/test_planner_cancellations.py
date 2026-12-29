@@ -30,6 +30,7 @@ from sc2nachos.extensions.planner import (
     ProgramSize,
     Reward,
     StatePlanner,
+    TimeGrid,
     WorkerBuild,
 )
 from sc2nachos.ids import UnitTypeId, UpgradeId
@@ -258,6 +259,12 @@ class TestCancellations:
                 cancel_penalties=0.0,
                 cancel_restart_delay=GameTime.ZERO,
                 planned_expansions=(),
+                grid=TimeGrid.doubling(),
+                fluid_after=None,
+                add_on_hosts_apart_for=GameTime.INFINITE,
+                max_ignored_overrun_fraction=0.25,
+                unlock_fraction=1.0,
+                spendable_income_fraction=0.5,
             )
             size = program.linear_program.size
             return size.variable_count, size.integral_variable_count
@@ -377,6 +384,12 @@ class TestCancelPenalties:
                 cancel_penalties=cancel_penalties,
                 cancel_restart_delay=GameTime.ZERO,
                 planned_expansions=(),
+                grid=TimeGrid.doubling(),
+                fluid_after=None,
+                add_on_hosts_apart_for=GameTime.INFINITE,
+                max_ignored_overrun_fraction=0.25,
+                unlock_fraction=1.0,
+                spendable_income_fraction=0.5,
             )
             return program.linear_program.size
 
@@ -485,6 +498,12 @@ class TestCancelRestartDelay:
                 cancel_penalties=0.0,
                 cancel_restart_delay=cancel_restart_delay,
                 planned_expansions=(),
+                grid=TimeGrid.doubling(),
+                fluid_after=None,
+                add_on_hosts_apart_for=GameTime.INFINITE,
+                max_ignored_overrun_fraction=0.25,
+                unlock_fraction=1.0,
+                spendable_income_fraction=0.5,
             )
             size = program.linear_program.size
             return size.variable_count, size.integral_variable_count, size.constraint_count

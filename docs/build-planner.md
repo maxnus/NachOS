@@ -160,16 +160,20 @@ plan = planner.plan_now(
 )
 ```
 
-`Planner(api, ...)` takes how a plan is laid out in time: the grid of intervals, for how long each item is planned in
-whole numbers, and how the model rounds a start and a build to the grid. It also takes the solver and how it runs. The
-defaults suit a normal game.
+`plan_now` also takes how a plan is laid out in time, so that a bot may lay one plan out differently from the next:
+`grid`, the grid of intervals; `fluid_after`, for how long each item is planned in whole numbers; and
+`max_ignored_overrun_fraction`, `unlock_fraction` and `spendable_income_fraction`, how the model rounds a start and a
+build to the grid. The defaults suit a normal game.
 
-`add_on_hosts_apart_for` is for how long from its start a plan tells a structure with an add-on from one with none,
-the whole plan by default. It costs a variable and up to two rows for each interval and each unit such a structure
-trains without a tech lab, which matters to a plan that has to fit a size-limited license, as in
+`add_on_hosts_apart_for`, one more of them, is for how long from its start a plan tells a structure with an add-on from
+one with none, the whole plan by default. It costs a variable and up to two rows for each interval and each unit such a
+structure trains without a tech lab, which matters to a plan that has to fit a size-limited license, as in
 [Solving with Gurobi](#solving-with-gurobi) below. With `GameTime.ZERO` the planner counts all of a type's structures
 together: no item says `producer_has_add_on`, and a plan may start a reactor at a barracks that is training because
 another is free.
+
+`Planner(api, ...)` itself takes only the solver and how it runs, each of which is also an attribute a bot may set
+later.
 
 ## Planning without a game
 
@@ -242,6 +246,10 @@ self.planner = Planner(api, solver=Solver.GUROBI)
 Gurobi runs on one thread, on what HiGHS's presolve leaves of a plan's program. `Planner`'s `gurobi_threads` gives it
 more, and `gurobi_presolve_with_highs=False` hands it the program as it is, for a license that takes it. With
 `solver_display=True` either solver prints its log of each solve.
+
+Each of the four is also an attribute of the planner, for a bot that knows what it wants only later in the game:
+`planner.gurobi_threads = 4` holds for every plan asked for from then on. Setting `planner.solver = Solver.GUROBI`
+fails there and then where Gurobi cannot start, as building the planner with it does.
 
 - **The license gurobipy comes with** is free, size-limited, for non-production, non-commercial use only, as
   [Gurobi says](https://support.gurobi.com/hc/en-us/articles/29682074018833), and expires with its release, gurobipy

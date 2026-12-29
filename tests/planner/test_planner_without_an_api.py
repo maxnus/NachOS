@@ -19,12 +19,11 @@ _ONE_FOR_EACH_MARINE = Reward.from_unit_weights({UnitTypeId.MARINE: 1.0}, half_l
 
 class TestStatePlanner:
     def test_it_plans_from_a_state_with_no_game_over_5_minutes_on_the_doubling_grid(self) -> None:
-        planner = StatePlanner(GAME_DATA)
+        plan = StatePlanner(GAME_DATA).plan(Reward(half_life=None), make_game_start_state())
 
-        plan = planner.plan(Reward(half_life=None), make_game_start_state())
-
-        assert planner.grid.edge_seconds(GameTime(minutes=5)) == TimeGrid.doubling().edge_seconds(GameTime(minutes=5))
         assert plan is not None
+        starts = [interval.start.time.seconds for interval in plan.intervals]
+        assert starts == pytest.approx(TimeGrid.doubling().edge_seconds(GameTime(minutes=5))[:-1])
         assert plan.time == GameTime.ZERO
         assert plan.intervals[-1].end.time == GameTime(minutes=5)
 
