@@ -235,7 +235,7 @@ jobs:
 - **A pre-release** is held: built and attached, but not deployed.
 - **A run by hand**, `gh workflow run release.yml -f tag=v1.4.5`, deploys the zip attached to that release: a held
   one, or an older one to go back to, which puts on the ladder the very zip that played there before.
-- **Any other event**, such as a pull request, builds the zip and keeps it as the run's `ladder-zip` artifact,
+- **Any other event**, such as a pull request, builds the zip and keeps it as an artifact of the zip's name,
   deploying nothing.
 
 Only a release version deploys, never one such as `v1.5.0rc1`. The run's summary says which NachOS built the zip,
@@ -262,7 +262,7 @@ To set it up:
 | `description` | empty | a Markdown file, the text of the bot's page on aiarena.net, where `{VERSION}` reads as the version deployed; empty leaves the page as it is |
 | `zip-public`, `data-public`, `data-enabled` | empty | `true` or `false` sets the bot's setting on aiarena.net; empty leaves it as it is |
 
-Its output `zip` is the zip's file name. The bot's tests run on the ladder's Python, so its `requires-python` must
+Its output `zip` is the zip's file name, which is also the artifact's. The bot's tests run on the ladder's Python, so its `requires-python` must
 admit 3.12.
 
 The workflow's ref and the NachOS your bot locks are bumped apart, as dependabot's `github-actions` and `uv` updates

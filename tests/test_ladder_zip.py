@@ -81,6 +81,9 @@ class TestTheShippedImage:
         assert sorted(LadderImage.shipped().marker_environment) == sorted(default_environment())
         assert LadderImage.shipped().marker_environment["platform_machine"] == "x86_64"
 
+    def test_every_package_it_carries_has_a_version(self) -> None:
+        assert all(isinstance(version, str) for version in LadderImage.shipped().packages.values())
+
     def test_it_was_read_in_the_image_whose_name_it_has(self) -> None:
         image = LadderImage.shipped()
         assert image.source.startswith(f"{image.name.split(':')[0]}@sha256:")

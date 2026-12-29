@@ -35,8 +35,11 @@ print(json.dumps({
 
 
 def docker_output(*arguments: str) -> str:
-    """What `docker` prints running `arguments`."""
-    return subprocess.run(["docker", *arguments], capture_output=True, encoding="utf-8", check=True).stdout
+    """What `docker` prints running `arguments`, exiting with what it said where it fails."""
+    completed = subprocess.run(["docker", *arguments], capture_output=True, encoding="utf-8", check=False)
+    if completed.returncode != 0:
+        raise SystemExit(f"docker {arguments[0]} failed:\n{completed.stderr.strip()}")
+    return completed.stdout
 
 
 def main() -> None:

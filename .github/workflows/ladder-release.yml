@@ -11,8 +11,8 @@ name: ladder release
 # - Given a `tag`, as a run by hand is, it deploys the zip attached to that release: a held one, or an older one to go
 #   back to. Every deploy uploads a release's own zip, built once, so going back puts on the ladder the very zip that
 #   played there before.
-# - On any other event, such as a pull request, it builds the zip of the commit, keeps it as the run's `ladder-zip`
-#   artifact, and deploys nothing.
+# - On any other event, such as a pull request, it builds the zip of the commit, keeps it as an artifact of the
+#   zip's name, and deploys nothing.
 #
 # Only a release version such as v1.4.0 deploys, never one such as v1.5.0rc1, and only while `aiarena-bot-id` is set:
 # without it a new bot's first release gives the zip to create the bot with on aiarena.net. A deploy runs in the
@@ -73,12 +73,13 @@ on:
         required: false
     outputs:
       zip:
-        description: The file name of the zip built, also the `ladder-zip` artifact (empty where none was built)
+        description: The file name of the zip built, also the artifact it is kept as (empty where none was built)
         value: ${{ jobs.build.outputs.zip }}
 
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    permissions: {}
     outputs:
       tag: ${{ steps.check.outputs.tag }}
       build: ${{ steps.check.outputs.build }}
@@ -257,17 +258,24 @@ jobs:
             exit 1
           fi
 
+      # A run again keeps the zip attached first, which a deploy may have put on the ladder already.
       - name: Attach the zip to the release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           ZIP: ${{ steps.zip.outputs.zip }}
-        run: gh release upload "$TAG" "build/ladder/$ZIP" --repo "$GITHUB_REPOSITORY"
+        run: |
+          attached=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          if grep --quiet --line-regexp --fixed-strings "$ZIP" <<< "$attached"; then
+            echo "::notice::$ZIP is attached to $TAG already, by an earlier run, and is kept as it was built then"
+          else
+            gh release upload "$TAG" "build/ladder/$ZIP" --repo "$GITHUB_REPOSITORY"
+          fi
 
       - name: Keep the zip
         uses: actions/upload-artifact@v7
         with:
-          name: ladder-zip
+          name: ${{ steps.zip.outputs.zip }}
           path: build/ladder/${{ steps.zip.outputs.zip }}
           if-no-files-found: error
           retention-days: 7
@@ -295,6 +303,7 @@ jobs:
       # one's zip is attached, and its own until then: of two releases published close together, the newer one ends
       # up on the ladder, whichever deploy runs last. A deploy by hand takes the release it names.
       - name: Pick the release to deploy
+        id: pick
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED: ${{ needs.prepare.outputs.tag }}
@@ -315,6 +324,7 @@ jobs:
             echo "::error::$tag is not a release version such as v1.4.0, so it is not deployed"
             exit 1
           fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "TAG=$tag" >> "$GITHUB_ENV"
           echo "ZIP=${BOT_NAME}_${tag#v}.zip" >> "$GITHUB_ENV"
 
@@ -323,11 +333,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "$TAG" --pattern "$ZIP" --dir build/ladder --repo "$GITHUB_REPOSITORY"
 
-      # The page's text is the checkout's: the release's tag, or by hand the branch the workflow runs from.
+      # The page's text is the deployed release's, at its tag, or by hand the branch's the workflow runs from.
       - name: Check out the bot's description
         if: inputs.description != ''
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.event_name == 'release' && steps.pick.outputs.tag || '' }}
           path: bot
           sparse-checkout: ${{ inputs.description }}
           sparse-checkout-cone-mode: false
