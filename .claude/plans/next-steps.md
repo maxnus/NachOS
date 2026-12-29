@@ -127,7 +127,7 @@ As of 2026-12-27:
   built, so a bot could not set it for a strategy chosen later, which 0.11.0 changed. The other was the agent's
   mistake: that the planner counts no delay for a worker sent to collect. It counts 3 seconds.
 - **Why AvocaDOS's opening ran behind its plan**, measured from the recordings of three games against the plan's
-  own `collected_resources` (2026-12-29, the owner: "Yes, look into it"). The first cause is fixed, the second not.
+  own `collected_resources` (2026-12-29, the owner: "Yes, look into it"). Both causes are fixed.
   - **A plan from a game's start counts its twelve workers as mining already.** The plan has 78 minerals collected by
     0:06 and the games 30 to 35, and they stay 3.0 to 3.8 s behind, about 43 minerals, until 1:45. That is the
     3 seconds of `initial_harvest_delay`, which a plan charges a worker that starts to mine, and none of these:
@@ -137,8 +137,12 @@ As of 2026-12-27:
   - **The bot's collectors stand three and one at two refineries, where the plan counts on two and two.** The plan
     asks for four before the second refinery is done, the third goes to the first, and nothing moves it. Between
     2:20 and 3:26 the games collect 3.5 to 3.65 vespene a second for the plan's 4.39, 80 to 83%. AvocaDOS's.
-    Not changed. The opening plan made on 0.11.1 has both refineries done within six seconds, and vespene was late
-    in one game of four with it; whether that game had them three and one was not read.
+    **Fixed in AvocaDOS #107's twenty-ninth commit** (58d7e4b, the owner, 2026-12-29: "fix it"): every 16 steps
+    its expansion manager moves one collector from a refinery with three to one with fewer than two. The opening
+    plan made on 0.11.1 has both refineries done within six seconds, so its games had them two and two already;
+    with the fix a collector was moved four times in two games of four, and vespene is as it was, on time. Before
+    either, 5 to 8 moments of a game's 32 to 66, 10 s apart, had three at one refinery and fewer than two at another.
+    Nothing was needed of NachOS: speed mining's `collect` moves a held collector to the refinery it is handed.
   - **The rest is not told apart**: by 3:26 the games had 29 SCVs for the plan's 33 and their minerals were 6 to
     12 s behind. With the first fixed, minerals are 2.9 to 7.0 s behind from 3:15 to 3:52.
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
