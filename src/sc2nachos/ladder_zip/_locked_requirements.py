@@ -8,15 +8,12 @@ from sc2nachos.ladder_zip._distribution_names import normalized_distribution_nam
 from sc2nachos.ladder_zip._errors import LadderZipError
 from sc2nachos.ladder_zip._ladder_image import LadderImage
 
-_PINNED_REQUIREMENT = re.compile(r"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>[^\s;]+)")
-_NAMED_URL_REQUIREMENT = re.compile(r"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)\s*@")
-
 
 @dataclass(frozen=True, slots=True)
 class LockedRequirement:
     """A requirement of a bot's lock as `uv export` writes it: its `text` on one line, with any marker and hashes, the
     normalized `name` of the distribution, and the `version` it pins. A URL pins no version, and a local path, which is
-    absolute in `text`, names no distribution either."""
+    absolute in `text`, before any marker, names no distribution either."""
 
     text: str
     name: str | None
@@ -26,16 +23,17 @@ class LockedRequirement:
     def from_line(cls, line: str, *, project: Path) -> Self:
         """Read one requirement as `uv export` writes it, a relative local path read against `project`, and an
         absolute one written as a `file:` URL. Raises `LadderZipError` for an option, such as an index URL."""
-        pinned = _PINNED_REQUIREMENT.match(line)
+        pinned = re.match(r"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>[^\s;]+)", line)
         if pinned is not None:
             return cls(line, normalized_distribution_name(pinned["name"]), pinned["version"])
         if line.startswith("-"):
             raise LadderZipError(f"uv export wrote {line!r}, which a ladder zip is not built with")
-        named_url = _NAMED_URL_REQUIREMENT.match(line)
+        named_url = re.match(r"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)\s*@", line)
         if named_url is not None:
             return cls(line, normalized_distribution_name(named_url["name"]), None)
-        local_path = Path(unquote(urlparse(line).path)) if line.startswith("file:") else project / line
-        return cls(str(local_path.resolve()), None, None)
+        location, marker_separator, marker = line.partition(" ;")
+        local_path = Path(unquote(urlparse(location).path)) if location.startswith("file:") else project / location
+        return cls(f"{local_path.resolve()}{marker_separator}{marker}", None, None)
 
     def is_carried_by(self, image: LadderImage) -> bool:
         """Whether `image` carries the distribution, which no local path names."""

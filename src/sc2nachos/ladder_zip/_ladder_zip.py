@@ -1,6 +1,5 @@
 import tempfile
-import zipfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -58,11 +57,10 @@ def build_ladder_zip(
     """
     project_path = Path(project).resolve()
     run_script_path = Path(run_script) if run_script is not None else project_path / "run.py"
-    included = [Path(path).resolve() for path in include]
-    _check_files_to_zip(run_script_path, included, project_path)
+    included = tuple(Path(path).resolve() for path in include)
     image = LadderImage.shipped()
     with tempfile.TemporaryDirectory() as temporary:
-        builder = LadderZipBuilder(project_path, image, Path(temporary))
+        builder = LadderZipBuilder(project_path, image, Path(temporary), run_script_path, included)
         requirements = builder.locked_requirements()
         wheel = builder.built_wheel()
         version = wheel.name.split("-")[1]
@@ -70,7 +68,7 @@ def build_ladder_zip(
         builder.install_from_an_index(to_install)
         builder.install_built_here(wheel, to_install)
         zip_path = Path(out_directory or project_path / "build" / "ladder") / f"{name}_{version}.zip"
-        _write_zip(zip_path, builder.zip_folder, run_script_path, included, project_path)
+        builder.write_zip(zip_path)
     carried = requirements.carried_by(image)
     ladder_zip = LadderZip(
         zip_path,
@@ -81,34 +79,3 @@ def build_ladder_zip(
     )
     ladder_zip._log_what_was_built()
     return ladder_zip
-
-
-def _check_files_to_zip(run_script: Path, included: list[Path], project: Path) -> None:
-    if not run_script.is_file():
-        raise FileNotFoundError(f"{run_script}, the bot's game script, is not a file")
-    for path in included:
-        if not path.exists():
-            raise FileNotFoundError(f"{path}, to include in the zip, does not exist")
-        if not path.is_relative_to(project):
-            raise ValueError(f"{path}, to include in the zip, is not in the bot's project {project}")
-
-
-def _write_zip(zip_path: Path, zip_folder: Path, run_script: Path, included: list[Path], project: Path) -> None:
-    """Write what was installed in `zip_folder` but the scripts and the lock file uv leaves there, `run_script` as
-    `run.py`, and `included` at their places in `project`."""
-    zip_path.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as ladder_zip:
-        for file in _files_to_zip_under(zip_folder):
-            if file.relative_to(zip_folder).parts[0] not in {"bin", ".lock"}:
-                ladder_zip.write(file, file.relative_to(zip_folder).as_posix())
-        ladder_zip.write(run_script, "run.py")
-        for path in included:
-            for file in [path] if path.is_file() else _files_to_zip_under(path):
-                ladder_zip.write(file, file.relative_to(project).as_posix())
-
-
-def _files_to_zip_under(folder: Path) -> Iterator[Path]:
-    """The files under `folder` in the order of their paths, but those of a `__pycache__`."""
-    for path in sorted(folder.rglob("*")):
-        if path.is_file() and "__pycache__" not in path.parts:
-            yield path

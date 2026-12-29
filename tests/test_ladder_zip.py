@@ -8,7 +8,7 @@ import pytest
 
 from sc2nachos.ladder_zip import LadderImage, LadderZipError, VersionDifference, build_ladder_zip
 from sc2nachos.ladder_zip._command_line import main
-from sc2nachos.ladder_zip._ladder_zip import _write_zip
+from sc2nachos.ladder_zip._ladder_zip_builder import LadderZipBuilder
 from sc2nachos.ladder_zip._locked_requirements import LockedRequirement, LockedRequirements
 
 PROJECT = Path("/home/bot/my_bot")
@@ -60,6 +60,17 @@ def names_of(requirements: LockedRequirements) -> list[str | None]:
     return [requirement.name for requirement in requirements.requirements]
 
 
+def builder_with_installed(
+    tmp_path: Path, installed: list[str], run_script: Path, included: list[Path]
+) -> LadderZipBuilder:
+    """A builder whose zip folder holds the `installed` files, each holding its own path."""
+    builder = LadderZipBuilder(tmp_path, made_up_image(), tmp_path / "work", run_script, tuple(included))
+    for file in installed:
+        (builder.zip_folder / file).parent.mkdir(parents=True, exist_ok=True)
+        (builder.zip_folder / file).write_text(file, encoding="utf-8")
+    return builder
+
+
 class TestTheShippedImage:
     def test_it_runs_python_3_12_on_bookworm(self) -> None:
         image = LadderImage.shipped()
@@ -100,6 +111,12 @@ class TestReadingTheExport:
     def test_a_local_path_is_absolute_and_names_nothing(self) -> None:
         local = LockedRequirements.from_export(EXPORT, project=PROJECT).requirements[-2]
         assert local == LockedRequirement(str(Path("/home/bot/NachOS").resolve()), None, None)
+
+    def test_a_local_path_keeps_its_marker(self) -> None:
+        export = "../NachOS ; sys_platform == 'linux'\nfile:///home/bot/My%20NachOS ; sys_platform == 'win32'\n"
+        relative, absolute = LockedRequirements.from_export(export, project=PROJECT).requirements
+        assert relative.text == f"{Path('/home/bot/NachOS').resolve()} ; sys_platform == 'linux'"
+        assert absolute.text == f"{Path('/home/bot/My NachOS').resolve()} ; sys_platform == 'win32'"
 
     def test_an_absolute_local_path_is_read_from_its_file_url(self) -> None:
         """`uv export` writes a source given as an absolute path so."""
@@ -158,18 +175,15 @@ class TestWhatTheZipLeavesOut:
 
 class TestWhatTheZipHolds:
     def test_the_game_script_is_its_run_py_beside_the_packages_and_what_was_included(self, tmp_path: Path) -> None:
-        installed = tmp_path / "installed"
-        for file in ("my_bot/__init__.py", "my_bot-1.0.0.dist-info/METADATA", "semita/_search.abi3.so"):
-            (installed / file).parent.mkdir(parents=True, exist_ok=True)
-            (installed / file).write_text(file, encoding="utf-8")
-        project = tmp_path / "project"
-        (project / "scripts").mkdir(parents=True)
-        (project / "scripts" / "play.py").write_text("play", encoding="utf-8")
-        (project / "data" / "openings").mkdir(parents=True)
-        (project / "data" / "openings" / "default.json").write_text("{}", encoding="utf-8")
+        (tmp_path / "scripts").mkdir()
+        (tmp_path / "scripts" / "play.py").write_text("play", encoding="utf-8")
+        (tmp_path / "data" / "openings").mkdir(parents=True)
+        (tmp_path / "data" / "openings" / "default.json").write_text("{}", encoding="utf-8")
+        installed = ["my_bot/__init__.py", "my_bot-1.0.0.dist-info/METADATA", "semita/_search.abi3.so"]
+        builder = builder_with_installed(tmp_path, installed, tmp_path / "scripts" / "play.py", [tmp_path / "data"])
 
         zip_path = tmp_path / "MyBot_1.0.0.zip"
-        _write_zip(zip_path, installed, project / "scripts" / "play.py", [project / "data"], project)
+        builder.write_zip(zip_path)
 
         with zipfile.ZipFile(zip_path) as ladder_zip:
             assert sorted(ladder_zip.namelist()) == [
@@ -182,18 +196,41 @@ class TestWhatTheZipHolds:
             assert ladder_zip.read("run.py") == b"play"
 
     def test_what_uv_leaves_beside_the_packages_stays_out(self, tmp_path: Path) -> None:
-        installed = tmp_path / "installed"
-        for file in ("bin/wsdump", ".lock", "my_bot/__pycache__/__init__.cpython-312.pyc", "my_bot/__init__.py"):
-            (installed / file).parent.mkdir(parents=True, exist_ok=True)
-            (installed / file).write_text(file, encoding="utf-8")
-        run_script = tmp_path / "run.py"
-        run_script.write_text("run", encoding="utf-8")
+        (tmp_path / "run.py").write_text("run", encoding="utf-8")
+        installed = ["bin/wsdump", ".lock", "my_bot/__pycache__/__init__.cpython-312.pyc", "my_bot/__init__.py"]
+        builder = builder_with_installed(tmp_path, installed, tmp_path / "run.py", [])
 
         zip_path = tmp_path / "MyBot_1.0.0.zip"
-        _write_zip(zip_path, installed, run_script, [], tmp_path)
+        builder.write_zip(zip_path)
 
         with zipfile.ZipFile(zip_path) as ladder_zip:
             assert sorted(ladder_zip.namelist()) == ["my_bot/__init__.py", "run.py"]
+
+
+class TestInstallingWhatIsBuiltHere:
+    def test_a_url_and_a_local_path_are_installed_from_a_requirements_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """uv refuses a URL's hash as part of an argument, and takes it as an option of a line in a file."""
+        url = "my-helpers @ https://example.test/my_helpers-1.0-py3-none-any.whl --hash=sha256:00ff"
+        requirements = LockedRequirements.from_export(f"{url}\n../NachOS\n", project=tmp_path / "bot")
+        (tmp_path / "run.py").write_text("run", encoding="utf-8")
+        builder = LadderZipBuilder(tmp_path, made_up_image(), tmp_path, tmp_path / "run.py", ())
+        commands: list[list[str]] = []
+
+        def record_command(arguments: list[str], *, cwd: Path) -> str:
+            commands.append(arguments)
+            return ""
+
+        monkeypatch.setattr(LadderZipBuilder, "_uv_output", staticmethod(record_command))
+
+        builder.install_built_here(tmp_path / "my_bot-1.0.0-py3-none-any.whl", requirements)
+
+        (command,) = commands
+        assert command[-3:] == [str(tmp_path / "my_bot-1.0.0-py3-none-any.whl"), "-r", str(tmp_path / "built_here.txt")]
+        assert (tmp_path / "built_here.txt").read_text(
+            encoding="utf-8"
+        ) == f"{url}\n{(tmp_path / 'NachOS').resolve()}\n"
 
 
 class TestRefusals:
