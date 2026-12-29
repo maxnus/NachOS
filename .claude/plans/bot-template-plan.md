@@ -194,7 +194,8 @@ Each to settle with the owner before its step; the recommendation first, and wha
 
 1. Settled (the owner, 2026-12-29: "Names as proposed"). **Names**: the repository `maxnus/nachos-bot-template`,
    public; the module `sc2nachos.ladder_zip`; the workflow `ladder-release.yml`; the command `aiarena-api update-bot`.
-2. **A package the image carries, which the bot locks at another version**: the builder warns, in the log and
+2. Settled (the owner, 2026-12-29: "Warn, as proposed"). **A package the image carries, which the bot locks at
+   another version**: the builder warns, in the log and
    the run's summary, rather than refusing, since the image can change any day without the bot's release, so the
    check can only compare with the list NachOS last wrote. The alternative refuses, which AvocaDOS would fail today on
    numpy and scipy.
