@@ -1209,6 +1209,32 @@ file as it was at `807304c`.
                 tiles more than `api.placement.dynamic` closes ("Not understood yet").
         - **Fewer games for now.** The owner, 2026-12-28: "let's not run quite as many games at the moment. There
           are more changes I would like to make and running so many games slows us down". Four to six a change.
+        - **The owner's review of AvocaDOS #107** (2026-12-29, 39 comments), applied in its twenty-fifth and
+          twenty-sixth commits. What it settles, in the owner's words:
+            - **A plan's settings are the strategy's**: "most of these settings should be part of the strategy
+              object, since they may be different between strategies, instead of the config object (which holds
+              things like thread numbers etc)"; "the reward should be a attribute of the strategy"; "the opening
+              plan should also be a attribute of the strategy". So `BaseStrategy.reward` and `opening_plan`, an
+              opening plan's settings as its own fields, and those of the plans made in game in the strategy's
+              `Parameters`. `config.plan_add_on_hosts_apart_for` stays in the config, since NachOS's `Planner` is
+              built with it before a strategy is chosen: `plan_now` taking it would let it move.
+            - **No fallback to HiGHS where Gurobi cannot start**: "I'm not sure I actually want this safety layer
+              - I think crashing would be OK...?". NachOS still solves a plan too large for the license with HiGHS.
+            - **A missing id is curated in NachOS**, not guarded against in the bot: "should we not just currate
+              missing IDs in NachOS, instead of having this try except here?".
+            - **AGENTS.md stays small**, AvocaDOS's too: "shouldn't the AGENTS.md file remain small and focussed?".
+            - **Shorter names**, and plan code in a folder of its own, `bot/plan`.
+            - **The reward**: no constant for Stimpack ("we have the per unit reward"), the higher levels of
+              infantry weapons and armor ("can we add the higher upgrade levels too? Should these also count per
+              unit?"), no limit of 60 and 20 on the two unit upgrades. Counted per unit at 0.15 a marine for
+              weapons and 0.12 for armor, which are the agent's numbers, not the owner's.
+            - **Found doing it**: the opening plan's program is at the size Gurobi's license takes, 1998 rows of
+              2000 after presolve; weapons and armor per unit were refused at 2007, so the opening plan starts no
+              armory and no second level. And vespene runs behind the plan: +1 weapons, planned at 3:26, started
+              at 3:57 to 4:12 in four games of four. The planner counts a collector's vespene from the start of
+              the interval it has it in, with no walk to the refinery, which the owner asked about ("are we not
+              modelling the delay in moving to the gas building in NachOS?"). Open, and NachOS's to fix.
+            - Eight games: 3 of 4 on the twenty-fifth commit, 4 of 4 on the twenty-sixth.
     - **Proposed to the owner, and not answered yet**:
       - The strategy gives the reward for the game's state.
       - The order: the reward that follows the state, then the third base, and the hand-written strategies last.

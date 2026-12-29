@@ -105,6 +105,10 @@ As of 2026-12-27:
   `api.placement.dynamic`, with nothing new needed of NachOS (`planner-plan.md`).
 - **AvocaDOS #107 solves its plans with Gurobi and plays by an opening plan** for its first 4 minutes, made by the
   game that finds none in its file. Both needed nothing new of NachOS (`planner-plan.md`, Open 26).
+- **The owner reviewed AvocaDOS #107** (2026-12-29); its twenty-fifth and twenty-sixth commits apply the review. Two
+  things it leaves for NachOS (`planner-plan.md`): a plan's vespene comes later in the game than the planner counts
+  it, which no walk to the refinery is modelled for, and `Planner` takes `add_on_hosts_apart_for` only as it is
+  built, so a bot cannot set it for a strategy chosen later.
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no
