@@ -1,0 +1,207 @@
+# A template for NachOS bots: plan
+
+A GitHub template repository that gives a new bot author everything to start a NachOS bot: the folders, a
+`pyproject.toml`, a small bot that plays, a test, and the workflows that test it, play it against the built-in computer,
+build its AI Arena zip on a release and deploy it there. The owner asked for it on 2026-12-29, and asked how to keep it
+from duplicating AvocaDOS, whose release workflow and scripts it would otherwise copy.
+
+This page holds the decisions, what was measured for them, the design, the steps in order and what is still open. Each
+step is a pull request of its own, planned with the owner before it is built.
+
+## Decisions
+
+1. **The shared code lives in NachOS and aiarena-api, and the template holds only what a bot author edits** (proposed
+   2026-12-29; the owner: "Yes, plan it"). AvocaDOS moves onto the same code, so that what the template and AvocaDOS
+   still share is the few lines of workflow that call it. This rules out:
+   - a template that AvocaDOS is synced to with copier: the copies stay copies, AvocaDOS's files have moved far from
+     anything a template would hold, so every update would conflict, and every bot would still keep up its own zip
+     builder;
+   - a package of bot tools apart from NachOS: what the zip must carry follows NachOS's own dependencies (below), so it
+     would have to be released in step with NachOS anyway.
+2. **NachOS builds the ladder zip**, run from the bot's own locked environment. A bot's zip has to carry what the
+   ladder's image lacks, and most of that is NachOS's: `websocket-client`, and semita, compiled. When NachOS takes on
+   another dependency the image lacks, as it took semita, a zip builder copied into each bot stops working with no
+   error until a ladder game crashes. Run from the bot's lock, the builder is always the version of NachOS the bot
+   plays with, and the shared workflow needs no checkout of NachOS to run it.
+3. **aiarena-api uploads the zip, from a command line of its own.** Nothing in the upload is NachOS's: a python-sc2 bot
+   uploads the same way.
+4. **NachOS's shared release workflow does what AvocaDOS's `release.yml` does now**, so every bot gets all of it:
+   - test the release's tag, check the installed version is the tag's and clean, build the zip, attach it to the
+     release;
+   - deploy the newest built release, so that of two published close together the newer one ends up on the ladder;
+   - hold a release published as a pre-release, and deploy only a release version, never one such as `v1.5.0rc1`;
+   - deploy any release by hand, a held one or an older one to go back to, uploading that release's own zip;
+   - deploy in the caller's `aiarena` environment, where an approval can be required, one deploy at a time.
+5. **AvocaDOS keeps what is its own**: the nightly ladder check, the standalone executable, and its games on the
+   private runners through maxnus/sc2-games. The ladder check would suit any bot and may move to NachOS later, as a
+   step of its own.
+
+## What was measured
+
+All on 2026-12-29.
+
+- **The ladder's image** is built from aiarena/aiarena-docker-base, whose latest bot release is `bot-v0.9.0`
+  (2026-05-09). Its `Dockerfile.bot` builds on `python:3.12-slim-bookworm`, and its `uv.lock` locks numpy 2.4.4,
+  scipy 1.17.1, protobuf 7.34.1, loguru 0.7.3, pys2clientprotocol 1.0.2, pandas 2.3.3 and psutil 7.2.2, and neither
+  `websocket-client` nor semita. aiarena/sc2-ai-match-controller's `docker/Dockerfile` builds its bot controller on
+  `aiarena/arenaclient-bot-base:v0.9.0` (its commit 626f99e). That the live ladder runs that image is not checked.
+- **NachOS's own lock is newer than the image** in what both carry: numpy 2.5.2, scipy 1.18.1, protobuf 7.36.0. A bot
+  that locks NachOS's versions tests with packages the ladder does not run, since the zip leaves them out and the
+  image's are imported.
+- **AI Arena takes a zip of at most 50 MB from a free account**, and up to 500 MB at the highest supporter tier
+  (`BOT_ZIP_SIZE_LIMIT_IN_MB_FREE_TIER` and the five after it, in aiarena/aiarena-web's `aiarena/settings/default.py`).
+  numpy and scipy alone would come close to it, so the zip leaves out what the image carries.
+- **uv installs Linux wheels for the ladder's Python on any machine**: `uv pip install --target <folder>
+  --python-platform x86_64-manylinux_2_28 --python-version 3.12 --no-deps sc2nachos==0.11.1 semita==0.2.1
+  websocket-client` (uv 0.12.23) put the three packages in the folder, semita's `_search.abi3.so` among them, 3.2 MB
+  in all. AvocaDOS's `release_helper.py` downloads and unpacks semita's wheel by hand instead, and copies the other two
+  from its own environment.
+- **AvocaDOS tests and builds on Python 3.13** (its `.github/actions/setup`), and the ladder runs 3.12.
+
+## Design
+
+### The zip builder, in NachOS
+
+A module run as a command, `uv run python -m sc2nachos.ladder_zip --name MyBot --out build/ladder`, which builds
+`MyBot_<version>.zip`:
+
+1. builds the bot's own wheel, `uv build --wheel`, so that its build backend decides what the bot's package holds and
+   writes its version into it;
+2. lists the bot's locked dependencies, `uv export --frozen --no-dev --no-emit-project`, with their hashes;
+3. leaves out those the ladder's image carries, read from a list NachOS ships, and warns of each the bot locks at
+   another version than the image's;
+4. installs the rest into a folder, with `--python-platform`, `--python-version 3.12`, `--no-deps` and
+   `--require-hashes`, and the bot's wheel beside them;
+5. adds the bot's `run.py` at the folder's root, and any file `--include` names, drops `bin/` and caches, and zips it;
+6. warns if the zip is larger than the free tier's 50 MB.
+
+The list of what the image carries is written by a tool, `tools/write_ladder_image_packages.py`, from the image's
+`uv.lock` at a release tag, as `tools/write_shipped_game_data.py` writes the game's data. It names the image's
+release, so a warning can say which image it compared with.
+
+NachOS's tests check what is left out and what is warned of, from a made-up lock and image list, with no network. The
+whole build is checked by the release workflow's check (below).
+
+The module needs uv, which every bot made from the template uses, as NachOS's own docs do.
+
+### The upload command, in aiarena-api
+
+`aiarena-api update-bot <bot id> --zip <file> [--description <file>] [--zip-public | --zip-private] [--data-public |
+--data-private] [--data-enabled | --data-disabled]`, reading the token from `AIARENA_API_TOKEN` as `AiArenaClient`
+does, and sending only what it is given, as `update_bot` does. A description file may hold `{VERSION}`, which the
+workflow fills in, as AvocaDOS's `ladder_files/description.md` does now.
+
+### The release workflow, in NachOS
+
+`.github/workflows/ladder-release.yml`, called from a bot's own workflow on a published release and by hand, beside
+`match.yml`:
+
+```yaml
+# .github/workflows/release.yml in a bot's repository
+name: release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to deploy, such as v1.4.5
+        required: true
+
+jobs:
+  ladder:
+    uses: maxnus/NachOS/.github/workflows/ladder-release.yml@v0.12.0
+    permissions:
+      contents: write
+    with:
+      bot-name: MyBot
+      aiarena-bot-id: ${{ vars.AIARENA_BOT_ID }}
+      description: ladder/description.md
+    secrets:
+      aiarena-token: ${{ secrets.AIARENA_API_TOKEN }}
+```
+
+Its inputs say how to install and test the bot (`uv sync --locked` and `uv run pytest` by default), on Python 3.12, and
+which of the bot's flags on AI Arena to set (none by default, leaving them as the author set them on the site). While
+`aiarena-bot-id` is empty, it builds and attaches the zip and skips the deploy with a notice, so a new bot's first
+release gives the zip to create the bot on aiarena.net with.
+
+The workflow's ref and the bot's pinned NachOS are bumped apart, by dependabot's `github-actions` and `uv` updates.
+Since GitHub does not tell a called workflow the ref it was called at, the workflow names the oldest NachOS whose
+builder it can call, and refuses a bot that locks an older one, saying what to bump.
+
+`ladder-release-check.yml` calls it the way a bot would, with `examples/run_game.py` as the bot, as `match-check.yml`
+calls `match.yml`. It builds the zip, then imports the zip's `run.py` inside `aiarena/arenaclient-bot-base`, the
+ladder's own image, which loads every module of the bot without starting a game: the game starts under
+`if __name__ == "__main__"`, and an api is built with no connection. That proves the zip carries what the image lacks, and that NachOS's lower bounds admit the image's
+versions.
+
+### The template
+
+```
+.github/workflows/test.yml       ruff, ruff format, pyright and pytest, on Python 3.12
+.github/workflows/sc2.yml        games against the built-in computer, by NachOS's match.yml
+.github/workflows/release.yml    the call above
+.github/sc2-games.yml            how match.yml plays the bot
+.github/dependabot.yml           uv and github-actions
+src/my_bot/__init__.py           the bot's api, and its extensions
+src/my_bot/...                   a small bot that plays (Open 4)
+tests/test_my_bot.py             a unit test on MadeUpUnits, with no game client
+run.py                           run_from_command_line(api, race=..., name=...)
+ladder/description.md            the bot's page on aiarena.net
+pyproject.toml                   sc2nachos pinned, the version from the git tag, ruff, pyright and pytest
+uv.lock, README.md, LICENSE, .gitignore
+```
+
+Its README is a checklist: make a repository from the template, rename the bot (Open 3), make a release, create the bot
+on aiarena.net with that release's zip, then set `AIARENA_BOT_ID` and the secret `AIARENA_API_TOKEN`, after which a
+release deploys itself.
+
+Its `pyproject.toml` holds the image's versions of what the image carries as `[tool.uv] constraint-dependencies`, so
+that its tests run what the ladder runs, and the builder's warning says when the image has moved on.
+
+### AvocaDOS
+
+Its `release.yml` becomes the call above, with `bot-name: AvocaDOS`, its bot id, its description, and its flags (the
+zip and data private, data enabled). `build_ladder.py`, `deploy_ladder.py` and the zip and upload code of
+`release_helper.py` go; its tournament zip, `build_local.py`, calls the builder too. What `test_ladder_package.py`
+checks moves to NachOS's tests where it is not AvocaDOS's own. Its first release on the shared workflow is checked
+against the zip of its last release, package by package.
+
+## Steps
+
+A pull request each, in this order. Steps 1 and 2 need nothing of each other.
+
+1. **aiarena-api**: the `update-bot` command, its tests on respx as the client's are, and a release.
+2. **NachOS**: the zip builder, the image's list and the tool that writes it, its tests, and a section of
+   `docs/ladder.md`, "Building the ladder zip", which says what goes in and why.
+3. **NachOS**: `ladder-release.yml`, its check, and a section of `docs/github-actions.md`; then a release, a minor one,
+   since it adds a module. Needs step 1 released and step 2 merged.
+4. **The template**, a new repository (Open 1), made a template, once step 3 is released. Its checks: its own CI
+   passes, and a repository made from it plays a game by `sc2.yml` and builds a zip on a release, which skips the
+   deploy.
+5. **AvocaDOS**, once step 3 is released, apart from step 4: its release on the shared workflow, as above, with a plan
+   in AvocaDOS's `docs/plans/`.
+6. **NachOS**: the README sends a new bot author to the template, with step 4 or after it.
+
+## Open
+
+Each to settle with the owner before its step; the recommendation first.
+
+1. **Names**: the repository `maxnus/nachos-bot-template`, public; the module `sc2nachos.ladder_zip`; the workflow
+   `ladder-release.yml`; the command `aiarena-api update-bot`.
+2. **A bot that locks another version than the image of what the image carries**: the builder warns, in the log and
+   the run's summary, rather than refusing, since the image can change any day without the bot's release, so the
+   check can only compare with the list NachOS last wrote. The alternative refuses, which AvocaDOS would fail today on
+   numpy and scipy.
+3. **Renaming the bot in a repository made from the template**: a checklist in its README, three places (the project's
+   name, the package's folder and imports, and `run.py`'s `name`). The alternative is a workflow that renames them on
+   the first push and deletes itself, which commits to the author's repository unasked.
+4. **The starter bot**: a small Terran bot that plays a whole game, trains SCVs that speed mine, builds supply depots
+   and does nothing else, so that the template's games show a bot at work out of the box, and its losses are
+   expected. The alternative is a bot that does nothing, as `examples/run_game.py`, which shows nothing to build on.
+5. **Maps for the template's games**: `match.yml` installs NachOS's own `sc2maps/AIE` when the bot's config names no
+   maps, a change in step 3. The alternative is the config checking NachOS out for its maps, as AvocaDOS's does, at a
+   ref to bump with the pin.
+6. **The template's licence**: MIT-0, so that a bot made from it owes the template nothing.
+7. **Python 3.12 for AvocaDOS's tests**, as the shared workflow tests: AvocaDOS's call, in step 5.
