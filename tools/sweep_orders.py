@@ -4485,41 +4485,40 @@ def _add_on_while_flying(game: _Game) -> list[Trial]:
 
 # --- An add-on whose site a unit stands on
 
-_ADD_ON_HOSTS = (
-    (
-        "barracks",
-        UnitTypeId.BARRACKS,
-        RawAbilityId.Build_TechLab_Barracks,
-        RawAbilityId.Build_Reactor_Barracks,
-        RawAbilityId.Cancel_BarracksAddOn,
-    ),
-    (
-        "factory",
-        UnitTypeId.FACTORY,
-        RawAbilityId.Build_TechLab_Factory,
-        RawAbilityId.Build_Reactor_Factory,
-        RawAbilityId.Cancel_FactoryAddOn,
-    ),
-    (
-        "starport",
-        UnitTypeId.STARPORT,
-        RawAbilityId.Build_TechLab_Starport,
-        RawAbilityId.Build_Reactor_Starport,
-        RawAbilityId.Cancel_StarportAddOn,
-    ),
-)
-_NEUTRAL_OWNER = 0
-
 
 def _add_on_site_held(game: _Game) -> list[Trial]:
     """What a barracks, factory and starport do with an add-on's command while a unit stands where the add-on goes,
     and with the commands that follow once the unit is gone."""
     trials: list[Trial] = []
+    # Each structure with its type, its tech lab's and its reactor's ability, and what cancels its add-on.
+    add_on_hosts = (
+        (
+            "barracks",
+            UnitTypeId.BARRACKS,
+            RawAbilityId.Build_TechLab_Barracks,
+            RawAbilityId.Build_Reactor_Barracks,
+            RawAbilityId.Cancel_BarracksAddOn,
+        ),
+        (
+            "factory",
+            UnitTypeId.FACTORY,
+            RawAbilityId.Build_TechLab_Factory,
+            RawAbilityId.Build_Reactor_Factory,
+            RawAbilityId.Cancel_FactoryAddOn,
+        ),
+        (
+            "starport",
+            UnitTypeId.STARPORT,
+            RawAbilityId.Build_TechLab_Starport,
+            RawAbilityId.Build_Reactor_Starport,
+            RawAbilityId.Cancel_StarportAddOn,
+        ),
+    )
 
     def site_of(host: raw_pb2.Unit) -> Point:
         return Point((host.pos.x + 2.5, host.pos.y - 0.5))
 
-    def commanded(
+    def command_add_on(
         trial: Trial,
         label: str,
         host: raw_pb2.Unit,
@@ -4565,12 +4564,12 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
         commands.append(entry)
         return taken
 
-    def removed(unit: raw_pb2.Unit) -> None:
+    def kill_and_wait_until_gone(unit: raw_pb2.Unit) -> None:
         game.kill([unit])
         game.until(lambda: game.unit(unit.tag) is None, limit=64)
         game.turn(8)
 
-    def sticks(
+    def dropped_for_good(
         host_type: UnitTypeId, first: RawAbilityId, other: RawAbilityId, cancel: RawAbilityId
     ) -> Callable[[Trial], None]:
         def run(trial: Trial) -> None:
@@ -4580,20 +4579,20 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
                 trial.notes["class"] = "not made"
                 return
             (host,), (drone,) = made, drones
-            commanded(trial, "an enemy drone on the site", host, first, cancel, watched=drone)
-            removed(drone)
-            commanded(trial, "the drone gone", host, first, cancel)
+            command_add_on(trial, "an enemy drone on the site", host, first, cancel, watched=drone)
+            kill_and_wait_until_gone(drone)
+            command_add_on(trial, "the drone gone", host, first, cancel)
             game.turn(400)
-            commanded(trial, "400 steps on", host, first, cancel)
-            commanded(trial, "the other kind", host, other, cancel)
-            commanded(trial, "after the other kind, commanded and cancelled", host, first, cancel)
+            command_add_on(trial, "400 steps on", host, first, cancel)
+            command_add_on(trial, "the other kind", host, other, cancel)
+            command_add_on(trial, "after the other kind, commanded and cancelled", host, first, cancel)
 
         return run
 
-    for structure, host_type, tech_lab, reactor, cancel in _ADD_ON_HOSTS:
+    for structure, host_type, tech_lab, reactor, cancel in add_on_hosts:
         for kind, first, other in (("tech lab", tech_lab, reactor), ("reactor", reactor, tech_lab)):
             name = f"a {structure} given a {kind} with an enemy drone on its site, then with it gone"
-            trials.append(game.trial(name, sticks(host_type, first, other, cancel)))
+            trials.append(game.trial(name, dropped_for_good(host_type, first, other, cancel)))
 
     def at_its_own_position(
         host_type: UnitTypeId, first: RawAbilityId, cancel: RawAbilityId, *, blocked: bool
@@ -4605,7 +4604,7 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
                 return
             (host,) = made
             if not blocked:
-                commanded(trial, "at its own position, its site free", host, first, cancel, target=_at(host))
+                command_add_on(trial, "at its own position, its site free", host, first, cancel, target=_at(host))
                 return
             drones = game.create(UnitTypeId.DRONE, site_of(host), owner=game.enemy)
             if not drones:
@@ -4613,9 +4612,9 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
                 return
             (drone,) = drones
             label = "at its own position, an enemy drone on the site"
-            commanded(trial, label, host, first, cancel, target=_at(host), watched=drone)
-            removed(drone)
-            commanded(trial, "with no point, the drone gone", host, first, cancel)
+            command_add_on(trial, label, host, first, cancel, target=_at(host), watched=drone)
+            kill_and_wait_until_gone(drone)
+            command_add_on(trial, "with no point, the drone gone", host, first, cancel)
 
         return run
 
@@ -4629,15 +4628,15 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
                 trial.notes["class"] = "not made"
                 return
             (host,), (drone,) = made, drones
-            commanded(trial, "with no point, an enemy drone on the site", host, first, cancel, watched=drone)
-            removed(drone)
-            commanded(trial, "with no point, the drone gone", host, first, cancel)
-            commanded(trial, "at its own position", host, first, cancel, target=_at(host))
-            commanded(trial, "with no point again", host, first, cancel)
+            command_add_on(trial, "with no point, an enemy drone on the site", host, first, cancel, watched=drone)
+            kill_and_wait_until_gone(drone)
+            command_add_on(trial, "with no point, the drone gone", host, first, cancel)
+            command_add_on(trial, "at its own position", host, first, cancel, target=_at(host))
+            command_add_on(trial, "with no point again", host, first, cancel)
 
         return run
 
-    for structure, host_type, tech_lab, reactor, cancel in _ADD_ON_HOSTS:
+    for structure, host_type, tech_lab, reactor, cancel in add_on_hosts:
         for kind, first in (("tech lab", tech_lab), ("reactor", reactor)):
             name = f"a {structure} given a {kind} at its own position"
             trials.append(game.trial(name, at_its_own_position(host_type, first, cancel, blocked=False)))
@@ -4648,7 +4647,7 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
             name = f"a {structure} that dropped a {kind}, given it at its own position"
             trials.append(game.trial(name, dropped_then_at_its_own_position(host_type, first, cancel)))
 
-    _, barracks_type, tech_lab, reactor, cancel = _ADD_ON_HOSTS[0]
+    _, barracks_type, tech_lab, reactor, cancel = add_on_hosts[0]
 
     def unit_on_the_site(unit_type: UnitTypeId, owner: int, doing: str) -> Callable[[Trial], None]:
         def run(trial: Trial) -> None:
@@ -4671,18 +4670,19 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
                 trial.notes["hold"] = game.order(AbilityId.HOLD_POSITION, [unit])
                 # Stepped past the harness, which observes after every step it takes.
                 game.client.step(4)
-            if commanded(trial, "the unit on the site", host, tech_lab, cancel, each_step=each_step, watched=unit):
+            if command_add_on(trial, "the unit on the site", host, tech_lab, cancel, each_step=each_step, watched=unit):
                 return
-            removed(unit)
-            if not commanded(trial, "the unit gone", host, tech_lab, cancel):
-                commanded(trial, "the other kind", host, reactor, cancel)
+            kill_and_wait_until_gone(unit)
+            if not command_add_on(trial, "the unit gone", host, tech_lab, cancel):
+                command_add_on(trial, "the other kind", host, reactor, cancel)
 
         return run
 
     for unit_name, unit_type, owner, doing in (
         ("an enemy probe", UnitTypeId.PROBE, game.enemy, "idle"),
         ("an enemy overlord", UnitTypeId.OVERLORD, game.enemy, "idle"),
-        ("a neutral drone", UnitTypeId.DRONE, _NEUTRAL_OWNER, "idle"),
+        # Owner 0 is a neutral unit's.
+        ("a neutral drone", UnitTypeId.DRONE, 0, "idle"),
         ("a marine of its own", UnitTypeId.MARINE, game.player, "idle"),
         ("a marine of its own", UnitTypeId.MARINE, game.player, "ordered back onto it every step"),
         ("a marine of its own", UnitTypeId.MARINE, game.player, "holding position"),
@@ -4705,7 +4705,7 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
             (host,), (unit,) = made, units
             site = site_of(host)
             trial.notes["site, the unit's radius"] = [[site.x, site.y], round(unit.radius, 4)]
-            commanded(trial, "the unit near the site", host, tech_lab, cancel, watched=unit)
+            command_add_on(trial, "the unit near the site", host, tech_lab, cancel, watched=unit)
 
         return run
 
@@ -4724,26 +4724,26 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
                 trial.notes["class"] = "not made"
                 return
             (host,), (drone,) = made, drones
-            commanded(trial, "an enemy drone on the site", host, first, cancel, watched=drone)
-            removed(drone)
-            commanded(trial, "the drone gone", host, first, cancel)
+            command_add_on(trial, "an enemy drone on the site", host, first, cancel, watched=drone)
+            kill_and_wait_until_gone(drone)
+            command_add_on(trial, "the drone gone", host, first, cancel)
             land_at = game.spot(game.toward(28), 5) if elsewhere else _at(host)
 
-            def settled(*, flying: bool) -> bool:
+            def has_settled(*, flying: bool) -> bool:
                 now = game.unit(host.tag)
                 return now is None or (now.is_flying == flying and not now.orders)
 
             trial.notes["lift"] = game.order(RawAbilityId.Lift_Barracks, [host])
             game.turn(1)
-            game.until(lambda: settled(flying=True), limit=400)
+            game.until(lambda: has_settled(flying=True), limit=400)
             trial.notes["land"] = game.order(RawAbilityId.Land_Barracks, [host], land_at)
             game.turn(1)
-            game.until(lambda: settled(flying=False), limit=800)
+            game.until(lambda: has_settled(flying=False), limit=800)
             if (now := game.unit(host.tag)) is None:
                 trial.notes["class"] = "the barracks is gone"
                 return
             trial.notes["landed at, flying"] = [[now.pos.x, now.pos.y], now.is_flying]
-            commanded(trial, "lifted and landed", now, first, cancel)
+            command_add_on(trial, "lifted and landed", now, first, cancel)
 
         return run
 

@@ -129,8 +129,8 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
   report the action as carried out. The structure then goes on dropping that add-on's command given with no point: with
   the unit gone, 400 steps on, and once it has lifted and landed, on the same spot or 27 away. The other add-on's
   command is taken, and after it, begun and cancelled, the first one's again. A barracks, a factory and a starport did
-  all of it alike, given a tech lab first and given a reactor first (tool `sweep_orders`, `add-on-site-held`, build
-  75689).
+  all of it alike, given a tech lab first and given a reactor first, but the lifting, which only the barracks was put
+  through (tool `sweep_orders`, `add-on-site-held`, build 75689).
 - The same command aimed at the structure's own position is never dropped in silence. On a free site it is taken. On a
   held one it is answered `Success`, the next observation reports the action error `CantBuildLocationInvalid`, and the
   structure takes the command with no point once the unit is gone. A structure that dropped the command with no point

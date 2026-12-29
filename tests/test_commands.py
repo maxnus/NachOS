@@ -502,11 +502,17 @@ class TestTrainingBuildingAndResearching:
         extractor = drone.build(UnitTypeId.EXTRACTOR, target=geyser)
         tech_lab = barracks.build(UnitTypeId.TECH_LAB_BARRACKS)
         landing_reactor = flying_barracks.build(UnitTypeId.REACTOR_BARRACKS, target=(40.5, 41.5))
+        # Aimed at the structure's own position the game never drops an add-on in silence (in game).
+        reactor_where_it_stands = barracks.build(UnitTypeId.REACTOR_BARRACKS, target=barracks.position)
 
         assert (depot.ability, depot.target) == (AbilityId.SCV_BUILD_SUPPLY_DEPOT, Point((30.0, 31.0)))
         assert (extractor.ability, extractor.target) == (AbilityId.DRONE_MORPH_EXTRACTOR, geyser)
         assert (tech_lab.ability, tech_lab.target) == (AbilityId.BUILD_TECH_LAB, None)
         assert (landing_reactor.ability, landing_reactor.target) == (AbilityId.BUILD_REACTOR, Point((40.5, 41.5)))
+        assert (reactor_where_it_stands.ability, reactor_where_it_stands.target) == (
+            AbilityId.BUILD_REACTOR,
+            barracks.position,
+        )
 
     def test_a_rich_gas_building_is_built_with_its_plain_one_s_ability(self) -> None:
         """The game's tables give each rich one its plain one's creation ability, whose products name the plain one."""

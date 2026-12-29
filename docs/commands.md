@@ -201,7 +201,7 @@ the structure is idle on the ground.
 where the add-on goes, or one of the player's own that the game does not push aside, the game answers `Success`,
 builds nothing and reports no error, and the structure goes on dropping that add-on's command once the site is clear
 (in game, under [production](reference/game-behavior/abilities-and-orders.md#production)). Aimed at the structure's
-own position, `barracks.train(UnitTypeId.TECH_LAB_BARRACKS, target=barracks.position)`, the same command is refused
+own position, `barracks.build(UnitTypeId.TECH_LAB_BARRACKS, target=barracks.position)`, the same command is refused
 with `CantBuildLocationInvalid` while the site is held, and taken once it is clear, by a structure that dropped it
 before too.
 
