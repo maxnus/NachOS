@@ -296,6 +296,13 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
   two minutes, each figure good to about 1.5 s, the most one trip brings. Four sent from a full main to mine a natural
   just built lost 5.8 to 14.0 seconds each, 10.8 on average, against four mining there from the start (in game, the
   mains of all seven maps of the pool, one game each a map and count, build 75689).
+- A game starts with its workers ordered to gather already and counted as their townhall's harvesters, twelve of
+  twelve at step 0, and none has brought anything in: the score counted no minerals collected at step 96, the first
+  5 at step 112, 5.0 s, and 180 by 20 s, on plain gathers (corpus, the three games as Terran), where twelve mining
+  from the first step at the rate above, 2070 in three minutes, bring in 230, 4.3 seconds' mining more. Speed
+  mined, twelve had 60 by 8.6 s and 145 to 150 by 15.0 s, before a thirteenth brought anything in, 3.3 to 3.9
+  seconds' mining less than twelve at 2315 in three minutes from the first step (in game, three games of AvocaDOS,
+  local game, build 75689).
 - A worker on a gather or a return passes through other units, which players call mineral walking: twelve SCVs on
   Pylon's main mined 2070 minerals in three minutes on plain gathers and returns with a marine standing halfway from
   the command center to the nearest field, as many as without it (#201, local game, build 75689). A worker on a move
