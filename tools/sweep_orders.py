@@ -4698,8 +4698,8 @@ def _add_on_site_held(game: _Game) -> list[Trial]:
         ("a supply depot of its own", UnitTypeId.SUPPLY_DEPOT, game.player, "idle"),
     ):
         for aimed_at_its_own_position in (False, True):
-            aimed = " at its own position" if aimed_at_its_own_position else ""
-            name = f"a barracks given a tech lab{aimed} with {unit_name} on its site, {doing}"
+            where_aimed = " at its own position" if aimed_at_its_own_position else ""
+            name = f"a barracks given a tech lab{where_aimed} with {unit_name} on its site, {doing}"
             run = unit_on_the_site(unit_type, owner, doing, aimed_at_its_own_position=aimed_at_its_own_position)
             trials.append(game.trial(name, run))
 

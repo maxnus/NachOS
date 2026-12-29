@@ -1750,7 +1750,6 @@ class TestACommandToSeveralUnits:
         assert _sent(game.flush()) == [(_BUILD_REACTOR.game_id, [1], (12.0, 12.0), True)]
 
     def test_an_add_on_given_a_point_goes_out_aimed_at_that_point(self) -> None:
-        """The structure lifts, lands there and builds it (in game)."""
         game = _costing([ActionResult.SUCCESS])
         game.observe(0, _barracks(1))
 
