@@ -1180,6 +1180,29 @@ file as it was at `807304c`.
             commands, each sent aimed at its structure and answered `Success`, 26 add-ons seen, and on Ley Lines
             the hold acted in a game for the first time, for the computer's SCV at 2:22. Left open: the bot does
             not read `api.action_failures`, so an opening plan's add-on the game gave up is not made again.
+          - **A plan's item the game refuses or gives up is handed out again**, AvocaDOS #107's twenty-second
+            and twenty-third commits, and the hold is taken out. The owner, 2026-12-29, asked whether the hold
+            was still needed on 0.10.7: "I think the retry is better, but should it not also apply to other
+            structures? They can also get blocked by enemies or own units on hold position", then "Yes, build
+            it and also cover the killed SCV".
+              - The plan manager keeps each started item with its command and reads `api.action_failures`
+                every turn; a failure of that command's unit and ability puts the item among the items left
+                again. A structure is watched until it stands at its site, and handed out again when its
+                builder is dead before that, for which the game reports the death alone.
+              - The item waits `config.plan_retry_delay`, 2 seconds, as work no handler is asked for and that
+                counts as not started, so an add-on keeps its barracks meanwhile. The twenty-second commit set
+                it aside instead, which gave the barracks to a marine; my review found it, the twenty-third
+                fixed it.
+              - Ten games: 4 of 6 on the twenty-second, 4 of 4 on the twenty-third with the first win against
+                `cc_first` in a batch (Pylon, 14:06). Seen in a game: a refusal matched 46 times on Ley Lines,
+                and on Pylon a barracks given up 84 loops after its command, as the SCV arrived. Not seen in a
+                game: an add-on given up, and a builder killed on its way; the tests hold both.
+              - **Found by it, and open with the owner**: on Ley Lines the bot sent a starport 26 times and a
+                barracks 20 times to (45.5, 62.5), a site on a neutral unbuildable plate at (45, 61), which the
+                game refuses as the command is sent. AvocaDOS's placement check does not know plates. Before
+                the retry the plan asked for that site once a plan and counted the item started. Whether the
+                plates belong in NachOS's placement or in AvocaDOS is not decided, nor whether a refused site
+                is set aside for a while.
         - **Fewer games for now.** The owner, 2026-12-28: "let's not run quite as many games at the moment. There
           are more changes I would like to make and running so many games slows us down". Four to six a change.
     - **Proposed to the owner, and not answered yet**:

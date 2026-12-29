@@ -98,6 +98,11 @@ As of 2026-12-27:
   given no target goes out aimed at where its structure stands, since with no point the game drops it in silence
   while a unit holds its site, and from then on (#288). A bot changes nothing, and now finds a held site in
   `api.action_failures`. AvocaDOS #107 pins it since its twenty-first commit.
+- **AvocaDOS #107 hands a plan's item out again** when the game refuses or gives up its command, or its builder
+  dies before the structure stands (its twenty-second and twenty-third commits, on the owner's word, 2026-12-29);
+  the add-on hold is gone. Open with the owner: its placement check passes a site on an unbuildable plate, which
+  the game refuses every time (Ley Lines, 46 tries in one game), and whether NachOS's placement should know plates
+  (`planner-plan.md`).
 - **AvocaDOS #107 solves its plans with Gurobi and plays by an opening plan** for its first 4 minutes, made by the
   game that finds none in its file. Both needed nothing new of NachOS (`planner-plan.md`, Open 26).
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
