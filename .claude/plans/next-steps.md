@@ -150,9 +150,11 @@ As of 2026-12-27:
   needed of NachOS (`planner-plan.md`). The opening plan now builds its barracks at 0:36, where it built a command
   center at 0:54 and the barracks at 1:06, then a factory, one starport and medivacs from 3:38, and no engineering
   bay in its 8 minutes. Four games: 4 of 4.
-  - **Open, and AvocaDOS's**: from 4:00 to 7:00 nearly every plan made in game is now too large for Gurobi's
-    size-limited license and solved by HiGHS, unproven in its 3 seconds (67 of 74, where the games before had 1 of
-    72): at 4:00 the bot stands with a factory, a starport and every upgrade but Stimpack still to plan.
+  - From 4:00 to 7:00 nearly every plan made in game was then too large for Gurobi's size-limited license and
+    solved by HiGHS, unproven in its 3 seconds (67 of 74, where the games before had 1 of 72). **Fixed in its commit
+    709c22a by a coarser grid for the plans made in game**, the owner's idea: no interval shorter than 3 seconds,
+    `TimeGrid.doubling(initial_interval_duration=GameTime(steps=68))`, which gives the same plan as the default grid
+    (`planner-plan.md`). Still open: that plan has 1851 of the license's 2000 rows, which is little room.
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no

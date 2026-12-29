@@ -1277,7 +1277,25 @@ file as it was at `807304c`.
               one group and one weight with no requirement costs nothing (the owner asked). A term of a time
               window alone, `start` and `end`, costs nothing either.
             - Four games: 4 of 4. From 4:00 to 7:00, 67 of the 74 plans made in game went to HiGHS for their
-              size, unproven in 3 seconds, where the games before had 1 of 72: open, AvocaDOS's (`next-steps.md`).
+              size, unproven in 3 seconds, where the games before had 1 of 72.
+            - **A plan made in game has no interval shorter than 3 seconds** (AvocaDOS 709c22a,
+              `Parameters.plan_grid`). The owner: "maybe we could make the time grid coarser?", then on a grid with
+              half the default's count of each interval: "You went quite a bit coarser. Is 1.5s actually a good
+              shortest unit or would 3s serve us just as well?", and to compare by one plan, not by games: "there
+              will be a lot of randomness involved". Decided: "Yes let's do 3s as the smallest interval".
+              - One plan from the state the opening plan has at 4:02, 5 minutes ahead. The default grid: 45
+                intervals, 2106 presolved rows, refused by Gurobi, HiGHS unproven after 120 s. 3 s shortest with
+                the default's counts: 37 intervals, 1851 rows, proven in 5.5 s on four threads, and **the same
+                plan**: the same number of everything, each type's first start within 3 s but Concussive Shells
+                (12 s). The opening plan's grid already had 3 s as its shortest.
+              - **Halving the count of each interval changes the plan** (`initial_interval_count=8`, 29 intervals,
+                1334 rows): one engineering bay where the others build two, at +5 s where they build it at +91 s,
+                and 79 marines to 16 marauders where they make 72 to 19. Six games on it had the engineering bay at
+                4:04 to 4:24. With 3 s shortest as well (23 intervals, 1073 rows) the plan is nearer the default's.
+              - Four games on the 3 s grid: no plan of 122 by HiGHS, 91 proven and 31 at their 3 seconds; three
+                won, Ley Lines against the VeryHard Terran lost at 6:50, as one of three was on the halved grid.
+              - Seen on the way: two `TimeGrid`s of the same segments do not compare equal, so AvocaDOS's test
+                compares by identity.
     - **Proposed to the owner, and not answered yet**:
       - The strategy gives the reward for the game's state.
       - The order: the reward that follows the state, then the third base, and the hand-written strategies last.
