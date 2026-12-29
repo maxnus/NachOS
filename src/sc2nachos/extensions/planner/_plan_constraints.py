@@ -224,9 +224,9 @@ class PlanConstraints:
 
     def _constrain_work_starts(self) -> None:
         """Hold the workers that start to mine or to collect in each interval at no fewer than those of each tier rise
-        by: over those of the interval before, or over those of the state, where every SCV that neither collects nor
-        builds mines. A builder back from its structure is one of them, at minerals or vespene alike, and so is the
-        builder of a structure the plan cancels."""
+        by: over those of the interval before, or over those of the state, where every SCV mines that neither collects
+        nor builds nor is among the state's `idle_workers`. A builder back from its structure is one of them,
+        at minerals or vespene alike, and so is the builder of a structure the plan cancels."""
         variables = self._variables
         if not variables.workers.started_mining and not variables.workers.started_collecting:
             return
@@ -234,7 +234,8 @@ class PlanConstraints:
         state = variables.inputs.state
         collecting_now = float(state.vespene_collectors)
         building_now = len(state.worker_builds)
-        mining_now = max(state.units.get(UnitTypeId.SCV, 0) - collecting_now - building_now, 0.0)
+        not_mining_now = collecting_now + building_now + state.idle_workers
+        mining_now = max(state.units.get(UnitTypeId.SCV, 0) - not_mining_now, 0.0)
         self._hold_starts_at_rises(
             variables.workers.collecting,
             variables.workers.started_collecting,

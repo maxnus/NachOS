@@ -490,6 +490,37 @@ class TestEconomy:
             [mined_in_an_interval * intervals for intervals in range(1, 8)]
         )
 
+    @pytest.mark.parametrize(
+        ("idle_workers", "initial_harvest_delay_seconds", "worker_seconds_mined_by_each_interval_s_end"),
+        [
+            (12, 3.0, [0, 12, 36, 60, 84, 108, 132]),
+            (4, 3.0, [16, 36, 60, 84, 108, 132, 156]),
+            (12, 0.0, [24, 48, 72, 96, 120, 144, 168]),
+        ],
+        ids=["all twelve", "four", "no delay"],
+    )
+    def test_a_worker_idle_at_the_plan_s_start_mines_nothing_for_the_initial_harvest_delay(
+        self,
+        idle_workers: int,
+        initial_harvest_delay_seconds: float,
+        worker_seconds_mined_by_each_interval_s_end: list[int],
+    ) -> None:
+        """As above, with some of the state's twelve idle: all mine from the start, and those bring in nothing
+        for 3 seconds, the first 2-second interval and half the second."""
+        plan = make_best_plan(
+            make_game_start_state(idle_workers=idle_workers),
+            Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None),
+            horizon_seconds=14,
+            economy=EconomyModel(initial_harvest_delay=GameTime(seconds=initial_harvest_delay_seconds)),
+        )
+
+        assert start_seconds(plan, UnitTypeId.SCV) == [0.0]
+        mined_in_a_worker_second = EconomyModel().minerals_per_miner_second[0]
+        assert [interval.miners for interval in plan.intervals] == pytest.approx([12.0] * 7)
+        assert [interval.end.resources.minerals for interval in plan.intervals] == pytest.approx(
+            [mined_in_a_worker_second * seconds for seconds in worker_seconds_mined_by_each_interval_s_end]
+        )
+
     def test_a_plan_is_found_where_fewer_scvs_are_left_than_the_state_has_collecting(self) -> None:
         """Six collecting by the state, of three SCVs, one of them building a supply depot, and no field to mine: the
         collectors fall as they must."""

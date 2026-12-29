@@ -1232,6 +1232,24 @@ file as it was at `807304c`.
       starts, as building with it does, so a bot still fails where it chooses the solver and not at its first plan.
     - `Planner.grid` and `StatePlanner.grid` are gone: a plan's intervals say what grid it was made on.
     - It breaks a bot that passes one of the six to a constructor. AvocaDOS #107 does, and takes it with the release.
+28. **A state says how many of its workers are idle** (the owner, 2026-12-29: "build the NachOS fix").
+    AvocaDOS's opening ran 3 to 5 s behind its plan from the first seconds: the plan had 78 minerals collected by
+    0:06 and three games 30 to 35, since a plan took every SCV of its state that neither collects nor builds to be
+    mining, the twelve of a game's start too, which bring in nothing until each has walked to a field, mined and
+    walked back. The owner asked "Does fixing this introduce new variables? Wouldn't reducing the starting minerals
+    down also help?": it adds none, and fewer minerals would have the plan buy its first SCV 3 s late.
+    - `PlannerState.idle_workers`, 0 by default. A plan counts them out of those mining at its start, so each
+      that mines or collects starts to, and pays `initial_harvest_delay` (Open 13), by the variables and rows that
+      charge a moved worker. No variable and no row is new.
+    - `Planner.read_state` says every SCV that neither collects nor builds at a game's first step, and none after
+      it: the game has all twelve on a gather order and counted as harvesters from step 0, so its orders do not tell.
+      A bot says the count of its idle workers or scouts itself.
+    - A plan of 150 s from a game's start has 38 minerals collected by 0:06 and 199 by 0:20 with the twelve idle,
+      for 75 and 236 without; the games had 30 to 35 and 210 speed mined, and 180 by 0:20 on plain gathers.
+    - The name is the owner's (2026-12-29): "Instead of "workers_not_working" we should just call it
+      "idle_workers" throughout this PR". It was `workers_not_working` in #292's first two commits.
+    - A bot changes nothing. AvocaDOS's opening plan is made from a state written by hand, which has to say the
+      twelve, and its file made again, once this is released.
 
 ## Risks
 
