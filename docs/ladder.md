@@ -170,12 +170,15 @@ constraint-dependencies = ["numpy==2.4.4", "scipy==1.17.1", "loguru==0.7.3"]
 
 It warns too of a zip larger than 50 MiB, the most AI Arena takes from a free account.
 
-What the image carries is NachOS's reading of `aiarena/arenaclient-bot-base:v0.9.0`, from its source's lock,
-`LadderImage.shipped()`. Three packages the image installs beside that lock, protobuf, Blizzard's s2clientprotocol and
-torchvision, are left out with no version to compare.
+What the image carries is what NachOS last read in `aiarena/arenaclient-bot-base:v0.9.0` itself,
+`LadderImage.shipped()`: every distribution its Python has installed, at its version. NachOS's own check imports a
+zip's `run.py` in that image.
 
 The build refuses a lock that `pyproject.toml` has moved past: run `uv lock`. A source given as a local path, such as a
 NachOS checkout, is built on the machine that builds the zip, so it must be pure Python, as NachOS is. A package the
 lock takes from an index other than PyPI fails to install, with uv's own message: the image carries torch, the usual
 reason for another index.
 `build_ladder_zip` does the same from Python, and says what it left out and which versions differ.
+
+NachOS's [release workflow](github-actions.md#releasing-to-the-ladder) builds the zip on each GitHub release of the
+bot, and deploys it to AI Arena.

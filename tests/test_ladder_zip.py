@@ -37,10 +37,11 @@ my-helpers @ git+https://github.com/example/my-helpers@0123abcd
 
 
 def made_up_image() -> LadderImage:
-    """An image that carries loguru and numpy at versions it says, and protobuf and tzdata, one at a version it does
-    not say."""
-    packages = {"loguru": "0.7.3", "numpy": "2.4.4", "protobuf": None, "tzdata": "2025.3"}
-    return LadderImage("example/bot-base:v1", "example at v1", "3.12", "x86_64-manylinux_2_36", packages)
+    """An image of Python 3.12 that carries loguru, numpy, protobuf and tzdata."""
+    packages = {"loguru": "0.7.3", "numpy": "2.4.4", "protobuf": "7.36.0", "tzdata": "2025.3"}
+    return LadderImage(
+        "example/bot-base:v1", "example/bot-base@sha256:00ff", "3.12.13", "x86_64-manylinux_2_36", packages
+    )
 
 
 def requirements_on_linux() -> LockedRequirements:
@@ -65,7 +66,7 @@ def builder_with_installed(
 class TestTheShippedImage:
     def test_it_runs_python_3_12_on_bookworm(self) -> None:
         image = LadderImage.shipped()
-        assert image.python_version == "3.12"
+        assert image.python_version.startswith("3.12.")
         assert image.python_platform == "x86_64-manylinux_2_36"
 
     def test_it_carries_what_nachos_needs_but_semita_and_websocket_client(self) -> None:
@@ -80,11 +81,9 @@ class TestTheShippedImage:
         assert sorted(LadderImage.shipped().marker_environment) == sorted(default_environment())
         assert LadderImage.shipped().marker_environment["platform_machine"] == "x86_64"
 
-    def test_what_it_installs_beside_its_lock_has_no_version(self) -> None:
-        packages = LadderImage.shipped().packages
-        assert packages["protobuf"] is None
-        assert packages["s2clientprotocol"] is None
-        assert packages["numpy"] is not None
+    def test_it_was_read_in_the_image_whose_name_it_has(self) -> None:
+        image = LadderImage.shipped()
+        assert image.source.startswith(f"{image.name.split(':')[0]}@sha256:")
 
 
 class TestReadingTheExport:
@@ -176,11 +175,16 @@ class TestWhatTheZipLeavesOut:
         assert requirements.version_differences_from(made_up_image()) == ()
 
     def test_a_version_the_image_differs_in_is_told(self) -> None:
-        """protobuf's version on the image is not known, and loguru's is the bot's; tzdata, though the image carries
-        it at another version, is not installed on Linux."""
+        """loguru's and protobuf's versions on the image are the bot's; tzdata, though the image carries it at another
+        version, is not installed on Linux."""
         assert requirements_on_linux().version_differences_from(made_up_image()) == (
             VersionDifference("numpy", ("2.5.2",), "2.4.4"),
         )
+
+    def test_a_marker_reads_the_whole_python_version(self) -> None:
+        export = "foo==1.0 ; python_full_version >= '3.12.4'\nbar==1.0 ; python_full_version >= '3.12.14'\n"
+        requirements = LockedRequirements.from_export(export, project=PROJECT).installed_on(made_up_image())
+        assert names_of(requirements) == ["foo"]
 
     def test_a_version_the_bot_locks_for_some_platform_is_no_difference(self) -> None:
         export = "numpy==2.2.6 ; python_full_version < '3.11'\nnumpy==2.4.4 ; python_full_version >= '3.11'\n"

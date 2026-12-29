@@ -9,19 +9,16 @@ from sc2nachos.ladder_zip._shared import normalized_distribution_name
 
 @dataclass(frozen=True, slots=True)
 class LadderImage:
-    """The Docker image AI Arena runs a Python bot in, as NachOS last read it: its `name`, the `source` it was read
-    from, its `python_version`, such as `3.12`, the `python_platform` its wheels are built for, as uv names it, and its
-    `packages`.
-
-    `packages` holds the version of each distribution the image carries, by its normalized name, or None for one
-    installed beside the image's lock, at a version the lock does not say.
-    """
+    """The Docker image AI Arena runs a Python bot in, as NachOS last read it in the image itself: its `name`, the
+    `source` it was read from, the image's digest, the whole `python_version` of its Python, such as `3.12.13`, the
+    `python_platform` its wheels are built for, as uv names it, and its `packages`, the version of each distribution
+    its Python has installed, by its normalized name."""
 
     name: str
     source: str
     python_version: str
     python_platform: str
-    packages: Mapping[str, str | None]
+    packages: Mapping[str, str]
 
     @classmethod
     def shipped(cls) -> Self:
@@ -32,8 +29,7 @@ class LadderImage:
     @property
     def marker_environment(self) -> dict[str, str]:
         """What each variable of a requirement's marker reads on the image, for `packaging.markers.Marker.evaluate`.
-        Every variable is given, so that none is read from the machine that builds the zip. The image's Python reads
-        as `python_version` with no patch level, which `python_full_version` compares as `.0`."""
+        Every variable is given, so that none is read from the machine that builds the zip."""
         return {
             "implementation_name": "cpython",
             "implementation_version": self.python_version,
@@ -44,7 +40,7 @@ class LadderImage:
             "platform_system": "Linux",
             "platform_version": "",
             "python_full_version": self.python_version,
-            "python_version": self.python_version,
+            "python_version": ".".join(self.python_version.split(".")[:2]),
             "sys_platform": "linux",
         }
 

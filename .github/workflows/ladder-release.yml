@@ -1,0 +1,363 @@
+name: ladder release
+
+# Builds a bot's zip for the AI Arena ladder and deploys it there: a reusable workflow, called from the bot's own
+# workflow with `uses: maxnus/NachOS/.github/workflows/ladder-release.yml@<ref>`. The jobs run as the calling
+# repository, which grants `contents: write`, for attaching the zip to a release.
+#
+# - On a published release it installs the bot at the release's tag on the ladder's Python, tests it, builds its zip
+#   with the bot's own locked NachOS, `sc2nachos.ladder_zip`, checks that the zip's version is the tag's, and attaches
+#   the zip to the release. Then it deploys the latest release: this one, unless a newer one was built meanwhile. A
+#   release published as a pre-release is held: built, but not deployed.
+# - Given a `tag`, as a run by hand is, it deploys the zip attached to that release: a held one, or an older one to go
+#   back to. Every deploy uploads a release's own zip, built once, so going back puts on the ladder the very zip that
+#   played there before.
+# - On any other event, such as a pull request, it builds the zip of the commit, keeps it as the run's `ladder-zip`
+#   artifact, and deploys nothing.
+#
+# Only a release version such as v1.4.0 deploys, never one such as v1.5.0rc1, and only while `aiarena-bot-id` is set:
+# without it a new bot's first release gives the zip to create the bot with on aiarena.net. A deploy runs in the
+# caller's `aiarena` environment, where an approval can be required, one deploy a bot at a time, with the AI Arena
+# token the caller passes as `aiarena-token`.
+on:
+  workflow_call:
+    inputs:
+      bot-name:
+        description: The bot's name, which names its zip, <bot-name>_<version>.zip, such as MyBot
+        type: string
+        required: true
+      tag:
+        description: The release to deploy, such as v1.4.5 (empty = the release published, or none)
+        type: string
+        default: ''
+      aiarena-bot-id:
+        description: The bot's id on aiarena.net, as in aiarena.net/bots/<id>/ (empty = deploy nothing)
+        type: string
+        default: ''
+      run:
+        description: The bot's game script, which the zip holds as run.py
+        type: string
+        default: run.py
+      include:
+        description: Files and folders of the bot's repository to put in the zip at their places, one a line
+        type: string
+        default: ''
+      install:
+        description: How to install the bot and what its tests need
+        type: string
+        default: uv sync --locked
+      test:
+        description: How to test the bot (empty = no tests)
+        type: string
+        default: uv run pytest
+      description:
+        description: >-
+          A Markdown file of the bot's repository, the text of its page on aiarena.net, where {VERSION} reads as the
+          version deployed (empty = leave the page as it is)
+        type: string
+        default: ''
+      zip-public:
+        description: Whether anyone may download the bot's zip on aiarena.net, true or false (empty = leave it)
+        type: string
+        default: ''
+      data-public:
+        description: Whether anyone may download the bot's data on aiarena.net, true or false (empty = leave it)
+        type: string
+        default: ''
+      data-enabled:
+        description: Whether the bot reads and writes its data folder on the ladder, true or false (empty = leave it)
+        type: string
+        default: ''
+    secrets:
+      aiarena-token:
+        description: An AI Arena API token of the bot's author, for the deploy
+        required: false
+    outputs:
+      zip:
+        description: The file name of the zip built, also the `ladder-zip` artifact (empty where none was built)
+        value: ${{ jobs.build.outputs.zip }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      build: ${{ steps.check.outputs.build }}
+      deploy: ${{ steps.check.outputs.deploy }}
+    steps:
+      - name: Check the inputs and decide what to do
+        id: check
+        env:
+          RELEASED: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+          PRERELEASE: ${{ github.event.release.prerelease || false }}
+          REQUESTED: ${{ inputs.tag }}
+          BOT_NAME: ${{ inputs.bot-name }}
+          BOT_ID: ${{ inputs.aiarena-bot-id }}
+          ZIP_PUBLIC: ${{ inputs.zip-public }}
+          DATA_PUBLIC: ${{ inputs.data-public }}
+          DATA_ENABLED: ${{ inputs.data-enabled }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ $BOT_NAME =~ ^[A-Za-z0-9_.-]+$ ]] || fail "bot-name '$BOT_NAME' is not a name such as MyBot"
+          [[ $BOT_ID =~ ^[0-9]*$ ]] || fail "aiarena-bot-id '$BOT_ID' is not the number in aiarena.net/bots/<id>/"
+          for flag in "$ZIP_PUBLIC" "$DATA_PUBLIC" "$DATA_ENABLED"; do
+            [[ $flag =~ ^(true|false)?$ ]] || fail "'$flag' is neither true nor false, for zip-public, data-public or data-enabled"
+          done
+          tag=${RELEASED:-$REQUESTED}
+          if [[ -n $tag && ! $tag =~ ^v[A-Za-z0-9._+-]+$ ]]; then
+            fail "'$tag' is not a release tag such as v1.4.5"
+          fi
+          build=false
+          deploy=false
+          if [[ -n $RELEASED ]]; then
+            build=true
+            if [[ -z $BOT_ID ]]; then
+              echo "::notice::$tag is built and its zip attached, but not deployed: create the bot on aiarena.net with the zip, and pass its id as aiarena-bot-id"
+            elif [[ $PRERELEASE == true ]]; then
+              echo "::notice::$tag is a pre-release, so it is held: built and attached, but not deployed. Deploy it by hand with its tag."
+            else
+              deploy=true
+            fi
+          elif [[ -n $tag ]]; then
+            [[ -n $BOT_ID ]] || fail "deploying $tag needs aiarena-bot-id, the bot's id on aiarena.net"
+            deploy=true
+          else
+            build=true
+          fi
+          {
+            echo "tag=$tag"
+            echo "build=$build"
+            echo "deploy=$deploy"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      zip: ${{ steps.zip.outputs.zip }}
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      BOT_NAME: ${{ inputs.bot-name }}
+      # The ladder's Python, which the bot's tests run on too; the bot's NachOS is checked to ship the same. Every uv
+      # command holds to uv.lock: one relocked makes the checkout dirty, and a dirty checkout builds a version other
+      # than the tag's, such as 1.4.5.dev0+g1a2b3c4.d20260101, which the tag check refuses.
+      UV_PYTHON: "3.12"
+      UV_LOCKED: "1"
+    steps:
+      # Full history and its tags, for a version read from the tag, as hatch-vcs reads it.
+      - name: Check out the bot
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install
+        env:
+          INSTALL: ${{ inputs.install }}
+        run: bash -c "$INSTALL"
+
+      # GitHub does not tell a called workflow the ref it was called at, so the bot's locked NachOS, which builds the
+      # zip, may be older than this workflow: it names the oldest it can build with.
+      - name: Check the bot's NachOS
+        env:
+          OLDEST_NACHOS: 0.12.0
+        run: |
+          uv run python - <<'EOF'
+          import importlib.util
+          import os
+          import sys
+          from importlib.metadata import PackageNotFoundError, version
+
+          oldest = os.environ["OLDEST_NACHOS"]
+          try:
+              installed = version("sc2nachos")
+          except PackageNotFoundError:
+              print("::error::The bot does not install sc2nachos, which builds its zip")
+              sys.exit(1)
+          if importlib.util.find_spec("sc2nachos.ladder_zip") is None:
+              print(f"::error::The bot locks sc2nachos {installed}, older than the {oldest} this workflow builds with: bump it")
+              sys.exit(1)
+
+          from packaging.version import Version
+
+          from sc2nachos.ladder_zip import LadderImage
+
+          # A dev version is a checkout of NachOS, which this workflow takes as it is.
+          if Version(installed) < Version(oldest) and not Version(installed).is_devrelease:
+              print(f"::error::The bot locks sc2nachos {installed}, older than the {oldest} this workflow builds with: bump it")
+              sys.exit(1)
+          image = LadderImage.shipped()
+          running = f"{sys.version_info.major}.{sys.version_info.minor}"
+          if ".".join(image.python_version.split(".")[:2]) != running:
+              print(f"::error::The bot runs on Python {running}, but sc2nachos {installed} says the ladder runs {image.python_version}: call this workflow at the ref of that NachOS")
+              sys.exit(1)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write(f"Built with sc2nachos {installed}, for {image.name} on Python {image.python_version}\n\n")
+          EOF
+
+      - name: Test
+        if: inputs.test != ''
+        env:
+          TEST: ${{ inputs.test }}
+        run: bash -c "$TEST"
+
+      - name: Build the zip
+        id: zip
+        env:
+          RUN: ${{ inputs.run }}
+          INCLUDE: ${{ inputs.include }}
+        run: |
+          uv run python - <<'EOF'
+          import os
+          import sys
+
+          from sc2nachos.ladder_zip import LadderZipError, build_ladder_zip
+
+          include = [line.strip() for line in os.environ["INCLUDE"].splitlines() if line.strip()]
+          try:
+              ladder_zip = build_ladder_zip(
+                  os.environ["BOT_NAME"], run_script=os.environ["RUN"], include=include, out_directory="build/ladder"
+              )
+          except (FileNotFoundError, ValueError, LadderZipError) as error:
+              print(f"::error::{error}")
+              sys.exit(1)
+          size = ladder_zip.path.stat().st_size
+          lines = [f"### {ladder_zip.path.name}", ""]
+          lines.append(f"{size / 2**20:.1f} MiB, leaving out {len(ladder_zip.left_out)} packages the image carries.")
+          if size > 50 * 1024 * 1024:
+              print(f"::warning::{ladder_zip.path.name} is more than the 50 MiB AI Arena takes from a free account")
+          if ladder_zip.version_differences:
+              lines += ["", "The bot locks another version than the ladder imports:", ""]
+          for difference in ladder_zip.version_differences:
+              print(f"::warning::{difference}")
+              lines.append(f"- {difference}")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("\n".join(lines) + "\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"zip={ladder_zip.path.name}\n")
+          EOF
+
+      # The bot's version is the zip's, as its build gave it: a tag it does not read as it is, or a checkout changed
+      # since the tag, gives another name.
+      - name: Check the zip's version is the tag's
+        if: github.event_name == 'release'
+        env:
+          ZIP: ${{ steps.zip.outputs.zip }}
+        run: |
+          expected="${BOT_NAME}_${TAG#v}.zip"
+          if [[ $ZIP != "$expected" ]]; then
+            echo "::error::The tag $TAG built $ZIP rather than $expected. Name the tag v and the bot's version, as v1.4.5."
+            exit 1
+          fi
+
+      - name: Attach the zip to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: ${{ steps.zip.outputs.zip }}
+        run: gh release upload "$TAG" "build/ladder/$ZIP" --repo "$GITHUB_REPOSITORY"
+
+      - name: Keep the zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: ladder-zip
+          path: build/ladder/${{ steps.zip.outputs.zip }}
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: [prepare, build]
+    # A deploy by hand has no build to wait for, its release's zip being attached already.
+    if: ${{ !cancelled() && needs.prepare.outputs.deploy == 'true' && needs.build.result != 'failure' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: aiarena
+      url: https://aiarena.net/bots/${{ inputs.aiarena-bot-id }}/
+    # Two uploads to one bot must not interleave. Of the deploys waiting for one, GitHub runs only the last requested.
+    concurrency:
+      group: aiarena-bot-${{ inputs.aiarena-bot-id }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      BOT_NAME: ${{ inputs.bot-name }}
+      BOT_ID: ${{ inputs.aiarena-bot-id }}
+    steps:
+      # The deploys run in the order their builds finish, not the order their releases were published, and of the
+      # deploys waiting GitHub cancels all but the last. So a release's deploy takes the latest release once that
+      # one's zip is attached, and its own until then: of two releases published close together, the newer one ends
+      # up on the ladder, whichever deploy runs last. A deploy by hand takes the release it names.
+      - name: Pick the release to deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ needs.prepare.outputs.tag }}
+        run: |
+          tag=$REQUESTED
+          if [[ $GITHUB_EVENT_NAME == release ]]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")
+            latest_tag=$(jq -r .tag_name <<< "$latest")
+            latest_zip="${BOT_NAME}_${latest_tag#v}.zip"
+            if [[ $latest_tag != "$tag" ]] && jq -e --arg zip "$latest_zip" 'any(.assets[]; .name == $zip)' <<< "$latest" > /dev/null; then
+              echo "::notice::$latest_tag is the latest release, and built, so it is deployed in place of $tag"
+              tag=$latest_tag
+            fi
+          fi
+          # A version as PyPI writes it, as the build checked the tag's is, has an a, b, rc or dev part only where it
+          # is a pre-release or a dev version, and a + only where it is a local one.
+          if [[ ${tag#v} =~ (a|b|rc|\.dev)[0-9]+|\+ ]]; then
+            echo "::error::$tag is not a release version such as v1.4.0, so it is not deployed"
+            exit 1
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "ZIP=${BOT_NAME}_${tag#v}.zip" >> "$GITHUB_ENV"
+
+      - name: Download the release's zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --pattern "$ZIP" --dir build/ladder --repo "$GITHUB_REPOSITORY"
+
+      # The page's text is the checkout's: the release's tag, or by hand the branch the workflow runs from.
+      - name: Check out the bot's description
+        if: inputs.description != ''
+        uses: actions/checkout@v7
+        with:
+          path: bot
+          sparse-checkout: ${{ inputs.description }}
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Deploy to aiarena.net
+        env:
+          AIARENA_API_TOKEN: ${{ secrets.aiarena-token }}
+          DESCRIPTION: ${{ inputs.description }}
+          ZIP_PUBLIC: ${{ inputs.zip-public }}
+          DATA_PUBLIC: ${{ inputs.data-public }}
+          DATA_ENABLED: ${{ inputs.data-enabled }}
+        run: |
+          arguments=(update-bot "$BOT_ID" --zip "build/ladder/$ZIP")
+          if [[ -n $DESCRIPTION ]]; then
+            text=$(< "bot/$DESCRIPTION")
+            printf '%s\n' "${text//\{VERSION\}/${TAG#v}}" > build/description.md
+            arguments+=(--description build/description.md)
+          fi
+          add_setting() {
+            case $1 in
+              true) arguments+=("--$2") ;;
+              false) arguments+=("--$3") ;;
+            esac
+          }
+          add_setting "$ZIP_PUBLIC" zip-public zip-private
+          add_setting "$DATA_PUBLIC" data-public data-private
+          add_setting "$DATA_ENABLED" data-enabled data-disabled
+          uvx aiarena-api@0.2.0 "${arguments[@]}"
+          echo "Deployed $TAG to [aiarena.net/bots/$BOT_ID](https://aiarena.net/bots/$BOT_ID/)" >> "$GITHUB_STEP_SUMMARY"

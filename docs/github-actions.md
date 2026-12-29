@@ -1,11 +1,13 @@
 # Running StarCraft II on GitHub Actions
 
-NachOS ships two pieces a bot repository can use to play StarCraft II in its own GitHub Actions:
+NachOS ships three pieces a bot repository can use in its own GitHub Actions:
 
 - **`match.yml`**, a reusable workflow that plays your bot against the built-in AI and reports how it went: a few
   lines of YAML in your repository, games on GitHub's runners or on your own machines.
 - **`setup-sc2`**, the action under it, which provides the Linux StarCraft II 4.10 client (build 75689, the one the
   ladder plays) and your maps. Use it directly for anything else that needs the game, such as tests or sweeps.
+- **`ladder-release.yml`**, a reusable workflow that builds your bot's zip for AI Arena on a GitHub release and
+  deploys it there.
 
 ## Playing matches
 
@@ -193,6 +195,79 @@ jobs:
 It sets `SC2PATH`, which NachOS's `Installation.find` and python-sc2 both read. Its outputs are `path`, `build` (e.g.
 `Base75689`) and `source` (`installed`, `cache` or `download`). NachOS's own [`sc2.yml`](../.github/workflows/sc2.yml)
 runs its sweep tools this way.
+
+## Releasing to the ladder
+
+**`ladder-release.yml`** builds your bot's zip for AI Arena on every GitHub release and deploys it there. It builds
+with [`sc2nachos.ladder_zip`](ladder.md#building-the-ladder-zip), from the NachOS your bot locks. One workflow in your
+bot repository:
+
+```yaml
+# .github/workflows/release.yml
+name: release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to deploy, such as v1.4.5
+        required: true
+
+jobs:
+  ladder:
+    permissions:
+      contents: write          # to attach the zip to the release
+    uses: maxnus/NachOS/.github/workflows/ladder-release.yml@v0.12.0
+    with:
+      tag: ${{ inputs.tag }}   # empty on a release, which builds and deploys itself
+      bot-name: MyBot
+      aiarena-bot-id: ${{ vars.AIARENA_BOT_ID }}
+      description: ladder/description.md
+    secrets:
+      aiarena-token: ${{ secrets.AIARENA_API_TOKEN }}
+```
+
+- **A published release** is installed at its tag, tested on Python 3.12, the ladder's, and built as
+  `MyBot_<version>.zip`, which is attached to the release. Its tag must be `v` and the bot's version, as `v1.4.5`:
+  a zip of another version is refused. Then the latest release is deployed: this one, unless a newer one was built
+  meanwhile, so that of two releases published close together the newer one ends up on the ladder.
+- **A pre-release** is held: built and attached, but not deployed.
+- **A run by hand**, `gh workflow run release.yml -f tag=v1.4.5`, deploys the zip attached to that release: a held
+  one, or an older one to go back to, which puts on the ladder the very zip that played there before.
+- **Any other event**, such as a pull request, builds the zip and keeps it as the run's `ladder-zip` artifact,
+  deploying nothing.
+
+Only a release version deploys, never one such as `v1.5.0rc1`. The run's summary says which NachOS built the zip,
+its size, and each package the bot locks at another version than the ladder's image carries.
+
+To set it up:
+
+1. Publish a first release with no `AIARENA_BOT_ID` yet: it builds and attaches the zip, and deploys nothing. Create
+   the bot on aiarena.net with that zip.
+2. Set the bot's id, the number in `aiarena.net/bots/<id>/`, as the repository's variable `AIARENA_BOT_ID`, and an
+   API token of your AI Arena account as its secret `AIARENA_API_TOKEN`.
+3. Optionally, make an environment named `aiarena` and require a reviewer in it, to approve each deploy. Deploys run
+   in it, one at a time.
+
+| Input | Default | |
+|---|---|---|
+| `bot-name` | required | names the zip, `<bot-name>_<version>.zip` |
+| `tag` | empty | the release to deploy; empty on a release, which deploys itself |
+| `aiarena-bot-id` | empty | the bot's id on aiarena.net; empty deploys nothing |
+| `run` | `run.py` | the game script, which the zip holds as `run.py` |
+| `include` | empty | files and folders to put in the zip at their places, one a line |
+| `install` | `uv sync --locked` | how to install the bot and what its tests need |
+| `test` | `uv run pytest` | how to test it; empty runs no tests |
+| `description` | empty | a Markdown file, the text of the bot's page on aiarena.net, where `{VERSION}` reads as the version deployed; empty leaves the page as it is |
+| `zip-public`, `data-public`, `data-enabled` | empty | `true` or `false` sets the bot's setting on aiarena.net; empty leaves it as it is |
+
+Its output `zip` is the zip's file name. The bot's tests run on the ladder's Python, so its `requires-python` must
+admit 3.12.
+
+The workflow's ref and the NachOS your bot locks are bumped apart, as dependabot's `github-actions` and `uv` updates
+do. The zip is built by the bot's NachOS, so the workflow names the oldest it can build with, 0.12.0, and refuses an
+older one, saying to bump it.
 
 ## Limits
 

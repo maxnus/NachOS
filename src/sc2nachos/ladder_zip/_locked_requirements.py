@@ -92,17 +92,15 @@ class LockedRequirements:
         )
 
     def version_differences_from(self, image: LadderImage) -> tuple[VersionDifference, ...]:
-        """Each distribution `image` carries at a version none of these pins. One the image carries at a version its
-        lock does not say differs in nothing."""
+        """Each distribution `image` carries at a version none of these pins."""
         locked_versions: dict[str, list[str]] = {}
         for requirement in self.carried_by(image).requirements:
             if requirement.name is not None and requirement.version is not None:
                 locked_versions.setdefault(requirement.name, []).append(requirement.version)
         differences = []
         for name, versions in locked_versions.items():
-            image_version = image.packages[name]
-            if image_version is not None and image_version not in versions:
-                differences.append(VersionDifference(name, tuple(versions), image_version))
+            if image.packages[name] not in versions:
+                differences.append(VersionDifference(name, tuple(versions), image.packages[name]))
         return tuple(differences)
 
 
