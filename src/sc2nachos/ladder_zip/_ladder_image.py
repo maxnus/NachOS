@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from importlib import resources
 from typing import Self
 
-from sc2nachos.ladder_zip._distribution_names import normalized_distribution_name
+from sc2nachos.ladder_zip._shared import normalized_distribution_name
 
 
 @dataclass(frozen=True, slots=True)

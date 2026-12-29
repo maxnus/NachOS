@@ -7,9 +7,8 @@ from urllib.request import url2pathname
 
 from packaging.markers import Marker
 
-from sc2nachos.ladder_zip._distribution_names import normalized_distribution_name
-from sc2nachos.ladder_zip._errors import LadderZipError
 from sc2nachos.ladder_zip._ladder_image import LadderImage
+from sc2nachos.ladder_zip._shared import LadderZipError, normalized_distribution_name
 
 
 @dataclass(frozen=True, slots=True)

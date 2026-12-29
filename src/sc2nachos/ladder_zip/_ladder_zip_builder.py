@@ -4,9 +4,9 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from sc2nachos.ladder_zip._errors import LadderZipError
 from sc2nachos.ladder_zip._ladder_image import LadderImage
 from sc2nachos.ladder_zip._locked_requirements import LockedRequirements
+from sc2nachos.ladder_zip._shared import LadderZipError
 
 
 @dataclass(frozen=True, slots=True)

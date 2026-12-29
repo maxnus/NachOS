@@ -8,7 +8,7 @@ import pytest
 from packaging.markers import default_environment
 
 from sc2nachos.ladder_zip import LadderImage, LadderZipError, VersionDifference, build_ladder_zip
-from sc2nachos.ladder_zip._command_line import main
+from sc2nachos.ladder_zip.__main__ import main
 from sc2nachos.ladder_zip._ladder_zip_builder import LadderZipBuilder
 from sc2nachos.ladder_zip._locked_requirements import LockedRequirement, LockedRequirements
 
