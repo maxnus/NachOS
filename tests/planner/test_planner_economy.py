@@ -491,7 +491,7 @@ class TestEconomy:
         )
 
     @pytest.mark.parametrize(
-        ("workers_not_working", "initial_harvest_delay_seconds", "worker_seconds_mined_by_each_interval_s_end"),
+        ("idle_workers", "initial_harvest_delay_seconds", "worker_seconds_mined_by_each_interval_s_end"),
         [
             (12, 3.0, [0, 12, 36, 60, 84, 108, 132]),
             (4, 3.0, [16, 36, 60, 84, 108, 132, 156]),
@@ -499,16 +499,16 @@ class TestEconomy:
         ],
         ids=["all twelve", "four", "no delay"],
     )
-    def test_a_worker_not_working_at_the_plan_s_start_mines_nothing_for_the_initial_harvest_delay(
+    def test_a_worker_idle_at_the_plan_s_start_mines_nothing_for_the_initial_harvest_delay(
         self,
-        workers_not_working: int,
+        idle_workers: int,
         initial_harvest_delay_seconds: float,
         worker_seconds_mined_by_each_interval_s_end: list[int],
     ) -> None:
-        """As above, with some of the state's twelve not working: all mine from the start, and those bring in nothing
+        """As above, with some of the state's twelve idle: all mine from the start, and those bring in nothing
         for 3 seconds, the first 2-second interval and half the second."""
         plan = make_best_plan(
-            make_game_start_state(workers_not_working=workers_not_working),
+            make_game_start_state(idle_workers=idle_workers),
             Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None),
             horizon_seconds=14,
             economy=EconomyModel(initial_harvest_delay=GameTime(seconds=initial_harvest_delay_seconds)),

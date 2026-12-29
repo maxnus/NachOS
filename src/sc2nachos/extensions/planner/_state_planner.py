@@ -342,7 +342,7 @@ class StatePlanner:
             supply_used=max(supply_used, 0.0),
             supply_cap=supply_cap,
             vespene_collectors=min(state.vespene_collectors, units.get(UnitTypeId.SCV, 0)),
-            workers_not_working=min(state.workers_not_working, units.get(UnitTypeId.SCV, 0)),
+            idle_workers=min(state.idle_workers, units.get(UnitTypeId.SCV, 0)),
             orbital_command_energies=energies,
             mule_times_left=tuple(sorted(state.mule_times_left, reverse=True)[:mules_left]),
         )

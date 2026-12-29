@@ -16,14 +16,14 @@ class TestPlannerState:
         with pytest.raises(ValueError, match=f"energy of {len(energies)} orbital commands, but units counts 2"):
             make_game_start_state(units={UnitTypeId.ORBITAL_COMMAND: 2}, orbital_command_energies=energies)
 
-    def test_a_state_with_a_negative_number_of_workers_not_working_raises(self) -> None:
-        with pytest.raises(ValueError, match="workers_not_working must not be negative, not -1"):
-            make_game_start_state(workers_not_working=-1)
+    def test_a_state_with_a_negative_number_of_idle_workers_raises(self) -> None:
+        with pytest.raises(ValueError, match="idle_workers must not be negative, not -1"):
+            make_game_start_state(idle_workers=-1)
 
-    def test_scvs_expected_lost_leave_no_more_workers_not_working_than_scvs(self) -> None:
-        state = make_game_start_state(workers_not_working=12)
-        assert without_expected_losses(state, {UnitTypeId.SCV: 2}).workers_not_working == 10
-        assert without_expected_losses(state, {UnitTypeId.COMMAND_CENTER: 1}).workers_not_working == 12
+    def test_scvs_expected_lost_leave_no_more_idle_workers_than_scvs(self) -> None:
+        state = make_game_start_state(idle_workers=12)
+        assert without_expected_losses(state, {UnitTypeId.SCV: 2}).idle_workers == 10
+        assert without_expected_losses(state, {UnitTypeId.COMMAND_CENTER: 1}).idle_workers == 12
 
     def test_a_state_that_does_not_say_the_energy_of_its_orbital_commands_is_taken(self) -> None:
         assert make_game_start_state(units={UnitTypeId.ORBITAL_COMMAND: 2}).orbital_command_energies is None

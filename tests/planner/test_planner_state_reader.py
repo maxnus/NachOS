@@ -185,17 +185,17 @@ class TestPlannerStateReader:
 
         assert state.vespene_collectors == 3
 
-    def test_it_reads_every_scv_that_neither_collects_nor_builds_as_not_working_at_the_game_s_first_step_alone(
+    def test_it_reads_every_scv_that_neither_collects_nor_builds_as_idle_at_the_game_s_first_step_alone(
         self,
     ) -> None:
-        """Twelve SCVs, three of them at the refinery and one on its way to build a supply depot: eight are not
-        working at step 0, and none a step later, by when the game tells nothing of it."""
+        """Twelve SCVs, three of them at the refinery and one on its way to build a supply depot: eight are idle at
+        step 0, and none a step later, by when the game tells nothing of it."""
         at_the_first_step, a_step_later = _states_of(make_main_base_observation(0), make_main_base_observation(1))
 
         assert (at_the_first_step.units[UnitTypeId.SCV], at_the_first_step.vespene_collectors) == (12, 3)
         assert [build.unit_type for build in at_the_first_step.worker_builds] == [UnitTypeId.SUPPLY_DEPOT]
-        assert at_the_first_step.workers_not_working == 8
-        assert a_step_later.workers_not_working == 0
+        assert at_the_first_step.idle_workers == 8
+        assert a_step_later.idle_workers == 0
 
     def test_a_refinery_an_scv_walks_to_build_takes_its_geyser(self) -> None:
         observation = make_main_base_observation(0)
