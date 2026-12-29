@@ -124,6 +124,25 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
 - A barracks stays busy one step longer than its add-on takes: in the observation where the tech lab or reactor
   first reads finished, the barracks still shows the order that built it, is offered no train, and refuses a marine
   `NotSupported`. A step later it takes one (tool `sweep_orders`).
+- An add-on given with no point while a unit the game does not move aside stands where it goes is answered `Success`,
+  charges nothing and builds nothing: the structure shows no order, no action error follows, and the game does not
+  report the action as carried out. The structure then goes on dropping that add-on's command given with no point: with
+  the unit gone, 400 steps on, and once it has lifted and landed, on the same spot or 27 away. The other add-on's
+  command is taken, and after it, begun and cancelled, the first one's again. A barracks, a factory and a starport did
+  all of it alike, given a tech lab first and given a reactor first (tool `sweep_orders`, `add-on-site-held`, build
+  75689).
+- The same command aimed at the structure's own position is never dropped in silence. On a free site it is taken. On a
+  held one it is answered `Success`, the next observation reports the action error `CantBuildLocationInvalid`, and the
+  structure takes the command with no point once the unit is gone. A structure that dropped the command with no point
+  takes it aimed at its own position, and drops it with no point afterwards all the same (tool `sweep_orders`,
+  `add-on-site-held`).
+- What holds an add-on's site is an enemy unit on the ground, a drone or a probe, and what of the player's own the game
+  does not push aside: a sieged tank, a burrowed widow mine, a supply depot, and a marine or an SCV holding position,
+  which shows the order `HoldPosition_Hold`. An overlord over the site, a neutral drone on it and a marine of the
+  player's own, idle or ordered back onto it every step, hold nothing: the structure shows the add-on's order in the
+  next observation. The site is 2 by 2. An enemy drone, of radius 0.375, held it with its center up to 1.22 from the
+  site's center, right of it, above it and below, and not from 1.28; an infestor, of radius 0.625, up to 1.40 and not
+  from 1.48 (tool `sweep_orders`, `add-on-site-held`).
 - Every non-producing ability a producing structure is offered leaves what it is making alone, at its progress.
   Each was given to a structure part way through a train or a research, and the structure carried on: the rally of a
   barracks, factory, starport, robotics facility, stargate, nexus, command center, orbital command, planetary

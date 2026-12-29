@@ -25,6 +25,11 @@ test turns a cheat on: several change more than their name says.
   ones included. It only ever adds ids, so an id still unoffered under it is still dead: a hydralisk is offered every
   race's `BurrowDown` (#23, #28). Under it a barracks without an add-on trains two marines at once, so
   `tools/sweep_orders.py` reads training without it and builds what an order needs instead (tool `sweep_orders`).
+- **Under `control_enemy` the game refuses what it otherwise drops in silence.** An add-on given with no point while an
+  enemy unit stands where it goes is reported `CantBuildLocationInvalid`, and the structure takes the command once the
+  unit is gone, where without the cheat no error follows and the structure goes on dropping it
+  ([production](abilities-and-orders.md#production)). A site held by one of the player's own units reads the same
+  with the cheat and without (tool `sweep_orders`, `add-on-site-held-control-enemy`, build 75689).
 - **`upgrade` grants upgrades of every race**, more each time it is sent: 55 the first time, researches and the first
   level of each weapon, armor and shield, and the 15 second levels the next time. It grants campaign upgrades as well as
   the ladder's, so campaign ids show up in what a unit is offered (#23, #28; tool `sweep_requests`, build 75689).
