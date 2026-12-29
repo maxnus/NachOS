@@ -1,4 +1,3 @@
-import re
 import subprocess
 import zipfile
 from collections.abc import Iterator
@@ -44,28 +43,19 @@ class LadderZipBuilder:
         return self.work / "zip"
 
     def locked_requirements(self) -> LockedRequirements:
-        """The requirements of the bot's lock the image's platform installs, with their hashes. Raises
-        `LadderZipError` for a lock that `pyproject.toml` has moved past."""
+        """The requirements of the bot's lock that the image installs, with their hashes, and none of a dependency
+        group, `dev` or another. Raises `LadderZipError` for a lock that `pyproject.toml` has moved past."""
         export = [
             "export",
             "--locked",
-            "--no-dev",
+            "--no-default-groups",
             "--no-emit-project",
             "--no-editable",
             "--no-header",
             "--no-annotate",
         ]
-        requirements = LockedRequirements.from_export(self._uv_output(export, cwd=self.project), project=self.project)
-        pinned = [requirement.text for requirement in requirements.requirements if requirement.version is not None]
-        if not pinned:
-            return requirements
-
-        requirements_file = self.work / "pinned.txt"
-        without_hashes = [re.sub(r"\s--hash=\S+", "", text) for text in pinned]
-        requirements_file.write_text("\n".join(without_hashes) + "\n", encoding="utf-8")
-        compile_for_image = ["pip", "compile", *self._platform_arguments(), "--no-deps", "--no-header", "--no-annotate"]
-        on_image = self._uv_output([*compile_for_image, str(requirements_file)], cwd=self.work)
-        return requirements.limited_to(LockedRequirements.from_export(on_image, project=self.project))
+        exported = LockedRequirements.from_export(self._uv_output(export, cwd=self.project), project=self.project)
+        return exported.installed_on(self.image)
 
     def built_wheel(self) -> Path:
         """The bot's own wheel, as `uv build` builds it."""
@@ -99,16 +89,26 @@ class LadderZipBuilder:
 
     def write_zip(self, zip_path: Path) -> None:
         """Write the zip to `zip_path`: what was installed in `zip_folder` but the scripts and the lock file uv leaves
-        there, `run_script` as `run.py`, and `included` at their places in `project`."""
+        there, `run_script` as `run.py`, and `included` at their places in `project`. Raises `ValueError`, writing
+        nothing, where two files would have one name in the zip."""
+        files_by_name: dict[str, Path] = {}
+        for file, name in self._files_and_names_in_zip():
+            if name in files_by_name:
+                raise ValueError(f"{files_by_name[name]} and {file} would both be {name} in the zip")
+            files_by_name[name] = file
         zip_path.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as ladder_zip:
-            for file in _files_to_zip_under(self.zip_folder):
-                if file.relative_to(self.zip_folder).parts[0] not in {"bin", ".lock"}:
-                    ladder_zip.write(file, file.relative_to(self.zip_folder).as_posix())
-            ladder_zip.write(self.run_script, "run.py")
-            for path in self.included:
-                for file in [path] if path.is_file() else _files_to_zip_under(path):
-                    ladder_zip.write(file, file.relative_to(self.project).as_posix())
+            for name, file in files_by_name.items():
+                ladder_zip.write(file, name)
+
+    def _files_and_names_in_zip(self) -> Iterator[tuple[Path, str]]:
+        for file in _files_to_zip_under(self.zip_folder):
+            if file.relative_to(self.zip_folder).parts[0] not in {"bin", ".lock"}:
+                yield file, file.relative_to(self.zip_folder).as_posix()
+        yield self.run_script, "run.py"
+        for path in self.included:
+            for file in [path] if path.is_file() else _files_to_zip_under(path):
+                yield file, file.relative_to(self.project).as_posix()
 
     def _platform_arguments(self) -> list[str]:
         return ["--python-platform", self.image.python_platform, "--python-version", self.image.python_version]
@@ -120,7 +120,7 @@ class LadderZipBuilder:
     def _uv_output(arguments: list[str], *, cwd: Path) -> str:
         """What uv prints running `arguments` in `cwd`, raising `LadderZipError` where it fails."""
         try:
-            completed = subprocess.run(["uv", *arguments], cwd=cwd, capture_output=True, text=True, check=False)
+            completed = subprocess.run(["uv", *arguments], cwd=cwd, capture_output=True, encoding="utf-8", check=False)
         except FileNotFoundError as error:
             raise LadderZipError("uv is not on the path, and a ladder zip is built with it") from error
         if completed.returncode != 0:

@@ -1,10 +1,11 @@
 """The ladder zip: what it leaves out for the ladder's image, what it warns of, and what it holds, with no network and
-no uv: the requirements are written as `uv export` and `uv pip compile` write them."""
+no uv: the requirements are written as `uv export` writes them."""
 
 import zipfile
 from pathlib import Path
 
 import pytest
+from packaging.markers import default_environment
 
 from sc2nachos.ladder_zip import LadderImage, LadderZipError, VersionDifference, build_ladder_zip
 from sc2nachos.ladder_zip._command_line import main
@@ -34,15 +35,6 @@ websocket_client==1.9.2 \\
 my-helpers @ git+https://github.com/example/my-helpers@0123abcd
 """
 
-# What `uv pip compile --no-deps` writes of the pinned requirements above for Linux and Python 3.12.
-COMPILED_FOR_LINUX = """\
-loguru==0.7.3
-numpy==2.5.2
-protobuf==7.36.0
-semita==0.2.1
-websocket-client==1.9.2
-"""
-
 
 def made_up_image() -> LadderImage:
     """An image that carries loguru and numpy at versions it says, and protobuf and tzdata, one at a version it does
@@ -52,8 +44,7 @@ def made_up_image() -> LadderImage:
 
 
 def requirements_on_linux() -> LockedRequirements:
-    exported = LockedRequirements.from_export(EXPORT, project=PROJECT)
-    return exported.limited_to(LockedRequirements.from_export(COMPILED_FOR_LINUX, project=PROJECT))
+    return LockedRequirements.from_export(EXPORT, project=PROJECT).installed_on(made_up_image())
 
 
 def names_of(requirements: LockedRequirements) -> list[str | None]:
@@ -85,6 +76,10 @@ class TestTheShippedImage:
         assert not image.carries("semita")
         assert not image.carries("websocket-client")
 
+    def test_its_markers_read_nothing_of_the_machine_building_the_zip(self) -> None:
+        assert sorted(LadderImage.shipped().marker_environment) == sorted(default_environment())
+        assert LadderImage.shipped().marker_environment["platform_machine"] == "x86_64"
+
     def test_what_it_installs_beside_its_lock_has_no_version(self) -> None:
         packages = LadderImage.shipped().packages
         assert packages["protobuf"] is None
@@ -100,8 +95,10 @@ class TestReadingTheExport:
             "--hash=sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44",
             "colorama",
             "0.4.6",
+            "sys_platform == 'win32'",
         )
         assert requirements[2].text.count("--hash=") == 2
+        assert requirements[2].marker is None
 
     def test_a_name_is_normalized(self) -> None:
         names = names_of(LockedRequirements.from_export(EXPORT, project=PROJECT))
@@ -110,18 +107,21 @@ class TestReadingTheExport:
 
     def test_a_local_path_is_absolute_and_names_nothing(self) -> None:
         local = LockedRequirements.from_export(EXPORT, project=PROJECT).requirements[-2]
-        assert local == LockedRequirement(str(Path("/home/bot/NachOS").resolve()), None, None)
+        assert local == LockedRequirement(str(Path("/home/bot/NachOS").resolve()), None, None, None)
 
-    def test_a_local_path_keeps_its_marker(self) -> None:
+    def test_a_local_path_keeps_its_marker_apart(self) -> None:
         export = "../NachOS ; sys_platform == 'linux'\nfile:///home/bot/My%20NachOS ; sys_platform == 'win32'\n"
         relative, absolute = LockedRequirements.from_export(export, project=PROJECT).requirements
-        assert relative.text == f"{Path('/home/bot/NachOS').resolve()} ; sys_platform == 'linux'"
-        assert absolute.text == f"{Path('/home/bot/My NachOS').resolve()} ; sys_platform == 'win32'"
+        assert relative == LockedRequirement(
+            str(Path("/home/bot/NachOS").resolve()), None, None, "sys_platform == 'linux'"
+        )
+        assert absolute.text == str(Path("/home/bot/My NachOS").resolve())
+        assert absolute.marker == "sys_platform == 'win32'"
 
     def test_an_absolute_local_path_is_read_from_its_file_url(self) -> None:
         """`uv export` writes a source given as an absolute path so."""
         (local,) = LockedRequirements.from_export("file:///home/bot/My%20NachOS\n", project=PROJECT).requirements
-        assert local == LockedRequirement(str(Path("/home/bot/My NachOS").resolve()), None, None)
+        assert local == LockedRequirement(str(Path("/home/bot/My NachOS").resolve()), None, None, None)
 
     def test_a_url_names_its_distribution_and_pins_no_version(self) -> None:
         url = LockedRequirements.from_export(EXPORT, project=PROJECT).requirements[-1]
@@ -133,8 +133,8 @@ class TestReadingTheExport:
 
 
 class TestWhatTheZipLeavesOut:
-    def test_what_the_platform_installs_is_kept_with_every_url_and_local_path(self) -> None:
-        """The compiled pins decide each marker: colorama and tzdata are for Windows alone."""
+    def test_what_the_image_installs_is_kept(self) -> None:
+        """colorama and tzdata are for Windows alone."""
         assert names_of(requirements_on_linux()) == [
             "loguru",
             "numpy",
@@ -154,6 +154,26 @@ class TestWhatTheZipLeavesOut:
             None,
             "my-helpers",
         ]
+
+    def test_a_marker_is_read_for_the_image_python_and_platform(self) -> None:
+        export = (
+            "numpy==2.2.6 ; python_full_version < '3.11'\n"
+            "numpy==2.4.4 ; python_full_version >= '3.11'\n"
+            "../windows_helpers ; sys_platform == 'win32'\n"
+            "uvloop @ git+https://github.com/example/uvloop ; platform_machine == 'x86_64'\n"
+        )
+        requirements = LockedRequirements.from_export(export, project=PROJECT).installed_on(made_up_image())
+        assert [(requirement.name, requirement.version) for requirement in requirements.requirements] == [
+            ("numpy", "2.4.4"),
+            ("uvloop", None),
+        ]
+
+    def test_a_url_is_kept_though_the_image_carries_its_distribution(self) -> None:
+        """A URL may be a fork, which the ladder imports only from the zip."""
+        export = "numpy @ git+https://github.com/example/numpy@fix\n"
+        requirements = LockedRequirements.from_export(export, project=PROJECT)
+        assert names_of(requirements.not_carried_by(made_up_image())) == ["numpy"]
+        assert requirements.version_differences_from(made_up_image()) == ()
 
     def test_a_version_the_image_differs_in_is_told(self) -> None:
         """protobuf's version on the image is not known, and loguru's is the bot's; tzdata, though the image carries
@@ -206,6 +226,14 @@ class TestWhatTheZipHolds:
         with zipfile.ZipFile(zip_path) as ladder_zip:
             assert sorted(ladder_zip.namelist()) == ["my_bot/__init__.py", "run.py"]
 
+    def test_two_files_of_one_name_are_refused_and_nothing_written(self, tmp_path: Path) -> None:
+        (tmp_path / "run.py").write_text("run", encoding="utf-8")
+        builder = builder_with_installed(tmp_path, ["my_bot/__init__.py"], tmp_path / "run.py", [tmp_path / "run.py"])
+
+        with pytest.raises(ValueError, match="would both be run.py in the zip"):
+            builder.write_zip(tmp_path / "MyBot_1.0.0.zip")
+        assert not (tmp_path / "MyBot_1.0.0.zip").exists()
+
 
 class TestInstallingWhatIsBuiltHere:
     def test_a_url_and_a_local_path_are_installed_from_a_requirements_file(
@@ -244,6 +272,23 @@ class TestRefusals:
         (project / "run.py").write_text("run", encoding="utf-8")
         with pytest.raises(ValueError, match="not in the bot's project"):
             build_ladder_zip("MyBot", project=project, include=[tmp_path])
+
+    def test_the_game_script_and_an_include_are_read_against_the_project(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Both are found, from another folder, and the build goes on to uv, which stops it here."""
+        project = tmp_path / "project"
+        (project / "scripts").mkdir(parents=True)
+        (project / "scripts" / "play.py").write_text("play", encoding="utf-8")
+        (project / "data").mkdir()
+        monkeypatch.chdir(tmp_path)
+
+        def stop_at_uv(arguments: list[str], *, cwd: Path) -> str:
+            raise LadderZipError("uv was reached")
+
+        monkeypatch.setattr(LadderZipBuilder, "_uv_output", staticmethod(stop_at_uv))
+        with pytest.raises(LadderZipError, match="uv was reached"):
+            build_ladder_zip("MyBot", project="project", run_script="scripts/play.py", include=["data"])
 
     def test_the_command_line_says_why_and_fails(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         assert main(["--name", "MyBot", "--project", str(tmp_path)]) == 1

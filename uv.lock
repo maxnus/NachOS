@@ -503,6 +503,7 @@ source = { editable = "." }
 dependencies = [
     { name = "loguru" },
     { name = "numpy" },
+    { name = "packaging" },
     { name = "pys2clientprotocol" },
     { name = "scipy" },
     { name = "semita" },
@@ -513,7 +514,6 @@ dependencies = [
 dev = [
     { name = "gurobipy" },
     { name = "highspy" },
-    { name = "packaging" },
     { name = "pdoc" },
     { name = "pyright" },
     { name = "pytest" },
@@ -533,7 +533,7 @@ requires-dist = [
     { name = "highspy", marker = "extra == 'gurobi'", specifier = ">=1.16" },
     { name = "loguru", specifier = ">=0.7" },
     { name = "numpy", specifier = ">=2.0" },
-    { name = "packaging", marker = "extra == 'dev'", specifier = ">=24" },
+    { name = "packaging", specifier = ">=24" },
     { name = "pdoc", marker = "extra == 'dev'", specifier = ">=15" },
     { name = "pyright", marker = "extra == 'dev'", specifier = ">=1.1.390" },
     { name = "pys2clientprotocol", specifier = ">=1.0.2" },

@@ -26,6 +26,8 @@ dependencies = [
     "scipy>=1.14",
     "semita>=0.2.1",
     "loguru>=0.7",
+    # sc2nachos.ladder_zip decides a requirement's markers for the ladder's image with it.
+    "packaging>=24",
 ]
 
 [project.urls]
@@ -47,8 +49,6 @@ dev = [
     "ruff>=0.8",
     "pyright>=1.1.390",
     "pdoc>=15",
-    # tools/write_ladder_image_packages.py reads the image's markers with it.
-    "packaging>=24",
 ]
 
 [build-system]

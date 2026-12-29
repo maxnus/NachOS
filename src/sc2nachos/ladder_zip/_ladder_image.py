@@ -29,6 +29,25 @@ class LadderImage:
         shipped_file = resources.files("sc2nachos.ladder_zip").joinpath("ladder_image.json")
         return cls(**json.loads(shipped_file.read_text(encoding="utf-8")))
 
+    @property
+    def marker_environment(self) -> dict[str, str]:
+        """What each variable of a requirement's marker reads on the image, for `packaging.markers.Marker.evaluate`.
+        Every variable is given, so that none is read from the machine that builds the zip. The image's Python reads
+        as `python_version` with no patch level, which `python_full_version` compares as `.0`."""
+        return {
+            "implementation_name": "cpython",
+            "implementation_version": self.python_version,
+            "os_name": "posix",
+            "platform_machine": self.python_platform.split("-")[0],
+            "platform_python_implementation": "CPython",
+            "platform_release": "",
+            "platform_system": "Linux",
+            "platform_version": "",
+            "python_full_version": self.python_version,
+            "python_version": self.python_version,
+            "sys_platform": "linux",
+        }
+
     def carries(self, distribution: str) -> bool:
         """Whether the image carries `distribution`, however its name is spelled."""
         return normalized_distribution_name(distribution) in self.packages

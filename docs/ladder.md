@@ -147,9 +147,12 @@ It writes `build/ladder/MyBot_<version>.zip`, the version being the one `uv buil
 - the bot's game script as `run.py`, `run.py` of the project unless `--run` names another, such as
   `--run scripts/run.py`;
 - the bot's own package, from its wheel, so the project needs a build backend, as `uv init --package` gives it;
-- each package of the lock the image lacks, as Linux installs it for the image's Python, 3.12, whatever machine builds
-  the zip, each from a wheel with a hash the lock holds;
+- each package of the lock the image lacks, but those of a dependency group such as `dev`, as Linux installs it for
+  the image's Python, 3.12, whatever machine builds the zip, each from a wheel on PyPI with a hash the lock holds;
+- each package the bot takes from a URL, such as a fork on GitHub, even of a package the image carries;
 - each file or folder of the project `--include` names, at its place there: `--include data/openings`.
+
+`--run` and `--include` are read against the project, `--project`, the current folder by default.
 
 What the image carries is left out, and the ladder imports the image's copy, at the image's version. The build warns of
 each such package the bot locks at another version, since its tests ran on a version the ladder does not run:
@@ -172,5 +175,7 @@ What the image carries is NachOS's reading of `aiarena/arenaclient-bot-base:v0.9
 torchvision, are left out with no version to compare.
 
 The build refuses a lock that `pyproject.toml` has moved past: run `uv lock`. A source given as a local path, such as a
-NachOS checkout, is built on the machine that builds the zip, so it must be pure Python, as NachOS is.
+NachOS checkout, is built on the machine that builds the zip, so it must be pure Python, as NachOS is. A package the
+lock takes from an index other than PyPI fails to install, with uv's own message: the image carries torch, the usual
+reason for another index.
 `build_ladder_zip` does the same from Python, and says what it left out and which versions differ.

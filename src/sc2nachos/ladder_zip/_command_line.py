@@ -17,14 +17,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--name", required=True, help="the bot's name, which names the zip: <name>_<version>.zip")
     parser.add_argument("--project", type=Path, default=Path(), help="the bot's project, the current folder by default")
     parser.add_argument(
-        "--run", type=Path, help="the bot's game script, which the zip holds as run.py; <project>/run.py by default"
+        "--run",
+        type=Path,
+        help="the bot's game script in the project, which the zip holds as run.py; run.py by default",
     )
     parser.add_argument(
         "--include",
         type=Path,
         action="append",
         default=[],
-        help="a file or folder of the project to put in the zip at its place there; may be given again",
+        help="a file or folder in the project to put in the zip at its place there; may be given again",
     )
     parser.add_argument("--out", type=Path, help="the folder to write the zip to; <project>/build/ladder by default")
     arguments = parser.parse_args(argv)

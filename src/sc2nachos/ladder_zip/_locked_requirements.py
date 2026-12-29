@@ -2,7 +2,10 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
+from urllib.request import url2pathname
+
+from packaging.markers import Marker
 
 from sc2nachos.ladder_zip._distribution_names import normalized_distribution_name
 from sc2nachos.ladder_zip._errors import LadderZipError
@@ -12,32 +15,41 @@ from sc2nachos.ladder_zip._ladder_image import LadderImage
 @dataclass(frozen=True, slots=True)
 class LockedRequirement:
     """A requirement of a bot's lock as `uv export` writes it: its `text` on one line, with any marker and hashes, the
-    normalized `name` of the distribution, and the `version` it pins. A URL pins no version, and a local path, which is
-    absolute in `text`, before any marker, names no distribution either."""
+    normalized `name` of the distribution, the `version` it pins, and its `marker`, if it has one. A URL pins no
+    version, and a local path, which `text` gives as an absolute path alone, names no distribution either."""
 
     text: str
     name: str | None
     version: str | None
+    marker: str | None
 
     @classmethod
     def from_line(cls, line: str, *, project: Path) -> Self:
-        """Read one requirement as `uv export` writes it, a relative local path read against `project`, and an
-        absolute one written as a `file:` URL. Raises `LadderZipError` for an option, such as an index URL."""
-        pinned = re.match(r"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>[^\s;]+)", line)
-        if pinned is not None:
-            return cls(line, normalized_distribution_name(pinned["name"]), pinned["version"])
+        """Read one requirement as `uv export` writes it: a relative local path is read against `project`, and an
+        absolute one is written as a `file:` URL. Raises `LadderZipError` for an option, such as an index URL."""
         if line.startswith("-"):
             raise LadderZipError(f"uv export wrote {line!r}, which a ladder zip is not built with")
-        named_url = re.match(r"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)\s*@", line)
+
+        specifier, _, marker_and_hashes = line.partition(" ;")
+        marker = re.sub(r"\s--hash=\S+", "", marker_and_hashes).strip() or None
+        pinned = re.match(r"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>[^\s;]+)", specifier)
+        if pinned is not None:
+            return cls(line, normalized_distribution_name(pinned["name"]), pinned["version"], marker)
+        named_url = re.match(r"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)\s*@", specifier)
         if named_url is not None:
-            return cls(line, normalized_distribution_name(named_url["name"]), None)
-        location, marker_separator, marker = line.partition(" ;")
-        local_path = Path(unquote(urlparse(location).path)) if location.startswith("file:") else project / location
-        return cls(f"{local_path.resolve()}{marker_separator}{marker}", None, None)
+            return cls(line, normalized_distribution_name(named_url["name"]), None, marker)
+        location = specifier.strip()
+        local_path = Path(url2pathname(urlparse(location).path)) if location.startswith("file:") else project / location
+        return cls(str(local_path.resolve()), None, None, marker)
+
+    def is_installed_on(self, image: LadderImage) -> bool:
+        """Whether `image` installs the requirement: whether its marker, if it has one, holds there."""
+        return self.marker is None or Marker(self.marker).evaluate(image.marker_environment)
 
     def is_carried_by(self, image: LadderImage) -> bool:
-        """Whether `image` carries the distribution, which no local path names."""
-        return self.name is not None and image.carries(self.name)
+        """Whether the zip may leave the distribution out, `image` carrying it. Only one pinned to a version may be:
+        a URL may be a fork of what the image carries, and a local path names no distribution."""
+        return self.name is not None and self.version is not None and image.carries(self.name)
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,28 +74,20 @@ class LockedRequirements:
 
     @classmethod
     def from_export(cls, export: str, *, project: Path) -> Self:
-        """Read what `uv export --no-editable --no-emit-project` or `uv pip compile` writes, a local path read against
-        `project`. Raises `LadderZipError` for an option, such as an index URL."""
+        """Read what `uv export --no-editable --no-emit-project` writes, a local path read against `project`. Raises
+        `LadderZipError` for an option, such as an index URL."""
         return cls(tuple(LockedRequirement.from_line(line, project=project) for line in _joined_lines(export)))
 
-    def limited_to(self, on_platform: Self) -> Self:
-        """Those `on_platform` pins at the same version, and every URL and local path: what a platform installs of
-        these, `on_platform` being what `uv pip compile` writes of them for it."""
-        platform_pins = {(requirement.name, requirement.version) for requirement in on_platform.requirements}
-        return type(self)(
-            tuple(
-                requirement
-                for requirement in self.requirements
-                if requirement.version is None or (requirement.name, requirement.version) in platform_pins
-            )
-        )
+    def installed_on(self, image: LadderImage) -> Self:
+        """Those `image` installs, by their markers."""
+        return type(self)(tuple(requirement for requirement in self.requirements if requirement.is_installed_on(image)))
 
     def carried_by(self, image: LadderImage) -> Self:
         """Those of a distribution `image` carries."""
         return type(self)(tuple(requirement for requirement in self.requirements if requirement.is_carried_by(image)))
 
     def not_carried_by(self, image: LadderImage) -> Self:
-        """Those of a distribution `image` does not carry, and every local path."""
+        """Those of a distribution `image` does not carry, and every URL and local path."""
         return type(self)(
             tuple(requirement for requirement in self.requirements if not requirement.is_carried_by(image))
         )

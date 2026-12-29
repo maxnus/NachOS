@@ -44,20 +44,22 @@ def build_ladder_zip(
     """Build the zip a ladder plays the bot of `project` from, as `<name>_<version>.zip` in `out_directory`,
     `<project>/build/ladder` by default, the version being the one `uv build` gives the bot's wheel.
 
-    The zip holds `run_script`, `<project>/run.py` by default, as its `run.py`; the bot's own package, from that
-    wheel; each distribution of the bot's `uv.lock` that Linux installs for the ladder's Python and its image does not
-    carry, as `LadderImage.shipped` says; and each file or folder of `project` that `include` names, at its place
-    there. It logs a warning for each distribution left out that the bot locks at another version than the image's,
-    and for a zip larger than the 50 MiB AI Arena takes from a free account.
+    The zip holds `run_script`, `run.py` by default, as its `run.py`; the bot's own package, from that wheel; each
+    distribution of the bot's `uv.lock`, but its dependency groups, that Linux installs for the ladder's Python and its
+    image does not carry, as `LadderImage.shipped` says; and each file or folder of `project` that `include` names, at
+    its place there. A relative `run_script` or `include` is read against `project`. It logs a warning for each
+    distribution left out that the bot locks at another version than the image's, and for a zip larger than the
+    50 MiB AI Arena takes from a free account.
 
-    A distribution from an index is installed from a wheel with a hash the lock holds. A local path is built on this
-    machine, so it must be pure Python. Raises `FileNotFoundError` for a missing `run_script` or `include`,
-    `ValueError` for an `include` outside `project`, and `LadderZipError` where uv fails, such as for a lock that
-    `pyproject.toml` has moved past.
+    A distribution from an index is installed from PyPI, from a wheel with a hash the lock holds. One from a URL is
+    always in the zip, as it may be a fork of what the image carries. A local path is built on this machine, so it
+    must be pure Python. Raises `FileNotFoundError` for a missing `run_script` or `include`, `ValueError` for an
+    `include` outside `project` and for two files that would have one name in the zip, and `LadderZipError` where uv
+    fails, such as for a lock that `pyproject.toml` has moved past.
     """
     project_path = Path(project).resolve()
-    run_script_path = Path(run_script) if run_script is not None else project_path / "run.py"
-    included = tuple(Path(path).resolve() for path in include)
+    run_script_path = (project_path / (run_script if run_script is not None else "run.py")).resolve()
+    included = tuple((project_path / path).resolve() for path in include)
     image = LadderImage.shipped()
     with tempfile.TemporaryDirectory() as temporary:
         builder = LadderZipBuilder(project_path, image, Path(temporary), run_script_path, included)
