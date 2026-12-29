@@ -299,9 +299,10 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
 - A game starts with its workers ordered to gather already and counted as their townhall's harvesters, twelve of
   twelve at step 0, and none has brought anything in: the score counted no minerals collected at step 96, the first
   5 at step 112, 5.0 s, and 180 by 20 s, on plain gathers (corpus, the three games as Terran), where twelve mining
-  from the first step at the rate above, 2070 in three minutes, bring in 230. Speed mined, twelve had 210 by 20 s
-  against 257, and reached each count of twelve mining from the first step 2.6 to 4.9 seconds late for the first
-  105 s, 3.4 in the median (in game, three games of AvocaDOS, local game, build 75689).
+  from the first step at the rate above, 2070 in three minutes, bring in 230, 4.3 seconds' mining more. Speed
+  mined, twelve had 60 by 8.6 s and 145 to 150 by 15.0 s, before a thirteenth brought anything in, 3.3 to 3.9
+  seconds' mining less than twelve at 2315 in three minutes from the first step (in game, three games of AvocaDOS,
+  local game, build 75689).
 - A worker on a gather or a return passes through other units, which players call mineral walking: twelve SCVs on
   Pylon's main mined 2070 minerals in three minutes on plain gathers and returns with a marine standing halfway from
   the command center to the nearest field, as many as without it (#201, local game, build 75689). A worker on a move

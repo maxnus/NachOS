@@ -207,8 +207,8 @@ plan = planner.plan(
 
 `workers_not_working` is how many of the state's workers neither mine, collect nor build yet. A plan has each of them
 bring in nothing for the economy's `initial_harvest_delay`, 3 seconds, as it does a new SCV or one moved to a refinery.
-A game starts with all twelve so, and `read_state` counts them at a game's first step and none after it, when the
-game no longer tells: a bot whose workers stand idle, or scout, says how many.
+A game starts with all twelve so. `read_state` counts them at a game's first step and none after it, since nothing
+the game reports tells a worker at work from one that is not: a bot whose workers stand idle, or scout, says how many.
 
 ## Saving a plan
 
