@@ -163,20 +163,19 @@ every package right; the image added protobuf, s2clientprotocol and torchvision'
 .github/workflows/test.yml       ruff, ruff format, pyright and pytest, on Python 3.12
 .github/workflows/sc2.yml        games against the built-in computer, by NachOS's match.yml
 .github/workflows/release.yml    the call above
-.github/sc2-games.yml            how match.yml plays the bot
+.github/sc2-games.yml            how match.yml plays the bot, on the maps of a shallow clone of NachOS (Open 5)
 .github/dependabot.yml           uv and github-actions
-src/my_bot/__init__.py           the bot's api, and its extensions
-src/my_bot/...                   a small bot that plays (Open 4)
-tests/test_my_bot.py             a unit test on MadeUpUnits, with no game client
+src/my_bot/__init__.py           the bot's api, which does nothing (Open 4)
+tests/test_my_bot.py             a test that the bot loads with no game client
 run.py                           run_from_command_line(api, race=..., name=...)
 ladder/description.md            the bot's page on aiarena.net
 pyproject.toml                   sc2nachos pinned, the version from the git tag, ruff, pyright and pytest
-uv.lock, README.md, LICENSE, .gitignore
+uv.lock, README.md, LICENSE (MIT-0, Open 6), .gitignore
 ```
 
-Its README is a checklist: make a repository from the template, rename the bot (Open 3), make a release, create the bot
-on aiarena.net with that release's zip, then set `AIARENA_BOT_ID` and the secret `AIARENA_API_TOKEN`, after which a
-release deploys itself.
+Its README is a checklist: make a repository from the template, rename the bot in its five places (Open 3), make a
+release, create the bot on aiarena.net with that release's zip, then set `AIARENA_BOT_ID` and the secret
+`AIARENA_API_TOKEN`, after which a release deploys itself.
 
 Its `pyproject.toml` holds the image's versions of what the image carries as `[tool.uv] constraint-dependencies`, so
 that its tests run what the ladder runs, and the builder's warning says when the image has moved on.
@@ -225,14 +224,21 @@ Each to settle with the owner before its step; the recommendation first, and wha
    the run's summary, rather than refusing, since the image can change any day without the bot's release, so the
    check can only compare with the list NachOS last wrote. The alternative refuses, which AvocaDOS would fail today on
    numpy and scipy.
-3. **Renaming the bot in a repository made from the template**: a checklist in its README, three places (the project's
-   name, the package's folder and imports, and `run.py`'s `name`). The alternative is a workflow that renames them on
-   the first push and deletes itself, which commits to the author's repository unasked.
-4. **The starter bot**: a small Terran bot that plays a whole game, trains SCVs that speed mine, builds supply depots
-   and does nothing else, so that the template's games show a bot at work out of the box, and its losses are
-   expected. The alternative is a bot that does nothing, as `examples/run_game.py`, which shows nothing to build on.
-5. **Maps for the template's games**: `match.yml` installs NachOS's own `sc2maps/AIE` when the bot's config names no
-   maps, a change in step 3. The alternative is the config checking NachOS out for its maps, as AvocaDOS's does, at a
-   ref to bump with the pin.
-6. **The template's licence**: MIT-0, so that a bot made from it owes the template nothing.
+3. Settled (the owner, 2026-12-30: "README checklist"). **Renaming the bot in a repository made from the
+   template**: a checklist in its README of the five places that hold the name: `pyproject.toml`'s `name`, the
+   package's folder and its imports in `run.py` and `tests/`, `run.py`'s `name`, `release.yml`'s `bot-name`, and
+   `ladder/description.md`; then `uv lock`. Passed over: a `rename.py` that edits them and deletes itself, one more
+   file to maintain, and a workflow that renames them on the first push, which commits to the author's repository
+   unasked.
+4. Settled (the owner, 2026-12-30: "A bot that does nothing"). **The starter bot**: an api that does nothing, as
+   `examples/run_game.py`; the README points to NachOS's `examples/` for bots that play.
+   Passed over: a small Terran bot whose SCVs speed mine and which builds supply depots, and a copy of
+   `examples/terran_demo_bot.py`, a second copy to keep in step with the example.
+5. Settled (the owner, 2026-12-30: "Check out NachOS"). **Maps for the template's games**: its `sc2-games.yml`
+   checks out NachOS, a shallow clone of its main, and names `../NachOS/sc2maps/AIE`, as AvocaDOS's does, so NachOS
+   needs no change. Step 3 did not make `match.yml` fall back to those maps when a config names none, as this item
+   once proposed; that is passed over, since it needed a NachOS release before the template, and so is the template
+   carrying the 7 maps, 33 MB, itself.
+6. Settled (the owner, 2026-12-30: "MIT-0"). **The template's licence**: MIT-0, so that a bot made from it owes
+   the template nothing, not even a notice. Passed over: MIT, as NachOS, whose notice every bot would have to keep.
 7. **Python 3.12 for AvocaDOS's tests and its executable**, as the shared workflow tests, in step 5.

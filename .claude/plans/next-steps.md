@@ -484,7 +484,8 @@ Code the owner chose to keep as it is, which a review could otherwise propose to
   code. Each of its "Open" is settled with the owner before the step it belongs to. Step 1 is done: aiarena-api 0.2.0
   has `aiarena-api update-bot`. Step 2, the zip builder, is merged as
   maxnus/NachOS#294; step 3, the release workflow, as maxnus/NachOS#296; NachOS 0.12.0 carries both. Step 4, the
-  template repository, and step 5, AvocaDOS on the shared workflow, are next, each with its "Open" settled first.
+  template repository, is next, its "Open" settled (2026-12-30), the repository itself to create on the owner's yes;
+  step 5, AvocaDOS on the shared workflow, after its Open 7 is settled.
 - **Matching sent commands against reported orders**, to plan with the owner, now that #265 is on main with the
   command vocabulary and the unit's three reads of its commands (above): a command stops being pending once the unit
   shows it, the window kept as a ceiling for what never shows as an order (a stim's buff, a MULE, a rally, a move
