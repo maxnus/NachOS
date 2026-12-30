@@ -1337,6 +1337,25 @@ file as it was at `807304c`.
       "idle_workers" throughout this PR". It was `workers_not_working` in #292's first two commits.
     - A bot changes nothing. AvocaDOS's opening plan is made from a state written by hand, which has to say the
       twelve, and its file made again, once this is released.
+29. **A plan's structures are measured for how long they stand idle** (#297; the owner, 2026-12-30, on AvocaDOS's
+    opening plan, whose barracks stood at 1:22 and started its first marine at 2:01: "one thing to watch in the
+    opening plan are idle buildings, that would indicate that the plan is not good. Can we write a function that
+    measures idle building time by type of a plan?", and on building it: "Yes, both").
+    - `StatePlanner.measure_idle_time(plan, until=...)`, and `Planner.measure_idle_time`, give a `ProducerIdleTime`
+      for each set of structure types that make the same things and of which one stands before `until`:
+      `producer_types`, `idle`, `standing` and `idle_fraction`, each time added up over every structure.
+    - A structure stands from when the plan expects it done and is idle while it trains nothing, builds no add-on
+      and researches nothing. A reactor is a second place. The townhalls are one set, since an SCV comes from any;
+      one that morphs neither stands nor is idle. Research keeps a tech lab busy, not its barracks.
+    - It is exact for a plan from a game's start: a plan does not hold what was being made as it started, so a
+      structure training then reads as idle until the plan starts something there. Items a plan starts in fractions
+      count whole where they are listed, so `until` is best set to where the plan starts its items whole.
+    - A structure built for what it unlocks reads as idle all the time it stands: the factory of AvocaDOS's opening
+      plan, 64 of 64 s. A check on a plan has to leave such a type out, or accept it.
+    - Up to 4:00 on AvocaDOS's opening plan of v1.5.0, and on the one with its army worth a quarter more (AvocaDOS
+      #110): barracks 59 of 215 s (27%) and 44 of 324 s (13%), townhalls 14 of 336 s and 18 of 292 s, the barracks'
+      tech lab 6 of 82 s and 25 of 101 s.
+    - AvocaDOS logs the numbers as it makes an opening plan once a release has this; that goes into AvocaDOS #110.
 
 ## Risks
 

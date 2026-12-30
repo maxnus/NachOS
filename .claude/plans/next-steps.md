@@ -155,6 +155,27 @@ As of 2026-12-27:
     709c22a by a coarser grid for the plans made in game**, the owner's idea: no interval shorter than 3 seconds,
     `TimeGrid.doubling(initial_interval_duration=GameTime(steps=68))`, which gives the same plan as the default grid
     (`planner-plan.md`). Still open: that plan has 1851 of the license's 2000 rows, which is little room.
+- **AvocaDOS #107 is merged and released as AvocaDOS v1.5.0** (2026-12-29, the owner: "Yes merge both", by a merge
+  commit as he chose, and "The license is fine, let's deploy it and see how well it works"). It is on the ladder.
+  - **It won 2 of its first 11 ladder games**, where v1.4.6 won 24 of 38 in the two days before. Every game ended
+    by the game's rules, none by a crash or a timeout. Which build played each is not known: the logs are private
+    and no token is on this machine. Whether to put v1.4.6 back was asked and is not answered.
+  - **What the owner saw in its games** (2026-12-30): "It builds the barracks early but then doesn't build marines
+    from it. Also sometimes it builds the refinery without assigning collectors when finished. It also builds a
+    second refinery very early. Additionally, sometimes new online plan is not proven best. I wonder if we should
+    try using 2 or 4 gurobi threads and maybe increase the time limit to 5s too." The first three were in the
+    opening plan, which the bot played as planned: the first marine at 2:01 from a barracks done at 1:22, a
+    refinery at 0:30 with 0.1 to 0.5 collectors until 1:12, which the bot rounds to none, the second at 1:55.
+  - **AvocaDOS #110** (open) makes the army worth a quarter more, every weight alike, and gives a plan four Gurobi
+    threads and 5 seconds; the owner on the reward: "OK, that looks like a good improvement". Its opening plan has
+    the first marine at 1:25, 14 marines and marauders started by 4:00 for 7, and two collectors from 1:37, as
+    its first refinery is done. Four games: 3 of 4, all 149 plans made in game proven the best, where 91 of 122
+    were on one thread and 3 seconds.
+  - **Open from it**: the second refinery is no later (1:31), since a plan prefers two refineries of two
+    collectors to one of three, and no argument holds back only the second; the bot rounds a plan's collectors,
+    half to none; how many cores a ladder game gives is not known.
+- **A plan's structures are measured for how long they stand idle** (#297, the owner's idea, 2026-12-30;
+  `planner-plan.md`, Open 29). AvocaDOS needs a release with it to log the numbers of its opening plan.
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no
