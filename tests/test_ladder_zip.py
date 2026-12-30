@@ -1,16 +1,18 @@
 """The ladder zip: what it leaves out for the ladder's image, what it warns of, and what it holds, with no network and
 no uv: the requirements are written as `uv export` writes them."""
 
+import sys
 import zipfile
 from pathlib import Path
 
 import pytest
 from packaging.markers import default_environment
 
-from sc2nachos.ladder_zip import LadderImage, LadderZipError, VersionDifference, build_ladder_zip
+from sc2nachos.ladder_zip import LadderImage, LadderZip, LadderZipError, VersionDifference, build_ladder_zip
 from sc2nachos.ladder_zip.__main__ import main
 from sc2nachos.ladder_zip._ladder_zip_builder import LadderZipBuilder
 from sc2nachos.ladder_zip._locked_requirements import LockedRequirement, LockedRequirements
+from sc2nachos.ladder_zip._shared import github_annotation
 
 PROJECT = Path("/home/bot/my_bot")
 
@@ -300,3 +302,77 @@ class TestRefusals:
     def test_the_command_line_says_why_and_fails(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         assert main(["--name", "MyBot", "--project", str(tmp_path)]) == 1
         assert "the bot's game script, is not a file" in capsys.readouterr().err
+
+
+def zip_of_size(tmp_path: Path, size: int) -> LadderZip:
+    """A zip of MyBot 1.4.5 of `size` bytes, which left out loguru and numpy and locks numpy at another version."""
+    path = tmp_path / "MyBot_1.4.5.zip"
+    with path.open("wb") as zip_file:
+        zip_file.truncate(size)
+    difference = VersionDifference("numpy", ("2.5.2",), "2.4.4")
+    return LadderZip(path, "1.4.5", made_up_image(), ("loguru", "numpy"), (difference,))
+
+
+def ship_image_of_python(monkeypatch: pytest.MonkeyPatch, python_version: str) -> None:
+    """Make `LadderImage.shipped` an image of `python_version`."""
+    image = LadderImage(
+        "example/bot-base:v1", "example/bot-base@sha256:00ff", python_version, "x86_64-manylinux_2_36", {}
+    )
+
+    def shipped(cls: type[LadderImage]) -> LadderImage:
+        return image
+
+    monkeypatch.setattr(LadderImage, "shipped", classmethod(shipped))
+
+
+class TestReportingToGitHub:
+    def test_each_warning_is_an_annotation_and_a_line_of_the_summary(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        summary, output = tmp_path / "summary.md", tmp_path / "output.txt"
+        zip_of_size(tmp_path, 2**20).report_to_github(summary=summary, output=output)
+        warning = "numpy: the bot locks 2.5.2, and the ladder imports the image's 2.4.4"
+        assert capsys.readouterr().out == f"::warning::{warning}\n"
+        lines = summary.read_text(encoding="utf-8").splitlines()
+        assert lines[0] == "### MyBot_1.4.5.zip"
+        assert lines[2].startswith("1.0 MiB, built by sc2nachos ")
+        assert lines[2].endswith(
+            "for example/bot-base:v1 on Python 3.12.13, leaving out the 2 packages of the bot's lock the image carries."
+        )
+        assert lines[3:] == ["", f"- {warning}"]
+        assert output.read_text(encoding="utf-8") == "zip=MyBot_1.4.5.zip\n"
+
+    def test_a_zip_larger_than_ai_arena_takes_is_warned_of(self, tmp_path: Path) -> None:
+        assert zip_of_size(tmp_path, 51 * 2**20).warnings[1] == (
+            "MyBot_1.4.5.zip is 51.0 MiB, more than the 50 MiB AI Arena takes from a free account"
+        )
+
+    def test_an_annotation_keeps_its_lines(self) -> None:
+        assert github_annotation("error", "uv failed:\r\n50% done") == "::error::uv failed:%0D%0A50%25 done"
+
+    def test_the_command_line_says_why_as_an_annotation(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+        monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output.txt"))
+        ship_image_of_python(monkeypatch, f"{sys.version_info.major}.{sys.version_info.minor}.0")
+        assert main(["--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
+        out = capsys.readouterr().out
+        assert out.startswith("::error::") and "the bot's game script, is not a file" in out
+
+    def test_the_command_line_refuses_another_python_than_the_ladders(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+        monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output.txt"))
+        ship_image_of_python(monkeypatch, "2.7.18")
+        assert main(["--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
+        assert capsys.readouterr().out.startswith("::error::the ladder runs Python 2.7.18, but the bot is tested")
+
+    def test_the_command_line_needs_the_files_github_names(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+        monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+        assert main(["--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
+        assert "GITHUB_STEP_SUMMARY" in capsys.readouterr().out

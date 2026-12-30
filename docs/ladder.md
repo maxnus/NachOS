@@ -181,4 +181,7 @@ reason for another index.
 `build_ladder_zip` does the same from Python, and says what it left out and which versions differ.
 
 NachOS's [release workflow](github-actions.md#releasing-to-the-ladder) builds the zip on each GitHub release of the
-bot, and deploys it to AI Arena.
+bot, and deploys it to AI Arena. It builds with `--github`, which you can give in a workflow of your own too: in a step
+of a GitHub Actions workflow, it writes each warning as an annotation, the zip, its size and its warnings in the run's
+summary, and the zip's file name as the step's output `zip`. Since a workflow tests the bot on the Python it builds
+with, `--github` refuses any other Python than the ladder's.
