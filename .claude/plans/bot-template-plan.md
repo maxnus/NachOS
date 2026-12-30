@@ -282,9 +282,13 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
    project. Two reviews and CI's Windows jobs found a chained exception read as the first of its chain and a Windows
    path read as no package's. Released as 0.13.0 (the owner: "Release 0.13.0") after its 52 in-game tests passed on
    df8f1e0. Not yet run on GitHub, nor against the live API. Step 9 can start.
-9. **The template**, after step 8: its `.github/workflows/ladder-check.yml`, which calls NachOS's, a section of its
-   README, and its NachOS pin bumped to step 8's release, 0.13.0, with its `ladder-release.yml` ref, since the v0.12.0
-   workflow it calls cannot build with 0.13.0.
+9. Done: **The template**, after step 8: its `.github/workflows/ladder-check.yml`, which calls NachOS's, a section of
+   its README, and its NachOS pin bumped to step 8's release, 0.13.0, with its `ladder-release.yml` ref, since the
+   v0.12.0 workflow it calls cannot build with 0.13.0. Merged as maxnus/nachos-bot-template#1 (d664c89, 2026-12-30, the
+   owner: "Merge and run it"), its `test` and its three `sc2` games passing on GitHub. Its zip on 0.13.0 held 310 files,
+   whose `ladder_zip.json` names `my_bot`. Run by hand on its main, the check skipped, as it does with no
+   `AIARENA_BOT_ID`; it has still not checked a real game, which step 10's dry run does. The README says to bump
+   NachOS's workflows in NachOS's own pull request where its notes say so, since Dependabot bumps them apart.
 10. **AvocaDOS**, after steps 5 and 8: its check on the shared one, `.github/ladder-check/` and its tests gone, its
     log as Open 11 settles, its issues carried over. Checked by a dry run of both checks over the same day's games,
     which must find the same failures.
