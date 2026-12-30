@@ -201,11 +201,12 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
    `docs/ladder.md`, "Building the ladder zip", which says what goes in and why. Merged as maxnus/NachOS#294
    (0bca01a, 2026-12-29, the owner: "Merge when green"): AvocaDOS v1.4.6's zip holds the same 264 files as its
    release's, and warns that it locks pandas 3.0.2. It is in no release yet; step 3's minor release carries it.
-3. Done but its release: **NachOS**: `ladder-release.yml`, its check, and a section of `docs/github-actions.md`.
+3. Done: **NachOS**: `ladder-release.yml`, its check, and a section of `docs/github-actions.md`.
    Merged as maxnus/NachOS#296 (cfa88ac, 2026-12-30, the owner: "Merge when green"): on GitHub, the check's import
    in the ladder's image loaded the zip's own sc2nachos, and the build's four version differences came out as
-   annotations. Its release, a minor one, 0.12.0, since it adds a module, waits for the owner's word; steps 4 and 5
-   wait for it.
+   annotations. Released as 0.12.0, a minor one, since it adds a module (2026-12-30, the owner: "Release 0.12.0"),
+   with steps 1 and 2's zip builder, after its 51 in-game tests passed on cfa88ac; its wheel on PyPI ships the image's
+   list and `--github`. Steps 4 and 5 can start.
 4. **The template**, a new repository (Open 1), made a template, once step 3 is released. Its checks: its own CI
    passes, and a repository made from it plays a game by `sc2.yml` and builds a zip on a release, which skips the
    deploy.
