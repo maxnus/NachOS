@@ -305,23 +305,27 @@ Each to settle with the owner before its step; the recommendation first, and wha
 6. Settled (the owner, 2026-12-30: "MIT-0"). **The template's licence**: MIT-0, so that a bot made from it owes
    the template nothing, not even a notice. Passed over: MIT, as NachOS, whose notice every bot would have to keep.
 7. **Python 3.12 for AvocaDOS's tests and its executable**, as the shared workflow tests, in step 5.
-8. **Where the ladder check lives**: aiarena-api fetches a bot's games and their logs, and NachOS finds the failures
-   and keeps the issues, called by a reusable workflow of NachOS's, as the design above says. The alternatives: all of
-   it in aiarena-api, which would have an AI Arena client parse a bot's logs and keep GitHub issues; or a repository of
-   its own, an action any bot could use, one more thing to release and keep up.
-9. **The version a ladder game ran**: the zip builder writes the bot's name and version into the zip, as
-   `ladder_zip.json` at its root, and `run_from_command_line` logs them at the start of a ladder game, with NachOS's
-   own version, so the bot changes nothing. The alternatives: a `version` argument of `run_from_command_line`, which
-   the bot fills from `importlib.metadata`, a sixth place to rename; or no version, so that an issue closed as fixed
-   reopens on any game that finished after it was closed, the old version's too, until the fix is deployed.
-10. **How a NachOS bot's crash shows in its log**: `run_from_command_line` logs an exception that escapes the game at
-    CRITICAL, with its traceback, before raising it, so that the check reads one format, loguru's. A crash is then a
-    loss by crash, timeout or race mismatch, or a lost game whose log holds that line. The alternative: the check also
-    parses Python's own traceback, from `stderr.log`.
+8. Settled (the owner, 2026-12-30: "aiarena-api + NachOS"). **Where the ladder check lives**: aiarena-api fetches a
+   bot's games and their logs, and NachOS finds the failures and keeps the issues, called by a reusable workflow of
+   NachOS's, as the design above says. Passed over: all of it in aiarena-api, which would have an AI Arena client parse
+   a bot's logs and keep GitHub issues; and a repository of its own, an action any bot could use, one more thing to
+   release and keep up.
+9. Settled (the owner, 2026-12-30: "Builder writes, NachOS logs"). **The version a ladder game ran**: the zip builder
+   writes the bot's name and version into the zip, as `ladder_zip.json` at its root, and `run_from_command_line` logs
+   them at the start of a ladder game, with NachOS's own version, so the bot changes nothing. Passed over: a `version`
+   argument of `run_from_command_line`, which the bot fills from `importlib.metadata`, a sixth place to rename; or no
+   version, so that an issue closed as fixed reopens on any game that finished after it was closed, the old version's
+   too, until the fix is deployed.
+10. Settled (the owner, 2026-12-30: "NachOS logs it"). **How a NachOS bot's crash shows in its log**:
+    `run_from_command_line` logs an exception that escapes the game at CRITICAL, with its traceback, before raising it,
+    so that the check reads one format, loguru's. A crash is then a loss by crash, timeout or race mismatch, or a lost
+    game whose log holds that line. Passed over: the check also parsing Python's own traceback, from `stderr.log`.
 11. **AvocaDOS's log**: it writes its own format to stdout, and lets through only the records logged through its own
     logger, so the handler exceptions NachOS logs never reach it. Recommended: in step 10 AvocaDOS logs in loguru's
     default format, its step and time in the message, NachOS's records included, since NachOS holds nothing only for
-    AvocaDOS. The alternative: the check takes the log's format as an input.
-12. **The template has the check from the start**: a nightly run that does nothing until `AIARENA_BOT_ID` is set. GitHub
-    turns off a public repository's scheduled workflows after 60 days without activity, which its README says. The
-    alternative: the template ships the workflow turned off, for the author to turn on.
+    AvocaDOS. The alternative: the check takes the log's format as an input. Not settled: the owner wants the game's
+    step and time in every line, and asked whether the format should be an input (2026-12-30).
+12. Settled (the owner, 2026-12-30: "On from the start"). **The template has the check from the start**: a nightly run
+    that does nothing until `AIARENA_BOT_ID` is set. GitHub turns off a public repository's scheduled workflows after 60
+    days without activity, which its README says. Passed over: the template shipping the workflow turned off, for the
+    author to turn on.
