@@ -161,16 +161,16 @@ every package right; the image added protobuf, s2clientprotocol and torchvision'
 
 ```
 .github/workflows/test.yml       ruff, ruff format, pyright and pytest, on Python 3.12
-.github/workflows/sc2.yml        games against the built-in computer, by NachOS's match.yml
+.github/workflows/sc2.yml        a game a race against the EASY computer, by NachOS's match.yml at main
 .github/workflows/release.yml    the call above
 .github/sc2-games.yml            how match.yml plays the bot, on the maps of a shallow clone of NachOS (Open 5)
 .github/dependabot.yml           uv and github-actions
 src/my_bot/__init__.py           the bot's api, which does nothing (Open 4)
-tests/test_my_bot.py             a test that the bot loads with no game client
+tests/test_my_bot.py             a test that the game script loads the bot, with no game client
 run.py                           run_from_command_line(api, race=..., name=...)
 ladder/description.md            the bot's page on aiarena.net
 pyproject.toml                   sc2nachos pinned, the version from the git tag, ruff, pyright and pytest
-uv.lock, README.md, LICENSE (MIT-0, Open 6), .gitignore
+uv.lock, .python-version (3.12), README.md, LICENSE (MIT-0, Open 6), .gitignore
 ```
 
 Its README is a checklist: make a repository from the template, rename the bot in its five places (Open 3), make a
@@ -206,9 +206,14 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
    annotations. Released as 0.12.0, a minor one, since it adds a module (2026-12-30, the owner: "Release 0.12.0"),
    with steps 1 and 2's zip builder, after its 51 in-game tests passed on cfa88ac; its wheel on PyPI ships the image's
    list and `--github`. Steps 4 and 5 can start.
-4. **The template**, a new repository (Open 1), made a template, once step 3 is released. Its checks: its own CI
+4. Done: **The template**, a new repository (Open 1), made a template, once step 3 is released. Its checks: its own CI
    passes, and a repository made from it plays a game by `sc2.yml` and builds a zip on a release, which skips the
-   deploy.
+   deploy. Created as maxnus/nachos-bot-template, public, a template (d1c0a3f, 2026-12-30, the owner: "Yes, build
+   it"), its `test` passing on GitHub. Locally its zip, 0.75 MiB, warned of no version, and imported in the ladder's
+   image with its own sc2nachos 0.12.0, and a 120-second game tied. maxnus/nachos-bot-template-check, private, made
+   from it: its release v0.1.0 tested the bot, built `MyBot_0.1.0.zip` and attached it, and skipped the deploy with
+   the notice to create the bot first; its `sc2` played a game a race on NachOS's maps, three defeats at 378, 378
+   and 416 seconds, none crashed, in 6 minutes with the client's download.
 5. **AvocaDOS**, once step 3 is released, apart from step 4: its release on the shared workflow, as above, with a plan
    in AvocaDOS's `docs/plans/`.
 6. **NachOS**: the README sends a new bot author to the template, with step 4 or after it.
@@ -226,7 +231,7 @@ Each to settle with the owner before its step; the recommendation first, and wha
    numpy and scipy.
 3. Settled (the owner, 2026-12-30: "README checklist"). **Renaming the bot in a repository made from the
    template**: a checklist in its README of the five places that hold the name: `pyproject.toml`'s `name`, the
-   package's folder and its imports in `run.py` and `tests/`, `run.py`'s `name`, `release.yml`'s `bot-name`, and
+   package's folder and its import in `run.py`, `run.py`'s `name`, `release.yml`'s `bot-name`, and
    `ladder/description.md`; then `uv lock`. Passed over: a `rename.py` that edits them and deletes itself, one more
    file to maintain, and a workflow that renames them on the first push, which commits to the author's repository
    unasked.
