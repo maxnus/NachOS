@@ -264,7 +264,11 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
    the notice to create the bot first; its `sc2` played a game a race on NachOS's maps, three defeats at 378, 378
    and 416 seconds, none crashed, in 6 minutes with the client's download.
 5. **AvocaDOS**, once step 3 is released, apart from step 4: its release on the shared workflow, as above, with a plan
-   in AvocaDOS's `docs/plans/`.
+   in AvocaDOS's `docs/plans/`, and its Python 3.12 (Open 7, settled). Its executable has failed on every release
+   since 2026-11-18, on 3.13, apart from this step: Nuitka compiles sc2nachos's generated
+   `gamedata/_techtree/_build_75689.py` into one C file, which runs the compiler out of memory, on GitHub's Windows
+   runner ("compiler is out of heap space"), on its Linux runner, shut down, and on the owner's machine, where `cc1`
+   reached 37 GB of 59 (2026-12-30).
 6. Done: **NachOS**: the README sends a new bot author to the template, with step 4 or after it. Merged as
    maxnus/NachOS#300 (708f2bb, 2026-12-30, the owner: "Merge it"): Getting started's fourth step starts a bot from the
    template, and `docs/github-actions.md` says a bot made from it calls the three workflows already. The template's
@@ -326,7 +330,15 @@ Each to settle with the owner before its step; the recommendation first, and wha
    carrying the 7 maps, 33 MB, itself.
 6. Settled (the owner, 2026-12-30: "MIT-0"). **The template's licence**: MIT-0, so that a bot made from it owes
    the template nothing, not even a notice. Passed over: MIT, as NachOS, whose notice every bot would have to keep.
-7. **Python 3.12 for AvocaDOS's tests and its executable**, as the shared workflow tests, in step 5.
+7. Settled (the owner, 2026-12-30: "All on 3.12"). **Python 3.12 for AvocaDOS's tests and its executable**, as the
+   shared workflow tests, in step 5: a `.python-version` of 3.12 at AvocaDOS's root, and its setup action and
+   `build-executable.yml` install 3.12, so that its pull requests, its release and its executable run the ladder's
+   Python, as the template does. The shared workflow tests on 3.12 whatever the bot says, with `UV_PYTHON`. On 3.12.15
+   at AvocaDOS's main, 847730a: 430 tests passed and 1 skipped, its 8 recorded games passed, and pyright gave 170
+   findings, its baseline. Pyright reads the environment's Python, AvocaDOS naming none, so on 3.13 a pull request
+   could call a 3.13-only API and fail only at its release. Passed over: the executable kept on 3.13, two Pythons for
+   no measured gain; nothing changed outside the release; and a matrix of both, which doubles the minutes of a private
+   repository whose free minutes already run out.
 8. Settled (the owner, 2026-12-30: "aiarena-api + NachOS"). **Where the ladder check lives**: aiarena-api fetches a
    bot's games and their logs, and NachOS finds the failures and keeps the issues, called by a reusable workflow of
    NachOS's, as the design above says. Passed over: all of it in aiarena-api, which would have an AI Arena client parse

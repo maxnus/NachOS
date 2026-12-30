@@ -484,7 +484,7 @@ Code the owner chose to keep as it is, which a review could otherwise propose to
   the step it belongs to. Step 1 is done: aiarena-api 0.2.0 has `aiarena-api update-bot`. Step 2, the zip builder, is
   merged as maxnus/NachOS#294; step 3, the release workflow, as maxnus/NachOS#296; NachOS 0.12.0 carries both. Step 4,
   the template repository, is done: maxnus/nachos-bot-template (2026-12-30). Step 5, AvocaDOS on the shared workflow,
-  follows once its Open 7 is settled. Step 6, the README's pointer to the template, is merged as maxnus/NachOS#300. Steps 7 to 10
+  can start, its Open 7 settled: all of AvocaDOS on Python 3.12. Step 6, the README's pointer to the template, is merged as maxnus/NachOS#300. Steps 7 to 10
   move AvocaDOS's nightly ladder check, which reports its crashes as issues, into aiarena-api and NachOS, for the
   template too (2026-12-30, the owner: "Plan it"), their Open 8 to 12 settled. Step 7 is done: aiarena-api 0.3.0 has
   `aiarena-api bot-games`, merged as maxnus/aiarena-api#5. Step 8 is done: NachOS 0.13.0 has the check, in
