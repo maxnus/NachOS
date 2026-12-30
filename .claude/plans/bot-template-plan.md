@@ -263,12 +263,19 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
    from it: its release v0.1.0 tested the bot, built `MyBot_0.1.0.zip` and attached it, and skipped the deploy with
    the notice to create the bot first; its `sc2` played a game a race on NachOS's maps, three defeats at 378, 378
    and 416 seconds, none crashed, in 6 minutes with the client's download.
-5. **AvocaDOS**, once step 3 is released, apart from step 4: its release on the shared workflow, as above, with a plan
-   in AvocaDOS's `docs/plans/`, and its Python 3.12 (Open 7, settled). Its executable has failed on every release
-   since 2026-11-18, on 3.13, apart from this step: Nuitka compiles sc2nachos's generated
+5. Done: **AvocaDOS**, once step 3 is released, apart from step 4: its release on the shared workflow, as above, with
+   a plan in AvocaDOS's `docs/plans/`, and its Python 3.12 (Open 7, settled). Merged as maxnus/AvocaDOS#113 (70031b1,
+   2026-12-30, the owner: "Merge it"): `release.yml` calls `ladder-release.yml@v0.13.0` with the bot id 961 in it, on
+   NachOS 0.13.0, and AvocaDOS's own builder, deploy and their tests are gone; `test_ladder_imports.py` keeps what was
+   its own, that the bot imports only what it requires to run. On 3.12, 432 tests passed and 1 skipped, the recorded
+   games included; the zip's files are v1.5.1's, and its `run.py` imports in the ladder's image. Its pre-release
+   v1.5.2rc1 (the owner: "Publish v1.5.2rc1") ran the workflow on GitHub: tested, built `AvocaDOS_1.5.2rc1.zip`,
+   attached it and held it, the deploy skipped. The first deploy through it is the next release. Its executable has
+   failed on every release since 2026-11-18, apart from this step: Nuitka compiles sc2nachos's generated
    `gamedata/_techtree/_build_75689.py` into one C file, which runs the compiler out of memory, on GitHub's Windows
    runner ("compiler is out of heap space"), on its Linux runner, shut down, and on the owner's machine, where `cc1`
-   reached 37 GB of 59 (2026-12-30).
+   reached 37 GB of 59 (2026-12-30). A session of its own fixes it (the owner: "task another session with fixing
+   the executable build").
 6. Done: **NachOS**: the README sends a new bot author to the template, with step 4 or after it. Merged as
    maxnus/NachOS#300 (708f2bb, 2026-12-30, the owner: "Merge it"): Getting started's fourth step starts a bot from the
    template, and `docs/github-actions.md` says a bot made from it calls the three workflows already. The template's

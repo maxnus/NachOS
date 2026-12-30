@@ -483,13 +483,14 @@ Code the owner chose to keep as it is, which a review could otherwise propose to
   aiarena-api, so that the template and AvocaDOS call the same code. Each of its "Open" is settled with the owner before
   the step it belongs to. Step 1 is done: aiarena-api 0.2.0 has `aiarena-api update-bot`. Step 2, the zip builder, is
   merged as maxnus/NachOS#294; step 3, the release workflow, as maxnus/NachOS#296; NachOS 0.12.0 carries both. Step 4,
-  the template repository, is done: maxnus/nachos-bot-template (2026-12-30). Step 5, AvocaDOS on the shared workflow,
-  can start, its Open 7 settled: all of AvocaDOS on Python 3.12. Step 6, the README's pointer to the template, is merged as maxnus/NachOS#300. Steps 7 to 10
+  the template repository, is done: maxnus/nachos-bot-template (2026-12-30). Step 5 is done: AvocaDOS releases on the
+  shared workflow, on Python 3.12, merged as maxnus/AvocaDOS#113. Step 6, the README's pointer to the template, is
+  merged as maxnus/NachOS#300. Steps 7 to 10
   move AvocaDOS's nightly ladder check, which reports its crashes as issues, into aiarena-api and NachOS, for the
   template too (2026-12-30, the owner: "Plan it"), their Open 8 to 12 settled. Step 7 is done: aiarena-api 0.3.0 has
   `aiarena-api bot-games`, merged as maxnus/aiarena-api#5. Step 8 is done: NachOS 0.13.0 has the check, in
   `sc2nachos.aiarena` beside the zip builder, merged as maxnus/NachOS#299. Step 9 is done: the template runs the check
-  each night, merged as maxnus/nachos-bot-template#1. Step 10, AvocaDOS on the shared check, follows step 5.
+  each night, merged as maxnus/nachos-bot-template#1. Step 10, AvocaDOS on the shared check, can start.
 - **Matching sent commands against reported orders**, to plan with the owner, now that #265 is on main with the
   command vocabulary and the unit's three reads of its commands (above): a command stops being pending once the unit
   shows it, the window kept as a ceiling for what never shows as an order (a stim's buff, a MULE, a rally, a move
