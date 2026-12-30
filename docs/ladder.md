@@ -149,10 +149,10 @@ NachOS's [ladder check](github-actions.md#checking-the-ladder-games) reads both 
 
 AI Arena plays a Python bot from a zip with its `run.py` at the root, in a Docker image that already carries a long list
 of packages: of what NachOS needs, numpy, scipy, loguru and the protocol, but neither semita nor websocket-client.
-`sc2nachos.ladder_zip` builds the zip from the bot's project and its `uv.lock`, with uv:
+`sc2nachos.aiarena` builds the zip from the bot's project and its `uv.lock`, with uv:
 
 ```bash
-uv run python -m sc2nachos.ladder_zip --name MyBot
+uv run python -m sc2nachos.aiarena zip --name MyBot
 ```
 
 It writes `build/ladder/MyBot_<version>.zip`, the version being the one `uv build` gives the bot, which holds:

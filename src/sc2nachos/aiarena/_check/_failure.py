@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Self
 
-from sc2nachos.ladder_check._logged_error import LoggedError
+from sc2nachos.aiarena._check._logged_error import LoggedError
 
 # The columns of `GameRow.to_table_row`.
 GAME_TABLE_HEADER = "| Match | Finished (UTC) | Version | Map | Opponent | Result |\n|---|---|---|---|---|---|"

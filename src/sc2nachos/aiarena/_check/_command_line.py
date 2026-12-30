@@ -3,19 +3,16 @@ import os
 import sys
 import urllib.error
 from argparse import ArgumentParser, Namespace
-from collections.abc import Sequence
 from pathlib import Path
 
-from sc2nachos.ladder_check._github_issues import GitHubIssues
-from sc2nachos.ladder_check._ladder_check import LadderCheck
-from sc2nachos.ladder_check._ladder_games import LadderGames
-from sc2nachos.ladder_zip._shared import github_annotation
+from sc2nachos.aiarena._check._github_issues import GitHubIssues
+from sc2nachos.aiarena._check._ladder_check import LadderCheck
+from sc2nachos.aiarena._check._ladder_games import LadderGames
+from sc2nachos.aiarena._github_actions import github_annotation
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Check a bot's ladder games as the command line `argv` asks, the process's own by default, and return the exit
-    status."""
-    arguments = command_line_parser().parse_args(argv)
+def check_games_as_asked(arguments: Namespace) -> int:
+    """Check a bot's games on AI Arena as the `check` subcommand's `arguments` ask, and return the exit status."""
     try:
         repository = repository_of_issues(arguments)
         check = LadderCheck.of_games(LadderGames.from_folder(arguments.games))
@@ -36,7 +33,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def error_text(error: Exception) -> str:
-    """What `main` says of `error`: for a request GitHub refused, its address and GitHub's reason."""
+    """What `check_games_as_asked` says of `error`: for a request GitHub refused, its address and GitHub's reason."""
     if not isinstance(error, urllib.error.HTTPError):
         return str(error)
 
@@ -50,13 +47,8 @@ def error_text(error: Exception) -> str:
     return f"GitHub refused {error.url} with {error.code}, {reason}"
 
 
-def command_line_parser() -> ArgumentParser:
-    """The parser of `main`'s command line."""
-    parser = ArgumentParser(
-        prog="python -m sc2nachos.ladder_check",
-        description="Find what went wrong in a bot's games on AI Arena, as `aiarena-api bot-games` fetched them, and "
-        "keep one GitHub issue for each distinct failure, with a token that may write issues in GITHUB_TOKEN.",
-    )
+def add_check_arguments(parser: ArgumentParser) -> None:
+    """Add the `check` subcommand's arguments to `parser`."""
     parser.add_argument("games", type=Path, help="the folder aiarena-api bot-games wrote the games to")
     parser.add_argument("--repository", help="the GitHub repository whose issues to keep, owner/name")
     parser.add_argument("--dry-run", action="store_true", help="say what would change on GitHub, and change nothing")
@@ -66,7 +58,6 @@ def command_line_parser() -> ArgumentParser:
         help="run as a step of a GitHub Actions workflow: keep the issues of the workflow's repository, unless "
         "--repository names another, write what was found in the step's summary, and an error as an annotation",
     )
-    return parser
 
 
 def repository_of_issues(arguments: Namespace) -> str | None:
@@ -86,7 +77,3 @@ def github_token() -> str:
     if not token:
         raise ValueError("set GITHUB_TOKEN to a token that may write the repository's issues; --dry-run reads them")
     return token
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

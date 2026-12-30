@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
-from sc2nachos.ladder_check._logged_error import LoggedError
+from sc2nachos.aiarena._check._logged_error import LoggedError
 from sc2nachos.run._zipped_bot import ZippedBot
 
 

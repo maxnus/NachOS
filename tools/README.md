@@ -30,7 +30,7 @@ what it takes. Before measuring anything in game, look here: a sweep may already
 | Look at the ramps on a map | `uv run python tools/show_ramps.py` | yes |
 | Check that the walls `api.placement` gives close each main's ramp of the pool | `uv run python tools/sweep_walls.py`, or with the maps to check | yes |
 | Record the corpus again, and the game's data `sc2nachos.testing` ships from it | `uv run python tools/record_corpus.py`, then `uv run python tools/write_shipped_game_data.py` | yes |
-| Read again what the AI Arena ladder's image carries, which `sc2nachos.ladder_zip` leaves out of a bot's zip, in the image itself, with Docker; with no Docker here, the ladder release check reads it and keeps what it wrote as its `ladder-image` artifact | `uv run python tools/write_ladder_image_packages.py aiarena/arenaclient-bot-base:v0.9.0` | no |
+| Read again what the AI Arena ladder's image carries, which `sc2nachos.aiarena` leaves out of a bot's zip, in the image itself, with Docker; with no Docker here, the ladder release check reads it and keeps what it wrote as its `ladder-image` artifact | `uv run python tools/write_ladder_image_packages.py aiarena/arenaclient-bot-base:v0.9.0` | no |
 | Regenerate the raw ids | `uv run python tools/generate_ids.py`, after refreshing `data/stableid.json` as [curating ids](../docs/maintaining/curating-ids.md) says | no |
 | Regenerate `UnitType` | `uv run python tools/generate_unit_types.py`, after changing `UnitTypeId` | no |
 | Regenerate `ActionResult` | `uv run python tools/generate_action_results.py`, after a protocol release adds results | no |

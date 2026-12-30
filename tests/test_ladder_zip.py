@@ -9,11 +9,11 @@ from pathlib import Path
 import pytest
 from packaging.markers import default_environment
 
-from sc2nachos.ladder_zip import LadderImage, LadderZip, LadderZipError, VersionDifference, build_ladder_zip
-from sc2nachos.ladder_zip.__main__ import main
-from sc2nachos.ladder_zip._ladder_zip_builder import LadderZipBuilder
-from sc2nachos.ladder_zip._locked_requirements import LockedRequirement, LockedRequirements
-from sc2nachos.ladder_zip._shared import github_annotation
+from sc2nachos.aiarena import LadderImage, LadderZip, LadderZipError, VersionDifference, build_ladder_zip
+from sc2nachos.aiarena.__main__ import main
+from sc2nachos.aiarena._github_actions import github_annotation
+from sc2nachos.aiarena._zip._ladder_zip_builder import LadderZipBuilder
+from sc2nachos.aiarena._zip._locked_requirements import LockedRequirement, LockedRequirements
 from sc2nachos.run._zipped_bot import ZippedBot
 
 PROJECT = Path("/home/bot/my_bot")
@@ -343,7 +343,7 @@ class TestRefusals:
             build_ladder_zip("MyBot", project="project", run_script="scripts/play.py", include=["data"])
 
     def test_the_command_line_says_why_and_fails(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        assert main(["--name", "MyBot", "--project", str(tmp_path)]) == 1
+        assert main(["zip", "--name", "MyBot", "--project", str(tmp_path)]) == 1
         assert "the bot's game script, is not a file" in capsys.readouterr().err
 
 
@@ -399,7 +399,7 @@ class TestReportingToGitHub:
         monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
         monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output.txt"))
         ship_image_of_python(monkeypatch, f"{sys.version_info.major}.{sys.version_info.minor}.0")
-        assert main(["--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
+        assert main(["zip", "--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
         out = capsys.readouterr().out
         assert out.startswith("::error::") and "the bot's game script, is not a file" in out
 
@@ -409,7 +409,7 @@ class TestReportingToGitHub:
         monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
         monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output.txt"))
         ship_image_of_python(monkeypatch, "2.7.18")
-        assert main(["--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
+        assert main(["zip", "--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
         assert capsys.readouterr().out.startswith("::error::the ladder runs Python 2.7.18, but the bot is tested")
 
     def test_the_command_line_needs_the_files_github_names(
@@ -417,5 +417,5 @@ class TestReportingToGitHub:
     ) -> None:
         monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
         monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
-        assert main(["--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
+        assert main(["zip", "--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
         assert "GITHUB_STEP_SUMMARY" in capsys.readouterr().out

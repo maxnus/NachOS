@@ -2,10 +2,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Self
 
-from sc2nachos.ladder_check._failure import GAME_TABLE_HEADER, Failure, FailureKind, GameRow
-from sc2nachos.ladder_check._github_issues import GitHubIssues
-from sc2nachos.ladder_check._issue_record import IssueRecord, version_order_key
-from sc2nachos.ladder_check._logged_error import shortened_to
+from sc2nachos.aiarena._check._failure import GAME_TABLE_HEADER, Failure, FailureKind, GameRow
+from sc2nachos.aiarena._check._github_issues import GitHubIssues
+from sc2nachos.aiarena._check._issue_record import IssueRecord, version_order_key
+from sc2nachos.aiarena._check._logged_error import shortened_to
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,7 +119,7 @@ def _issue_body(kind: FailureKind, record: IssueRecord, newest: Failure, bot: La
     lines += [
         "",
         "---",
-        "Updated by NachOS's ladder check, `sc2nachos.ladder_check`, from the bot's games on AI Arena. Close this "
+        "Updated by NachOS's ladder check, `sc2nachos.aiarena`, from the bot's games on AI Arena. Close this "
         "issue as completed once it is fixed: a newer version hitting it again reopens it. Close it as not planned to "
         "stop hearing about it.",
     ]

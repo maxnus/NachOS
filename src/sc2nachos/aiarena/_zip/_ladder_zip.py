@@ -6,10 +6,10 @@ from pathlib import Path
 from loguru import logger
 
 from sc2nachos.__about__ import __version__
-from sc2nachos.ladder_zip._ladder_image import LadderImage
-from sc2nachos.ladder_zip._ladder_zip_builder import LadderZipBuilder
-from sc2nachos.ladder_zip._locked_requirements import VersionDifference
-from sc2nachos.ladder_zip._shared import github_annotation
+from sc2nachos.aiarena._github_actions import github_annotation
+from sc2nachos.aiarena._zip._ladder_image import LadderImage
+from sc2nachos.aiarena._zip._ladder_zip_builder import LadderZipBuilder
+from sc2nachos.aiarena._zip._locked_requirements import VersionDifference
 from sc2nachos.run._zipped_bot import ZippedBot
 
 

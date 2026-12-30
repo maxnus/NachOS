@@ -19,16 +19,17 @@ import pytest
 from loguru import logger
 
 from sc2nachos import Api, Computer, Difficulty, GameTime, Race, Result, run_from_command_line
+from sc2nachos.aiarena.__main__ import main
+from sc2nachos.aiarena._check._command_line import error_text
+from sc2nachos.aiarena._check._failure import Failure, FailureKind, GameRow
+from sc2nachos.aiarena._check._game_log import GameLog
+from sc2nachos.aiarena._check._github_issues import GitHubIssues
+from sc2nachos.aiarena._check._issue_record import IssueRecord
+from sc2nachos.aiarena._check._issue_update import IssueUpdate, LadderBot
+from sc2nachos.aiarena._check._ladder_game import LadderGame
+from sc2nachos.aiarena._check._logged_error import LoggedError
 from sc2nachos.events import TurnEvent
 from sc2nachos.events._event_bus import _EventBus
-from sc2nachos.ladder_check.__main__ import error_text, main
-from sc2nachos.ladder_check._failure import Failure, FailureKind, GameRow
-from sc2nachos.ladder_check._game_log import GameLog
-from sc2nachos.ladder_check._github_issues import GitHubIssues
-from sc2nachos.ladder_check._issue_record import IssueRecord
-from sc2nachos.ladder_check._issue_update import IssueUpdate, LadderBot
-from sc2nachos.ladder_check._ladder_game import LadderGame
-from sc2nachos.ladder_check._logged_error import LoggedError
 from sc2nachos.match import Participant
 from sc2nachos.protocol import Client, WebSocketTransport
 from sc2nachos.run import GameProcess, MapFile, MapNotFoundError, _runners, free_port
@@ -633,14 +634,14 @@ class TestTheCommandLine:
         return folder
 
     def test_with_no_repository_it_prints_what_it_found(self, games: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        assert main([str(games)]) == 0
+        assert main(["check", str(games)]) == 0
         printed = capsys.readouterr().out
         assert "2 games of MyBot finished since" in printed and "with 2 distinct failures" in printed
         assert "  crash: ValueError in my_bot/army.py:_draw_circle, in 1 of them: 5030848" in printed
         assert "  error: ValueError in my_bot/army.py:_draw_circle, in 1 of them: 5030851" in printed
 
     def test_it_opens_an_issue_for_each_failure_and_labels_them(self, games: Path, github: MadeUpGitHub) -> None:
-        assert main([str(games), "--repository", "maxnus/MyBot"]) == 0
+        assert main(["check", str(games), "--repository", "maxnus/MyBot"]) == 0
         assert github.labels == {"ladder-crash", "ladder-error"}
         assert [(issue["title"], issue["labels"]) for issue in github.issues] == [
             ("Ladder crash: ValueError in my_bot/army.py:_draw_circle", ["ladder-crash"]),
@@ -648,15 +649,15 @@ class TestTheCommandLine:
         ]
 
     def test_run_again_it_finds_the_issues_and_counts_no_game_twice(self, games: Path, github: MadeUpGitHub) -> None:
-        main([str(games), "--repository", "maxnus/MyBot"])
+        main(["check", str(games), "--repository", "maxnus/MyBot"])
         bodies = [issue["body"] for issue in github.issues]
-        assert main([str(games), "--repository", "maxnus/MyBot"]) == 0
+        assert main(["check", str(games), "--repository", "maxnus/MyBot"]) == 0
         assert [issue["body"] for issue in github.issues] == bodies
 
     def test_a_dry_run_changes_nothing(
         self, games: Path, github: MadeUpGitHub, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        assert main([str(games), "--repository", "maxnus/MyBot", "--dry-run"]) == 0
+        assert main(["check", str(games), "--repository", "maxnus/MyBot", "--dry-run"]) == 0
         assert [method for method, _, _ in github.requests] == ["GET", "GET"]
         assert "would open a new issue, 'Ladder crash: ValueError in my_bot/army.py:_draw_circle', for 1 game" in (
             capsys.readouterr().out
@@ -668,7 +669,7 @@ class TestTheCommandLine:
         summary = tmp_path / "summary.md"
         monkeypatch.setenv("GITHUB_REPOSITORY", "maxnus/MyBot")
         monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-        assert main([str(games), "--github"]) == 0
+        assert main(["check", str(games), "--github"]) == 0
         written = summary.read_text(encoding="utf-8")
         assert written.startswith("Checked **2** games of [MyBot](https://aiarena.net/bots/961/) that finished since")
         assert "| crash | `ValueError in my_bot/army.py:_draw_circle` | 1 |" in written
@@ -684,13 +685,13 @@ class TestTheCommandLine:
         summary = tmp_path / "summary.md"
         monkeypatch.setenv("GITHUB_REPOSITORY", "maxnus/MyBot")
         monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-        assert main([str(tmp_path), "--github"]) == 0
+        assert main(["check", str(tmp_path), "--github"]) == 0
         (opened,) = github.issues
         assert opened["title"].startswith("Ladder error: [N|N:N][army|attack] No placement for xxx")
         assert "| error | `[N\\|N:N][army\\|attack] No placement for xxx" in summary.read_text(encoding="utf-8")
 
     def test_a_folder_without_its_games_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        assert main([str(tmp_path)]) == 1
+        assert main(["check", str(tmp_path)]) == 1
         assert "holds no games.json, as aiarena-api bot-games writes it" in capsys.readouterr().err
 
     def test_as_a_workflow_step_outside_github_actions_it_says_why_and_fails(
@@ -698,14 +699,14 @@ class TestTheCommandLine:
     ) -> None:
         monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
         write_games(tmp_path, [])
-        assert main([str(tmp_path), "--github"]) == 1
+        assert main(["check", str(tmp_path), "--github"]) == 1
         assert capsys.readouterr().out.startswith("::error::--github reads GITHUB_REPOSITORY")
 
     def test_no_games_and_a_game_without_its_log_are_checked_too(
         self, tmp_path: Path, github: MadeUpGitHub, capsys: pytest.CaptureFixture[str]
     ) -> None:
         write_games(tmp_path, [listed_game(5030848, log=False)])
-        assert main([str(tmp_path), "--repository", "maxnus/MyBot"]) == 0
+        assert main(["check", str(tmp_path), "--repository", "maxnus/MyBot"]) == 0
         (opened,) = github.issues
         assert opened["title"] == "Ladder crash: crash with no error in the log"
         assert "bot 961 lost by crash, and its log has no error to explain it." in opened["body"]
@@ -752,7 +753,7 @@ def test_in_two_real_ladder_games_it_finds_a_handler_s_error_and_a_crash(
                 logger.remove(sink)
     write_games(folder, [listed_game(5030848, cause="game_rules"), listed_game(5030851, cause="crash")])
 
-    assert main([str(folder)]) == 0
+    assert main(["check", str(folder)]) == 0
 
     printed = capsys.readouterr().out
     assert "2 games of MyBot finished since" in printed

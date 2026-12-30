@@ -2,11 +2,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Self
 
-from sc2nachos.ladder_check._failure import Failure, FailureKind, markdown_table_cell
-from sc2nachos.ladder_check._github_issues import GitHubIssues
-from sc2nachos.ladder_check._issue_record import IssueRecord
-from sc2nachos.ladder_check._issue_update import IssueUpdate, LadderBot
-from sc2nachos.ladder_check._ladder_games import LadderGames
+from sc2nachos.aiarena._check._failure import Failure, FailureKind, markdown_table_cell
+from sc2nachos.aiarena._check._github_issues import GitHubIssues
+from sc2nachos.aiarena._check._issue_record import IssueRecord
+from sc2nachos.aiarena._check._issue_update import IssueUpdate, LadderBot
+from sc2nachos.aiarena._check._ladder_games import LadderGames
 
 
 @dataclass(frozen=True, slots=True)

@@ -224,10 +224,10 @@ def run_from_command_line(
     does not read is left for the bot, listed in the log. `argv` defaults to `sys.argv[1:]`.
 
     At the start of a ladder game it logs, at info, the bot the zip's `ladder_zip.json` records, beside the script being
-    run, as `sc2nachos.ladder_zip` writes it, with the version of sc2nachos: `Ladder zip: {"name": "MyBot", "version":
+    run, as `sc2nachos.aiarena` writes it, with the version of sc2nachos: `Ladder zip: {"name": "MyBot", "version":
     "1.4.0", "packages": ["my_bot"]}, sc2nachos 0.13.0`. An exception that escapes the game, local or the ladder's, is
     logged at critical with its traceback, `The game ended on an exception nothing caught`, and raised. NachOS's ladder
-    check, `sc2nachos.ladder_check`, reads both lines.
+    check, `sc2nachos.aiarena`, reads both lines.
 
     Raises `RuntimeError` before anything else if `api` has played its game.
     """

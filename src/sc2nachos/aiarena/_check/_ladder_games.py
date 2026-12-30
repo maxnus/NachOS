@@ -4,8 +4,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Self
 
-from sc2nachos.ladder_check._failure import Failure
-from sc2nachos.ladder_check._ladder_game import LadderGame
+from sc2nachos.aiarena._check._failure import Failure
+from sc2nachos.aiarena._check._ladder_game import LadderGame
 
 
 @dataclass(frozen=True, slots=True)

@@ -201,7 +201,7 @@ runs its sweep tools this way.
 ## Releasing to the ladder
 
 **`ladder-release.yml`** builds your bot's zip for AI Arena on every GitHub release and deploys it there. It builds
-with [`sc2nachos.ladder_zip`](ladder.md#building-the-ladder-zip), from the NachOS your bot locks. One workflow in your
+with [`sc2nachos.aiarena`](ladder.md#building-the-ladder-zip), from the NachOS your bot locks. One workflow in your
 bot repository:
 
 ```yaml
@@ -220,7 +220,7 @@ jobs:
   ladder:
     permissions:
       contents: write          # to attach the zip to the release
-    uses: maxnus/NachOS/.github/workflows/ladder-release.yml@v0.12.0
+    uses: maxnus/NachOS/.github/workflows/ladder-release.yml@v0.13.0
     with:
       tag: ${{ inputs.tag }}   # empty on a release, which builds and deploys itself
       bot-name: MyBot
@@ -268,8 +268,9 @@ Its output `zip` is the zip's file name, which is also the artifact's. The bot's
 admit 3.12.
 
 The workflow's ref and the NachOS your bot locks are bumped apart, as dependabot's `github-actions` and `uv` updates
-do. The zip is built by the bot's NachOS, so the workflow names the oldest it can build with, 0.12.0, and refuses an
-older one, saying to bump it.
+do. The zip is built by the bot's NachOS, so the workflow names the oldest it can build with, 0.13.0, and refuses an
+older one, saying to bump it. A workflow older than v0.13.0 cannot build with NachOS 0.13.0 or later, which moved the
+zip builder from `sc2nachos.ladder_zip` to `sc2nachos.aiarena`: bump the two together across that release.
 
 ## Checking the ladder games
 
@@ -298,7 +299,7 @@ jobs:
 
 It fetches the games that finished in the last 26 hours, with
 [`aiarena-api bot-games`](https://github.com/maxnus/aiarena-api#a-bots-recent-games), and their logs, which only the
-bot's owner may download. Then `sc2nachos.ladder_check`, from the NachOS your bot locks, finds in them:
+bot's owner may download. Then `sc2nachos.aiarena`, from the NachOS your bot locks, finds in them:
 
 - **a crash**, labeled `ladder-crash`: a game the bot lost by a crash, a timeout or a race mismatch, or with an
   exception out of the game, which `run_from_command_line` logs at critical;
@@ -332,7 +333,7 @@ To see what it would do, changing nothing:
 
 ```bash
 AIARENA_API_TOKEN=... uvx aiarena-api bot-games 961 --hours 26 --out games
-GITHUB_TOKEN=$(gh auth token) uv run python -m sc2nachos.ladder_check games --repository you/MyBot --dry-run
+GITHUB_TOKEN=$(gh auth token) uv run python -m sc2nachos.aiarena check games --repository you/MyBot --dry-run
 ```
 
 Without `--repository` it prints what it found and reads no issues. The workflow names the oldest NachOS it can check

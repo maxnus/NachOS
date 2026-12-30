@@ -7,7 +7,7 @@ name: ladder check
 #
 # It fetches the bot's games that finished in the last `hours`, with the logs only the bot's owner may download, by
 # aiarena-api with the token the caller passes as `aiarena-token`. Then the bot's own locked NachOS,
-# `sc2nachos.ladder_check`, finds the crashes and the errors in them, and opens, updates and reopens the issues with
+# `sc2nachos.aiarena`, finds the crashes and the errors in them, and opens, updates and reopens the issues with
 # the workflow's token. A nightly run looking back 26 hours overlaps the last one, and a game counted already is not
 # counted again. It checks nothing while `aiarena-bot-id` is empty. A failed run means the check itself broke; a
 # failure in a game shows as an issue.
@@ -71,10 +71,10 @@ jobs:
         run: bash -c "$INSTALL"
 
       # GitHub does not tell a called workflow the ref it was called at, so the bot's locked NachOS, which reads the
-      # logs, may be older than this workflow, which needs sc2nachos.ladder_check as 0.13.0 brought it.
+      # logs, may be older than this workflow, which needs sc2nachos.aiarena as 0.13.0 brought it.
       - name: Check the bot's NachOS
         run: |
-          if ! uv run --no-sync python -c "import sc2nachos.ladder_check"; then
+          if ! uv run --no-sync python -c "import sc2nachos.aiarena"; then
             echo "::error::The bot locks no sc2nachos, or one older than the 0.13.0 this workflow checks with: bump it"
             exit 1
           fi
@@ -88,4 +88,4 @@ jobs:
       - name: Report the failures
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: uv run --no-sync python -m sc2nachos.ladder_check "$RUNNER_TEMP/games" --github
+        run: uv run --no-sync python -m sc2nachos.aiarena check "$RUNNER_TEMP/games" --github

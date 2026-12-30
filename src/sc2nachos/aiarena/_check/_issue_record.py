@@ -6,7 +6,7 @@ from typing import Self
 
 from packaging.version import InvalidVersion, Version
 
-from sc2nachos.ladder_check._failure import GameRow
+from sc2nachos.aiarena._check._failure import GameRow
 
 
 @dataclass(frozen=True, slots=True)

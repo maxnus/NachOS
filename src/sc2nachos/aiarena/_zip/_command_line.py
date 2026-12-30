@@ -1,18 +1,16 @@
 import os
 import sys
-from argparse import ArgumentParser
-from collections.abc import Sequence
+from argparse import ArgumentParser, Namespace
 from pathlib import Path
 
-from sc2nachos.ladder_zip._ladder_image import LadderImage
-from sc2nachos.ladder_zip._ladder_zip import build_ladder_zip
-from sc2nachos.ladder_zip._shared import LadderZipError, github_annotation
+from sc2nachos.aiarena._github_actions import github_annotation
+from sc2nachos.aiarena._zip._ladder_image import LadderImage
+from sc2nachos.aiarena._zip._ladder_zip import build_ladder_zip
+from sc2nachos.aiarena._zip._shared import LadderZipError
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Build a bot's ladder zip as the command line `argv` asks, the process's own by default, print its path, and
-    return the exit status."""
-    arguments = command_line_parser().parse_args(argv)
+def build_zip_as_asked(arguments: Namespace) -> int:
+    """Build a bot's zip as the `zip` subcommand's `arguments` ask, print its path, and return the exit status."""
     try:
         if arguments.github:
             check_github_step()
@@ -36,12 +34,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def command_line_parser() -> ArgumentParser:
-    """The parser of `main`'s command line."""
-    parser = ArgumentParser(
-        prog="python -m sc2nachos.ladder_zip",
-        description="Build the zip a ladder such as AI Arena plays a bot from, with uv, from its project and lock.",
-    )
+def add_zip_arguments(parser: ArgumentParser) -> None:
+    """Add the `zip` subcommand's arguments to `parser`."""
     parser.add_argument("--name", required=True, help="the bot's name, which names the zip: <name>_<version>.zip")
     parser.add_argument("--project", type=Path, default=Path(), help="the bot's project, the current folder by default")
     parser.add_argument(
@@ -64,7 +58,6 @@ def command_line_parser() -> ArgumentParser:
         "another Python than the ladder's, and report the zip's warnings as annotations, the zip in the step's "
         "summary, and its file name as the step's output zip",
     )
-    return parser
 
 
 def check_github_step() -> None:
@@ -80,7 +73,3 @@ def check_github_step() -> None:
             f"the ladder runs Python {image.python_version}, but the bot is tested and built on {running}: test "
             "and build it on the ladder's"
         )
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

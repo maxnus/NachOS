@@ -3,9 +3,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Self
 
-from sc2nachos.ladder_check._failure import Failure, FailureKind, GameRow
-from sc2nachos.ladder_check._game_log import GameLog
-from sc2nachos.ladder_check._logged_error import LoggedError
+from sc2nachos.aiarena._check._failure import Failure, FailureKind, GameRow
+from sc2nachos.aiarena._check._game_log import GameLog
+from sc2nachos.aiarena._check._logged_error import LoggedError
 
 
 @dataclass(frozen=True, slots=True)
