@@ -303,9 +303,18 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
    whose `ladder_zip.json` names `my_bot`. Run by hand on its main, the check skipped, as it does with no
    `AIARENA_BOT_ID`; it has still not checked a real game, which step 10's dry run does. The README says to bump
    NachOS's workflows in NachOS's own pull request where its notes say so, since Dependabot bumps them apart.
-10. **AvocaDOS**, after steps 5 and 8: its check on the shared one, `.github/ladder-check/` and its tests gone, its
-    log as Open 11 settles, its issues carried over. Checked by a dry run of both checks over the same day's games,
-    which must find the same failures.
+10. Done: **AvocaDOS**, after steps 5 and 8: its check on the shared one, `.github/ladder-check/` and its tests gone,
+    its log as Open 11 settles, its issues carried over. Merged as maxnus/AvocaDOS#115 (eb4ce17, 2026-12-30, the
+    owner: "Merge once CI passes"), with a plan in AvocaDOS's `docs/plans/`. Its `ladder-check.yml` calls
+    `ladder-check.yml@v0.13.0` with the bot id 961; its log writes loguru's time and level columns first and lets
+    NachOS's records through, stamped, which it dropped before, the critical line of a crash among them. The dry run
+    of both checks over the same day's games was not made (the owner: "One PR, no live comparison"), since NachOS's
+    check reads none of v1.5.1's own lines: `test_ladder_log.py` crashes AvocaDOS's own `run.py` after logging an
+    error and runs NachOS's `check` over that log, one crash and one error, none on the old logger. The records of
+    AvocaDOS's seven issues, all closed as completed, read with NachOS's check; an error without an exception is now
+    told by its step, time and place too, so one of those that recurs opens a new issue. Until a release with the new
+    log has played, the check reads only what v1.5.1 writes to `stderr.log` before its game starts. 413 tests passed
+    and 1 skipped on the branch, 422 on main after #114 merged beside it. Not yet run against live games.
 
 ## Open
 
