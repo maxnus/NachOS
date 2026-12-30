@@ -71,8 +71,8 @@ class GameRow:
     def to_table_row(self) -> str:
         """The game as a row of an issue's table, under `GAME_TABLE_HEADER`."""
         link = f"[{self.match}](https://aiarena.net/matches/{self.match}/)"
-        version = self.version or "?"
-        return f"| {link} | {self.finished} | {version} | {self.map} | {self.opponent} | {self.result} |"
+        cells = [link, self.finished, self.version or "?", self.map, self.opponent, self.result]
+        return "| " + " | ".join(markdown_table_cell(cell) for cell in cells) + " |"
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,3 +84,8 @@ class Failure:
     signature: str
     game: GameRow
     error: LoggedError | None
+
+
+def markdown_table_cell(text: str) -> str:
+    """`text` as the cell of a Markdown table: a `|` in it, which would end the cell, escaped."""
+    return text.replace("|", "\\|")

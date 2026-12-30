@@ -10,8 +10,8 @@ handler's exception, after which it played on. Two failures are the same where t
 function, the innermost of the bot's own, whatever its message, or, without an exception, where their messages differ
 in their numbers alone. The issues are labeled `ladder-crash` and `ladder-error`. Each counts the games and the bot's
 versions that hit it, as `run_from_command_line` logs the version, lists the latest games, and shows the latest
-traceback. An open issue is commented on for each new game, one closed as completed is reopened when a newer version
-hits it, and one closed as not planned is updated quietly.
+traceback. An open issue gets a comment from each check that finds new games of it, one closed as completed is
+reopened when a newer version hits it, and one closed as not planned is updated quietly.
 
 The command reads the token in `GITHUB_TOKEN` or `GH_TOKEN`; with no `--repository` it only prints what it found.
 NachOS's workflow `.github/workflows/ladder-check.yml` runs both commands for a bot's repository each night.

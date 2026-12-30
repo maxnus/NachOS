@@ -29,7 +29,6 @@ from sc2nachos.events import (
     TurnEvent,
 )
 from sc2nachos.gamedata._techtree import TECH_TREE
-from sc2nachos.ladder_zip._zipped_bot import ZippedBot
 from sc2nachos.match import Participant
 from sc2nachos.protocol import (
     Client,
@@ -42,6 +41,7 @@ from sc2nachos.protocol import (
 from sc2nachos.run import GameProcess, Installation, MapFile, MapNotFoundError, _runners, free_port
 from sc2nachos.run._command_line_arguments import _CommandLineArguments
 from sc2nachos.run._runners import UNCAUGHT_EXCEPTION_MESSAGE
+from sc2nachos.run._zipped_bot import ZippedBot
 from support import (
     PYLON_CORPUS_GAME,
     ClientStarted,

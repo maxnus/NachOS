@@ -5,6 +5,7 @@ from typing import Any, Self
 from sc2nachos.ladder_check._failure import GAME_TABLE_HEADER, Failure, FailureKind, GameRow
 from sc2nachos.ladder_check._github_issues import GitHubIssues
 from sc2nachos.ladder_check._issue_record import IssueRecord, version_order_key
+from sc2nachos.ladder_check._logged_error import shortened_to
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +52,8 @@ class IssueUpdate:
 
         new_games = tuple(failure.game for failure in new_failures)
         updated_record = record.with_new_games(new_games, first_match=first_match)
-        title = f"Ladder {kind.value}: {signature}"
+        # GitHub refuses a title longer than 256 characters.
+        title = shortened_to(f"Ladder {kind.value}: {signature}", 256)
         body = _issue_body(kind, updated_record, new_failures[0], bot)
         if issue is None:
             return cls(kind, title, body, None, False, None, new_games)
@@ -91,12 +93,13 @@ class IssueUpdate:
 def _issue_body(kind: FailureKind, record: IssueRecord, newest: Failure, bot: LadderBot) -> str:
     error = newest.error
     if error is None:
-        what = f"{bot.name} lost by {record.signature.split(' with ')[0]}, and its log has no error to explain it."
+        cause = record.signature.split(" with ")[0].replace("_", " ")
+        what = f"{bot.name} lost by {cause}, and its log has no error to explain it."
     elif error.exception is not None:
-        message = f": {error.message}" if error.message else ""
+        message = f": {shortened_to(error.message, 1000)}" if error.message else ""
         what = f"**{error.exception}** in `{error.location or '?'}`{message}"
     else:
-        what = f"Logged: `{error.header}`"
+        what = f"Logged: `{shortened_to(error.header, 1000)}`"
     games = "game" if record.games == 1 else "games"
     versions = ", ".join(record.versions) or "an unknown version"
     lines = [

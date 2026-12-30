@@ -13,7 +13,6 @@ from sc2nachos.__about__ import __version__
 from sc2nachos.api import Api, NoEnemyError, NotPlayingError
 from sc2nachos.gamedata._techtree import TECH_TREE
 from sc2nachos.gametime import GameTime
-from sc2nachos.ladder_zip._zipped_bot import ZippedBot
 from sc2nachos.match import Computer, Participant, PlayerSetup, Race, Result
 from sc2nachos.protocol import (
     Client,
@@ -31,6 +30,7 @@ from sc2nachos.run._installation import Installation
 from sc2nachos.run._map_file import MapFile, MapNotFoundError
 from sc2nachos.run._replay import open_replay_recording
 from sc2nachos.run._runner_checks import check_output_files, check_time_limit
+from sc2nachos.run._zipped_bot import ZippedBot
 
 # What `run_from_command_line` logs at CRITICAL, with the traceback, for an exception that escapes the game.
 UNCAUGHT_EXCEPTION_MESSAGE = "The game ended on an exception nothing caught"

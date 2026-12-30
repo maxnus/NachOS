@@ -10,7 +10,7 @@ from sc2nachos.ladder_zip._ladder_image import LadderImage
 from sc2nachos.ladder_zip._ladder_zip_builder import LadderZipBuilder
 from sc2nachos.ladder_zip._locked_requirements import VersionDifference
 from sc2nachos.ladder_zip._shared import github_annotation
-from sc2nachos.ladder_zip._zipped_bot import ZippedBot
+from sc2nachos.run._zipped_bot import ZippedBot
 
 
 @dataclass(frozen=True, slots=True)

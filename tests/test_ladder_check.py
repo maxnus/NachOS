@@ -2,6 +2,7 @@
 an error, and how it keeps one issue for each failure, against a made-up GitHub."""
 
 import importlib
+import io
 import json
 import sys
 import urllib.error
@@ -20,7 +21,7 @@ from loguru import logger
 from sc2nachos import Api, Computer, Difficulty, GameTime, Race, Result, run_from_command_line
 from sc2nachos.events import TurnEvent
 from sc2nachos.events._event_bus import _EventBus
-from sc2nachos.ladder_check.__main__ import main
+from sc2nachos.ladder_check.__main__ import error_text, main
 from sc2nachos.ladder_check._failure import Failure, FailureKind, GameRow
 from sc2nachos.ladder_check._game_log import GameLog
 from sc2nachos.ladder_check._github_issues import GitHubIssues
@@ -28,10 +29,10 @@ from sc2nachos.ladder_check._issue_record import IssueRecord
 from sc2nachos.ladder_check._issue_update import IssueUpdate, LadderBot
 from sc2nachos.ladder_check._ladder_game import LadderGame
 from sc2nachos.ladder_check._logged_error import LoggedError
-from sc2nachos.ladder_zip._zipped_bot import ZippedBot
 from sc2nachos.match import Participant
 from sc2nachos.protocol import Client, WebSocketTransport
 from sc2nachos.run import GameProcess, MapFile, MapNotFoundError, _runners, free_port
+from sc2nachos.run._zipped_bot import ZippedBot
 
 # The format of loguru's own handler, which a bot that keeps it writes its log in.
 LOGURU_DEFAULT_FORMAT = "{time:YYYY-MM-DD HH:mm:ss.SSS} | {level: <8} | {name}:{function}:{line} - {message}"
@@ -91,9 +92,11 @@ def play_ladder_game(my_bot_army: Any, monkeypatch: pytest.MonkeyPatch) -> Calla
         log_file.parent.mkdir(parents=True, exist_ok=True)
         sink = logger.add(log_file, format=LOGURU_DEFAULT_FORMAT, colorize=False, backtrace=True, diagnose=True)
         try:
-            run_from_command_line(Api(), ["--GamePort", "5000"], race=Race.TERRAN)
-        except ValueError:
-            assert crashes
+            if crashes:
+                with pytest.raises(ValueError, match="positive radius, not -1"):
+                    run_from_command_line(Api(), ["--GamePort", "5000"], race=Race.TERRAN)
+            else:
+                run_from_command_line(Api(), ["--GamePort", "5000"], race=Race.TERRAN)
         finally:
             logger.remove(sink)
 
@@ -122,7 +125,7 @@ def ladder_game(
     *entries: str, result: str | None = "loss", cause: str | None = "game_rules", match: int = 5030848
 ) -> LadderGame:
     """A game whose log holds the ladder zip's line and `entries`."""
-    log = GameLog(("".join([ZIP_LINE, *entries]),))
+    log = GameLog.from_texts(["".join([ZIP_LINE, *entries])])
     return LadderGame(match, datetime(2026, 12, 29, 21, 44, tzinfo=UTC), "PylonAIE_v4", "Opponent", result, cause, log)
 
 
@@ -162,7 +165,7 @@ class TestReadingTheLog:
     ) -> None:
         play_ladder_game(tmp_path / "game" / "stderr.log", turns=0)
         assert GameLog.from_folder(tmp_path / "game").zipped_bot == MY_BOT
-        assert GameLog(("2026-12-31 05:12:03.114 | INFO     | x:y:1 - Expanding\n",)).zipped_bot is None
+        assert GameLog.from_texts(["2026-12-31 05:12:03.114 | INFO     | x:y:1 - Expanding\n"]).zipped_bot is None
 
     def test_every_log_file_is_read_and_an_error_recurring_in_a_game_counts_once(
         self, play_ladder_game: Callable[..., None], tmp_path: Path
@@ -177,21 +180,99 @@ class TestReadingTheLog:
         ]
 
     def test_an_entry_is_one_that_starts_with_loguru_s_time_and_level_whatever_follows(self) -> None:
-        log = GameLog(
-            (
+        log = GameLog.from_texts(
+            [
                 "a line before any entry\n"
                 "\x1b[32m2026-12-31 05:12:03.114\x1b[0m | \x1b[31mERROR   \x1b[0m | "
                 "[1344|01:00][army|attack] Lost 3 tanks\n"
                 "2026-12-31 05:12:04.000 | WARNING  | my_bot.army:retreat:12 - Retreating\n"
                 "2026-12-31 05:12:05.000 | ERROR    | my_bot.army:retreat:14 - Order 4 failed for unit 391\n"
                 "    on the second line of the message\n",
-            )
+            ]
         )
         lost, failed = log.errors()
         assert lost.header == "[1344|01:00][army|attack] Lost 3 tanks"
         assert lost.signature == "[N|N:N][army|attack] Lost N tanks"
         assert (failed.header, failed.exception) == ("Order 4 failed for unit 391", None)
         assert failed.signature == "Order N failed for unit N"
+
+    def test_the_exception_that_ended_the_game_is_read_whatever_the_bot_s_format_writes_around_it(self) -> None:
+        log = GameLog.from_texts([f"2026-12-31 05:12:03.114 | CRITICAL | [1344|01:00][run|play] {ENDED} (bot 1.4.0)\n"])
+        (error,) = log.errors()
+        assert error.ended_the_game
+
+    def test_a_header_s_signature_is_cut_to_500_characters(self) -> None:
+        (error,) = GameLog.from_texts([log_entry("ERROR", "No placement for " + "x" * 1000)]).errors()
+        assert len(error.signature) == 500
+
+
+TRACEBACK_OF_THE_ARMY = [
+    "2026-12-31 05:12:03.114 | ERROR    | x:y:1 - handler raised",
+    "Traceback (most recent call last):",
+    '  File "/bot/my_bot/army.py", line 3, in plan',
+    "    call()",
+]
+
+
+class TestReadingATraceback:
+    def test_a_message_of_several_lines_is_read_from_its_first(self) -> None:
+        lines = [
+            *TRACEBACK_OF_THE_ARMY,
+            "pydantic_core.ValidationError: 1 validation error for Plan",
+            "target",
+            "  Field required [type=missing]",
+        ]
+        error = LoggedError.from_entry("ERROR", "handler raised", lines, own_packages=("my_bot",))
+        assert (error.signature, error.message) == (
+            "ValidationError in my_bot/army.py:plan",
+            "1 validation error for Plan",
+        )
+        assert error.traceback.endswith("  Field required [type=missing]")
+
+    def test_output_after_the_traceback_is_not_part_of_it(self) -> None:
+        lines = [
+            *TRACEBACK_OF_THE_ARMY,
+            "KeyError: 'scv'",
+            "",
+            "Unclosed client session",
+            "client_session: <aiohttp.client.ClientSession object at 0x7f>",
+            # Python's own traceback, as it writes it to stderr after the bot's exception escapes run.py.
+            "Traceback (most recent call last):",
+            '  File "/bot/run.py", line 12, in <module>',
+            "RuntimeError: Event loop is closed",
+        ]
+        error = LoggedError.from_entry("ERROR", "handler raised", lines, own_packages=("my_bot",))
+        assert (error.signature, error.traceback.splitlines()[-1]) == (
+            "KeyError in my_bot/army.py:plan",
+            "KeyError: 'scv'",
+        )
+
+    @pytest.mark.parametrize(
+        "chained_by",
+        [
+            "During handling of the above exception, another exception occurred:",
+            "The above exception was the direct cause of the following exception:",
+        ],
+    )
+    def test_a_chained_exception_is_the_last_of_the_chain(self, chained_by: str) -> None:
+        lines = [
+            *TRACEBACK_OF_THE_ARMY,
+            "KeyError: 'scv'",
+            "",
+            chained_by,
+            "",
+            "Traceback (most recent call last):",
+            '  File "/bot/my_bot/economy.py", line 8, in expand',
+            "    plan()",
+            "RuntimeError: no plan",
+        ]
+        error = LoggedError.from_entry("ERROR", "handler raised", lines, own_packages=("my_bot",))
+        assert error.signature == "RuntimeError in my_bot/economy.py:expand"
+
+    def test_each_line_is_cut_to_300_characters(self) -> None:
+        lines = [*TRACEBACK_OF_THE_ARMY, "ValueError: " + "x" * 1000]
+        error = LoggedError.from_entry("ERROR", "handler raised", lines, own_packages=("my_bot",))
+        assert len(error.traceback.splitlines()[-1]) == 300
 
 
 def frames_raising(*files: str) -> list[str]:
@@ -241,6 +322,15 @@ class TestWhereAnExceptionWasRaised:
         lines = frames_raising(*files)
         error = LoggedError.from_entry("ERROR", "handler raised", lines, own_packages=("my_bot", "helpers"))
         assert error.location == location
+
+    @pytest.mark.parametrize(
+        "dependency",
+        ["/usr/local/lib/python3.12/site-packages/torch/utils/data.py", "/bot/torch/utils/data.py"],
+    )
+    def test_a_dependency_s_folder_named_as_an_own_package_is_not_the_bot_s(self, dependency: str) -> None:
+        lines = frames_raising("/bot/utils/army.py", dependency)
+        error = LoggedError.from_entry("ERROR", "handler raised", lines, own_packages=("utils",))
+        assert error.location == "utils/army.py:function_0"
 
     def test_a_package_named_bot_is_told_from_the_zip_s_root(self) -> None:
         lines = frames_raising("/bot/bot/army.py", "/bot/sc2nachos/events/_event_bus.py")
@@ -310,7 +400,7 @@ def game_row(match: int, *, version: str | None = "1.4.0") -> GameRow:
 
 
 def crash_failures(*games: GameRow) -> list[Failure]:
-    (error,) = GameLog((ENDED_THE_GAME,)).errors()
+    (error,) = GameLog.from_texts([ENDED_THE_GAME]).errors()
     return [Failure(FailureKind.CRASH, "ValueError in my_bot/army.py:_draw_circle", game, error) for game in games]
 
 
@@ -379,6 +469,23 @@ class TestKeepingTheIssue:
         assert update.body.count("-->") == 2
         assert record_of(update.body).latest[0].opponent == "Bot --> Two"
 
+    def test_a_long_signature_gives_a_title_github_takes_and_is_recorded_whole(self) -> None:
+        signature = "No placement for " + "x" * 300
+        (error,) = GameLog.from_texts([log_entry("ERROR", signature)]).errors()
+        failure = Failure(FailureKind.ERROR, error.signature, game_row(5), error)
+        update = IssueUpdate.for_failures([failure], None, first_match=5, bot=BOT)
+        assert update is not None and len(update.title) == 256 and update.title.endswith("x…")
+        assert record_of(update.body).signature == signature
+
+    def test_a_pipe_in_a_table_s_cell_is_escaped(self) -> None:
+        row = GameRow(5, "2026-12-29 21:44", "1.4.0", "PylonAIE_v4", "Bot|Two", "loss")
+        assert row.to_table_row().endswith("| PylonAIE_v4 | Bot\\|Two | loss |")
+
+    def test_a_crash_with_no_error_says_its_cause_in_words(self) -> None:
+        (failure,) = ladder_game(cause="race_mismatch").failures()
+        update = IssueUpdate.for_failures([failure], None, first_match=5, bot=BOT)
+        assert update is not None and "MyBot lost by race mismatch, and its log has no error" in update.body
+
     def test_an_edited_record_is_read_as_none(self) -> None:
         assert IssueRecord.from_issue_body('<!-- ladder-check {"signature": "x"} -->') is None
         assert IssueRecord.from_issue_body("no record") is None
@@ -415,6 +522,8 @@ class MadeUpGitHub:
         if method == "GET" and path.startswith("/issues?"):
             return self._page_of_issues(path)
         if method == "POST" and path == "/issues":
+            if len(payload["title"]) > 256:
+                raise refused_by_github(path, "title", "title is too long (maximum is 256 characters)")
             self.issues.append({"number": 100 + len(self.issues), "state": "open", "state_reason": None, **payload})
             return self.issues[-1], None
         number = int(path.split("/")[2])
@@ -433,6 +542,13 @@ class MadeUpGitHub:
             next_url = f"{self.next_page_host}/repos/maxnus/MyBot/issues?labels={label}&page={page + 1}"
             link = f'<{next_url}>; rel="next", <https://api.github.com/x>; rel="last"'
         return labeled[start : start + self.issues_per_page], link
+
+
+def refused_by_github(path: str, field_name: str, reason: str) -> urllib.error.HTTPError:
+    """The error `urlopen` raises for a request GitHub refuses as invalid, with the answer GitHub gives."""
+    errors = [{"resource": "Issue", "code": "custom", "field": field_name, "message": reason}]
+    answer = io.BytesIO(json.dumps({"message": "Validation Failed", "errors": errors}).encode())
+    return urllib.error.HTTPError(f"https://api.github.com{path}", 422, "Unprocessable Entity", Message(), answer)
 
 
 @dataclass
@@ -472,6 +588,13 @@ class TestGitHubIssues:
         github.next_page_host = "https://example.com"
         listed = GitHubIssues("maxnus/MyBot", "the-token").with_label("ladder-crash")
         assert ([issue["number"] for issue in listed], len(github.requests)) == ([0, 1], 1)
+
+    def test_a_request_github_refuses_is_told_with_github_s_reason(self) -> None:
+        refused = refused_by_github("/repos/maxnus/MyBot/issues", "title", "title is too long")
+        assert error_text(refused) == (
+            "GitHub refused https://api.github.com/repos/maxnus/MyBot/issues with 422, Validation Failed: "
+            '[{"resource": "Issue", "code": "custom", "field": "title", "message": "title is too long"}]'
+        )
 
     def test_a_label_the_repository_has_is_kept(self, github: MadeUpGitHub) -> None:
         github.labels = {"ladder-crash"}
@@ -550,6 +673,21 @@ class TestTheCommandLine:
         assert written.startswith("Checked **2** games of [MyBot](https://aiarena.net/bots/961/) that finished since")
         assert "| crash | `ValueError in my_bot/army.py:_draw_circle` | 1 |" in written
         assert "- open a new issue, 'Ladder error: ValueError in my_bot/army.py:_draw_circle', for 1 game" in written
+
+    def test_an_error_too_long_for_github_s_title_opens_its_issue(
+        self, tmp_path: Path, github: MadeUpGitHub, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "5030848").mkdir()
+        long_error = log_entry("ERROR", "[1344|01:00][army|attack] No placement for " + "x" * 300)
+        (tmp_path / "5030848" / "stderr.log").write_text(ZIP_LINE + long_error, encoding="utf-8")
+        write_games(tmp_path, [listed_game(5030848, cause="game_rules")])
+        summary = tmp_path / "summary.md"
+        monkeypatch.setenv("GITHUB_REPOSITORY", "maxnus/MyBot")
+        monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+        assert main([str(tmp_path), "--github"]) == 0
+        (opened,) = github.issues
+        assert opened["title"].startswith("Ladder error: [N|N:N][army|attack] No placement for xxx")
+        assert "| error | `[N\\|N:N][army\\|attack] No placement for xxx" in summary.read_text(encoding="utf-8")
 
     def test_a_folder_without_its_games_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         assert main([str(tmp_path)]) == 1

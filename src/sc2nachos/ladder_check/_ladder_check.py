@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Self
 
-from sc2nachos.ladder_check._failure import Failure, FailureKind
+from sc2nachos.ladder_check._failure import Failure, FailureKind, markdown_table_cell
 from sc2nachos.ladder_check._github_issues import GitHubIssues
 from sc2nachos.ladder_check._issue_record import IssueRecord
 from sc2nachos.ladder_check._issue_update import IssueUpdate, LadderBot
@@ -84,7 +84,7 @@ class LadderCheck:
         if self.failures_by_issue:
             lines += ["| Kind | Failure | Games |", "|---|---|---|"]
             lines += [
-                f"| {kind.value} | `{signature}` | {len(failures)} |"
+                f"| {kind.value} | `{markdown_table_cell(signature)}` | {len(failures)} |"
                 for (kind, signature), failures in self.failures_by_issue.items()
             ]
         else:
