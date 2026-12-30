@@ -270,7 +270,8 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
    its own, that the bot imports only what it requires to run. On 3.12, 432 tests passed and 1 skipped, the recorded
    games included; the zip's files are v1.5.1's, and its `run.py` imports in the ladder's image. Its pre-release
    v1.5.2rc1 (the owner: "Publish v1.5.2rc1") ran the workflow on GitHub: tested, built `AvocaDOS_1.5.2rc1.zip`,
-   attached it and held it, the deploy skipped. The first deploy through it is the next release. Its executable has
+   attached it and held it, the deploy skipped. The owner's v1.5.2 (be8c0e4) was the first deploy through it,
+   run 52809212667: 422 tests passed in 11m49s, `AvocaDOS_1.5.2.zip` attached, and "Updated bot 961". Its executable has
    failed on every release since 2026-11-18, apart from this step: Nuitka compiles sc2nachos's generated
    `gamedata/_techtree/_build_75689.py` into one C file, which runs the compiler out of memory, on GitHub's Windows
    runner ("compiler is out of heap space"), on its Linux runner, shut down, and on the owner's machine, where `cc1`
@@ -313,7 +314,8 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
     error and runs NachOS's `check` over that log, one crash and one error, none on the old logger. The records of
     AvocaDOS's seven issues, all closed as completed, read with NachOS's check; an error without an exception is now
     told by its step, time and place too, so one of those that recurs opens a new issue. Until a release with the new
-    log has played, the check reads only what v1.5.1 writes to `stderr.log` before its game starts. 413 tests passed
+    log has played, the check reads only what v1.5.1 writes to `stderr.log` before its game starts; v1.5.2, deployed
+    at 18:19 UTC, has it. 413 tests passed
     and 1 skipped on the branch, 422 on main after #114 merged beside it. Not yet run against live games.
 
 ## Open
