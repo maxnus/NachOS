@@ -225,11 +225,11 @@ The design (Open 8):
   that finished in the window with its match, when it finished, its map's and opponent's names, its result and its
   cause, and unpacks each game's log archive into `games/<match>/`. Its command line holds a subcommand for each thing
   a bot's workflow needs, as its AGENTS.md says, and this one serves any bot, python-sc2's too.
-- **NachOS reports.** `python -m sc2nachos.ladder_check games --github`, run from the bot's locked NachOS as the zip
+- **NachOS reports.** `python -m sc2nachos.aiarena check games --github`, run from the bot's locked NachOS as the zip
   builder is, finds the failures in each game's logs, and opens, updates and reopens the issues of the workflow's
   repository through GitHub's REST API, with the workflow's token. It reads NachOS's own log lines: the version
-  (Open 9), a handler's exception, and a crash (Open 10). The bot's own frames are those in the bot's own package,
-  which it finds in the project as the zip builder does, so it takes no package name to rename. It needs no new
+  (Open 9), a handler's exception, and a crash (Open 10). The bot's own frames are those in the packages the zip's
+  line in the log names, as built in step 8, so it takes no package name to rename. It needs no new
   dependency: GitHub's API through `urllib`, and aiarena-api run by `uvx` in the workflow, never imported.
 - **NachOS's `ladder-check.yml`**, a reusable workflow beside `ladder-release.yml`, which the bot's own workflow calls
   on its schedule, with the bot's id and the aiarena token the release already uses. It does nothing while the id is
@@ -272,11 +272,19 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
    week of matches past the window's start, since matches are listed by when they were created: of 766,561 ladder
    matches in ai-arena-recap's season database, created to finished took a median of 7.0 hours and at most 113.
    AvocaDOS's check reads 3 hours past, and so misses 8,055 of its 10,330 games there, roughly four in five.
-8. **NachOS**, after step 7: the version line (Open 9) and the crash line (Open 10), `sc2nachos.ladder_check` with
-   its tests on the logs of local games, one of whose handlers raises and one of which crashes, `ladder-check.yml`
-   and a section of `docs/github-actions.md`, and a minor release.
+8. Done: **NachOS**, after step 7: the version line (Open 9) and the crash line (Open 10), the check with its tests on
+   the logs of local games, one of whose handlers raises and one of which crashes, `ladder-check.yml` and a section of
+   `docs/github-actions.md`, and a minor release. Merged as maxnus/NachOS#299 (df8f1e0, 2026-12-30, the owner: "Merge
+   it once CI passes"). The check and the zip builder became one package, `sc2nachos.aiarena`, with one command,
+   `python -m sc2nachos.aiarena zip` and `python -m sc2nachos.aiarena check` (the owner: "Build it as
+   sc2nachos.aiarena"); `sc2nachos.ladder_zip` is gone, so a `ladder-release.yml` older than v0.13.0 cannot build with
+   it. The bot's own packages come from the zip's line in the log, those of the version that played, not from the
+   project. Two reviews and CI's Windows jobs found a chained exception read as the first of its chain and a Windows
+   path read as no package's. Released as 0.13.0 (the owner: "Release 0.13.0") after its 52 in-game tests passed on
+   df8f1e0. Not yet run on GitHub, nor against the live API. Step 9 can start.
 9. **The template**, after step 8: its `.github/workflows/ladder-check.yml`, which calls NachOS's, a section of its
-   README, and its NachOS pin bumped to step 8's release.
+   README, and its NachOS pin bumped to step 8's release, 0.13.0, with its `ladder-release.yml` ref, since the v0.12.0
+   workflow it calls cannot build with 0.13.0.
 10. **AvocaDOS**, after steps 5 and 8: its check on the shared one, `.github/ladder-check/` and its tests gone, its
     log as Open 11 settles, its issues carried over. Checked by a dry run of both checks over the same day's games,
     which must find the same failures.
@@ -287,6 +295,8 @@ Each to settle with the owner before its step; the recommendation first, and wha
 
 1. Settled (the owner, 2026-12-29: "Names as proposed"). **Names**: the repository `maxnus/nachos-bot-template`,
    public; the module `sc2nachos.ladder_zip`; the workflow `ladder-release.yml`; the command `aiarena-api update-bot`.
+   Step 8 moved the module into `sc2nachos.aiarena`, beside the ladder check (the owner: "Build it as
+   sc2nachos.aiarena").
 2. Settled (the owner, 2026-12-29: "Warn, as proposed"). **A package the image carries, which the bot locks at
    another version**: the builder warns, in the log and
    the run's summary, rather than refusing, since the image can change any day without the bot's release, so the
