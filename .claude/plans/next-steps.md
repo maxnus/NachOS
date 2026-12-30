@@ -487,7 +487,7 @@ Code the owner chose to keep as it is, which a review could otherwise propose to
   template repository, is done: maxnus/nachos-bot-template (2026-12-30). Step 5, AvocaDOS on the shared workflow,
   follows once its Open 7 is settled, and step 6, the README's pointer to the template, can go any time. Steps 7 to
   10 move AvocaDOS's nightly ladder check, which reports its crashes as issues, into aiarena-api and NachOS, for the
-  template too (2026-12-30, the owner: "Plan it"), once Open 8 to 12 are settled.
+  template too (2026-12-30, the owner: "Plan it"), their Open 8 to 12 settled; step 7, in aiarena-api, can start.
 - **Matching sent commands against reported orders**, to plan with the owner, now that #265 is on main with the
   command vocabulary and the unit's three reads of its commands (above): a command stops being pending once the unit
   shows it, the window kept as a ceiling for what never shows as an order (a stim's buff, a MULE, a rally, a move

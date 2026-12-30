@@ -320,11 +320,16 @@ Each to settle with the owner before its step; the recommendation first, and wha
     `run_from_command_line` logs an exception that escapes the game at CRITICAL, with its traceback, before raising it,
     so that the check reads one format, loguru's. A crash is then a loss by crash, timeout or race mismatch, or a lost
     game whose log holds that line. Passed over: the check also parsing Python's own traceback, from `stderr.log`.
-11. **AvocaDOS's log**: it writes its own format to stdout, and lets through only the records logged through its own
-    logger, so the handler exceptions NachOS logs never reach it. Recommended: in step 10 AvocaDOS logs in loguru's
-    default format, its step and time in the message, NachOS's records included, since NachOS holds nothing only for
-    AvocaDOS. The alternative: the check takes the log's format as an input. Not settled: the owner wants the game's
-    step and time in every line, and asked whether the format should be an input (2026-12-30).
+11. Settled (the owner, 2026-12-30: "Loguru's columns first"). **AvocaDOS's log**: the check reads an entry as one whose
+    first line starts with loguru's default time and level columns, `2026-12-31 05:12:03.114 | ERROR    |`, whatever
+    follows them, which a bot that keeps loguru's default matches already. In step 10 AvocaDOS puts those columns before
+    its own, which keep the game's step and time in every line, `2026-12-31 05:12:03.114 | ERROR    |
+    [1344|01:00][army|attack] Lost the squad`. It also lets NachOS's records through, stamped with the step and time as
+    its own are, since today it stamps only the records of its own logger and drops the rest, NachOS's handler
+    exceptions among them. Passed over: the check taking the bot's loguru format as an input, which keeps AvocaDOS's
+    lines as they are, but has the check turn any format into a pattern, colour tags included, and finds no errors,
+    saying nothing, once the bot's format and the input drift apart. NachOS may later offer every bot the step and time
+    stamp.
 12. Settled (the owner, 2026-12-30: "On from the start"). **The template has the check from the start**: a nightly run
     that does nothing until `AIARENA_BOT_ID` is set. GitHub turns off a public repository's scheduled workflows after 60
     days without activity, which its README says. Passed over: the template shipping the workflow turned off, for the
