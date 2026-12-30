@@ -133,15 +133,29 @@ which of the bot's flags on AI Arena to set (none by default, leaving them as th
 `aiarena-bot-id` is empty, it builds and attaches the zip and skips the deploy with a notice, so a new bot's first
 release gives the zip to create the bot on aiarena.net with.
 
+On any other event, such as a pull request, it builds the zip as an artifact of the zip's name and deploys nothing,
+which the check needs and gives a bot a pull-request check of its zip.
+
 The workflow's ref and the bot's pinned NachOS are bumped apart, by dependabot's `github-actions` and `uv` updates.
-Since GitHub does not tell a called workflow the ref it was called at, the workflow names the oldest NachOS whose
-builder it can call, and refuses a bot that locks an older one, saying what to bump.
+Since GitHub does not tell a called workflow the ref it was called at, the workflow refuses a bot whose NachOS has no
+`sc2nachos.ladder_zip`, which 0.12.0 brings, saying what to bump.
+
+**The workflow holds no Python** (the owner, of its first version: "quite long and contains python code; could such
+code be placed into python files next to it", then "Yes, move it", 2026-12-30). Files beside it could not be fetched
+at its ref, so the code is in the bot's own NachOS, which builds the zip and is installed already:
+`python -m sc2nachos.ladder_zip --github` refuses another Python than the ladder's, which the tests ran on, and
+reports each warning as an annotation, the zip in the run's summary, and its file name as the step's output `zip`.
 
 `ladder-release-check.yml` calls it the way a bot would, with `examples/run_game.py` as the bot, as `match-check.yml`
 calls `match.yml`. It builds the zip, then imports the zip's `run.py` inside `aiarena/arenaclient-bot-base`, the
 ladder's own image, which loads every module of the bot without starting a game: the game starts under
 `if __name__ == "__main__"`, and an api is built with no connection. That proves the zip carries what the image lacks,
-and that NachOS's lower bounds admit the image's versions.
+and that NachOS's lower bounds admit the image's versions. Beside the release, `read-the-image` reads the image
+with `tools/write_ladder_image_packages.py` and fails where `ladder_image.json` differs, keeping what it read as an
+artifact whatever the tests say; the import runs once both pass. The image's list is read in the image itself, as the
+owner chose for step 3 ("The lock now, image later"): 119 packages at
+`sha256:e06dc81bbdc52126e5ce9eaeb9e5fdae1a1d254903d4c5dd1a8d122c6556faca`, Python 3.12.13. The lock's reading had
+every package right; the image added protobuf, s2clientprotocol and torchvision's versions, and pip.
 
 ### The template
 
@@ -187,8 +201,11 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
    `docs/ladder.md`, "Building the ladder zip", which says what goes in and why. Merged as maxnus/NachOS#294
    (0bca01a, 2026-12-29, the owner: "Merge when green"): AvocaDOS v1.4.6's zip holds the same 264 files as its
    release's, and warns that it locks pandas 3.0.2. It is in no release yet; step 3's minor release carries it.
-3. **NachOS**: `ladder-release.yml`, its check, and a section of `docs/github-actions.md`; then a release, a minor one,
-   since it adds a module. Needs step 1 released and step 2 merged.
+3. Done but its release: **NachOS**: `ladder-release.yml`, its check, and a section of `docs/github-actions.md`.
+   Merged as maxnus/NachOS#296 (cfa88ac, 2026-12-30, the owner: "Merge when green"): on GitHub, the check's import
+   in the ladder's image loaded the zip's own sc2nachos, and the build's four version differences came out as
+   annotations. Its release, a minor one, 0.12.0, since it adds a module, waits for the owner's word; steps 4 and 5
+   wait for it.
 4. **The template**, a new repository (Open 1), made a template, once step 3 is released. Its checks: its own CI
    passes, and a repository made from it plays a game by `sc2.yml` and builds a zip on a release, which skips the
    deploy.
