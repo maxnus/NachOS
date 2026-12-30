@@ -173,6 +173,11 @@ pyproject.toml                   sc2nachos pinned, the version from the git tag,
 uv.lock, .python-version (3.12), README.md, LICENSE (MIT-0, Open 6), .gitignore
 ```
 
+`run.py` stays at the root (the owner, 2026-12-30: "Keep it at the root"), so that the repository looks like the
+zip and the release workflow's default, `run.py`, needs no input; pytest's `pythonpath` and pyright's `include` name
+it. Passed over: `scripts/run.py`, as AvocaDOS, which moves those settings into `release.yml` and `sc2-games.yml`,
+and `src/my_bot/__main__.py`, which `match.yml` runs as a file, its folder then first on the path.
+
 Its README is a checklist: make a repository from the template, rename the bot in its five places (Open 3), make a
 release, create the bot on aiarena.net with that release's zip, then set `AIARENA_BOT_ID` and the secret
 `AIARENA_API_TOKEN`, after which a release deploys itself.
