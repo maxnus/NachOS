@@ -115,3 +115,23 @@ class TestTerranModel:
     def test_a_type_terran_does_not_make_raises(self, unit_type: UnitTypeId) -> None:
         with pytest.raises(ValueError, match=unit_type.name):
             TERRAN_MODEL.items_for(unit_types=[unit_type], upgrades=[])
+
+    def test_the_townhalls_make_the_same_things_and_every_other_producer_makes_its_own(self) -> None:
+        townhalls = frozenset({UnitTypeId.COMMAND_CENTER, UnitTypeId.ORBITAL_COMMAND, UnitTypeId.PLANETARY_FORTRESS})
+        producer_type_sets = TERRAN_MODEL.producer_type_sets
+
+        assert townhalls in producer_type_sets
+        assert frozenset({UnitTypeId.COMMAND_CENTER}) not in producer_type_sets
+        assert frozenset({UnitTypeId.BARRACKS}) in producer_type_sets
+        assert frozenset({UnitTypeId.TECH_LAB_BARRACKS}) in producer_type_sets
+        assert all(len(producer_types) == 1 for producer_types in producer_type_sets if producer_types != townhalls)
+        assert not any(UnitTypeId.SCV in producer_types for producer_types in producer_type_sets)
+
+    def test_the_item_making_a_unit_type_or_researching_an_upgrade_is_found_by_either(self) -> None:
+        assert TERRAN_MODEL.item_making(UnitTypeId.MARINE) is TERRAN_MODEL.unit_items[UnitTypeId.MARINE]
+        assert TERRAN_MODEL.item_making(UpgradeId.STIMPACK) is TERRAN_MODEL.upgrade_items[UpgradeId.STIMPACK]
+
+    @pytest.mark.parametrize("product", [UnitTypeId.ZERGLING, UpgradeId.BLINK])
+    def test_the_item_making_what_terran_does_not_make_raises(self, product: UnitTypeId | UpgradeId) -> None:
+        with pytest.raises(ValueError, match=product.name):
+            TERRAN_MODEL.item_making(product)

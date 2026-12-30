@@ -143,6 +143,25 @@ class TerranModel:
         return self._upgrade_items
 
     @property
+    def producer_type_sets(self) -> tuple[frozenset[UnitTypeId], ...]:
+        """The sets of structure types that make the same things, each the largest of its kind: the townhalls, from
+        any of which an SCV comes, and not the command center that alone morphs into an orbital command."""
+        items = (*self._unit_items.values(), *self._upgrade_items.values())
+        every_set = {item.producers for item in items if not item.is_built_by_worker}
+        largest_sets = (producers for producers in every_set if not any(producers < other for other in every_set))
+        return tuple(sorted(largest_sets, key=sorted))
+
+    def item_making(self, product: UnitTypeId | UpgradeId) -> ProductionItem:
+        """The item that makes `product`, a unit type, or researches it, an upgrade. Raises `ValueError` for one
+        Terran neither makes nor researches."""
+        is_unit_type = isinstance(product, UnitTypeId)
+        item = self._unit_items.get(product) if is_unit_type else self._upgrade_items.get(product)
+        if item is None:
+            raise ValueError(f"Terran neither makes nor researches {product.name}")
+
+        return item
+
+    @property
     def types_counted_as_items(self) -> frozenset[UnitTypeId]:
         """Every unit type that counts as an item's: the items' types, and the types that count as them."""
         counted_types = self._counted_type_by_type.items()
