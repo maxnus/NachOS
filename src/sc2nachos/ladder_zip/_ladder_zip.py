@@ -5,9 +5,11 @@ from pathlib import Path
 
 from loguru import logger
 
+from sc2nachos.__about__ import __version__
 from sc2nachos.ladder_zip._ladder_image import LadderImage
 from sc2nachos.ladder_zip._ladder_zip_builder import LadderZipBuilder
 from sc2nachos.ladder_zip._locked_requirements import VersionDifference
+from sc2nachos.ladder_zip._shared import github_annotation
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,15 +24,43 @@ class LadderZip:
     left_out: tuple[str, ...]
     version_differences: tuple[VersionDifference, ...]
 
-    def _log_what_was_built(self) -> None:
-        logger.info("Built {}, leaving out {} distributions {} carries", self.path, len(self.left_out), self.image.name)
-        for difference in self.version_differences:
-            logger.warning("{}", difference)
+    @property
+    def warnings(self) -> tuple[str, ...]:
+        """What a bot's author should know of the zip: each version difference, and a size larger than the 50 MiB AI
+        Arena takes from a free account."""
+        warnings = [str(difference) for difference in self.version_differences]
         size = self.path.stat().st_size
         if size > 50 * 1024 * 1024:
-            logger.warning(
-                "{} is {:.1f} MiB, more than the 50 MiB AI Arena takes from a free account", self.path, size / 2**20
+            warnings.append(
+                f"{self.path.name} is {size / 2**20:.1f} MiB, more than the 50 MiB AI Arena takes from a free account"
             )
+        return tuple(warnings)
+
+    def report_to_github(self, *, summary: Path, output: Path) -> None:
+        """Report the zip as a step of a GitHub Actions workflow: each of its `warnings` as an annotation, what was
+        built in the step's `summary`, and the zip's file name as the step's output `zip`, `summary` and `output`
+        being the files GitHub names in `GITHUB_STEP_SUMMARY` and `GITHUB_OUTPUT`."""
+        warnings = self.warnings
+        for warning in warnings:
+            print(github_annotation("warning", warning))
+        lines = [
+            f"### {self.path.name}",
+            "",
+            f"{self.path.stat().st_size / 2**20:.1f} MiB, built by sc2nachos {__version__} for {self.image.name} on "
+            f"Python {self.image.python_version}, leaving out the {len(self.left_out)} packages of the bot's lock "
+            "the image carries.",
+        ]
+        if warnings:
+            lines += ["", *(f"- {warning}" for warning in warnings)]
+        with summary.open("a", encoding="utf-8") as summary_file:
+            summary_file.write("\n".join(lines) + "\n")
+        with output.open("a", encoding="utf-8") as output_file:
+            output_file.write(f"zip={self.path.name}\n")
+
+    def _log_what_was_built(self) -> None:
+        logger.info("Built {}, leaving out {} distributions {} carries", self.path, len(self.left_out), self.image.name)
+        for warning in self.warnings:
+            logger.warning("{}", warning)
 
 
 def build_ladder_zip(
