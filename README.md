@@ -43,9 +43,9 @@ NachOS; the bare `nachos` name on PyPI belongs to an unrelated project.
    ```
 4. **Start a bot of your own** from the [NachOS bot template](https://github.com/maxnus/nachos-bot-template), a
    GitHub template repository: **Use this template** gives a bot that does nothing yet, with its project, a test, and
-   workflows that play it against the built-in computer on every pull request, release it to AI Arena on every GitHub
-   release, and report its failures on the ladder as issues each night. Its README says how to rename it and set it
-   up.
+   workflows that play it against the built-in computer on every pull request. Once the bot is created on AI Arena,
+   they also deploy each GitHub release there and report the bot's failures on the ladder as issues each night. The
+   template's README says how to rename the bot and set it up.
 
 ## What NachOS has
 
