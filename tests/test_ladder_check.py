@@ -270,6 +270,31 @@ class TestReadingATraceback:
         error = LoggedError.from_entry("ERROR", "handler raised", lines, own_packages=("my_bot",))
         assert error.signature == "RuntimeError in my_bot/economy.py:expand"
 
+    @pytest.mark.parametrize("chained", [True, False], ids=["raised from", "raised while handling"])
+    def test_a_chained_exception_loguru_logs_is_the_last_of_the_chain(self, tmp_path: Path, chained: bool) -> None:
+        def inner() -> None:
+            raise KeyError("scv")
+
+        def outer() -> None:
+            try:
+                inner()
+            except KeyError as error:
+                if chained:
+                    raise RuntimeError("no plan") from error
+                raise RuntimeError("no plan")  # noqa: B904
+
+        log_file = tmp_path / "stderr.log"
+        sink = logger.add(log_file, format=LOGURU_DEFAULT_FORMAT, colorize=False, backtrace=True, diagnose=True)
+        try:
+            outer()
+        except RuntimeError:
+            logger.exception("handler raised")
+        finally:
+            logger.remove(sink)
+        (error,) = GameLog.from_folder(tmp_path).errors()
+        assert (error.exception, error.location and error.location.endswith(":outer")) == ("RuntimeError", True)
+        assert error.traceback.splitlines()[-1] == "RuntimeError: no plan"
+
     def test_each_line_is_cut_to_300_characters(self) -> None:
         lines = [*TRACEBACK_OF_THE_ARMY, "ValueError: " + "x" * 1000]
         error = LoggedError.from_entry("ERROR", "handler raised", lines, own_packages=("my_bot",))

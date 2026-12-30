@@ -103,15 +103,18 @@ class _TracebackInEntry:
 
 def _start_of_chained_traceback(lines: Sequence[str], end: int) -> int | None:
     """The index of the traceback of a chained exception that continues the traceback ending before `lines[end]`,
-    `None` where none does."""
-    following = [index for index in range(end, min(end + 4, len(lines))) if lines[index].strip()][:2]
-    chained = (
+    `None` where none does: the next line that is not blank says the chain goes on, and the next one starts the
+    traceback, whatever blank lines are around them, one each side as Python writes them, two as loguru does."""
+    following = (index for index in range(end, len(lines)) if lines[index].strip())
+    chain_sentence, chained_traceback = next(following, None), next(following, None)
+    if chain_sentence is None or chained_traceback is None:
+        return None
+
+    goes_on = lines[chain_sentence].strip() in (
         "During handling of the above exception, another exception occurred:",
         "The above exception was the direct cause of the following exception:",
     )
-    if len(following) == 2 and lines[following[0]].strip() in chained and lines[following[1]].startswith("Traceback "):
-        return following[1]
-    return None
+    return chained_traceback if goes_on and lines[chained_traceback].startswith("Traceback ") else None
 
 
 def _location_of_frames(frames: Sequence[re.Match[str]], own_packages: Sequence[str]) -> str | None:

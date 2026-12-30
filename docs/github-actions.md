@@ -319,9 +319,9 @@ frames of a traceback are its own, come from the line a ladder game logs at its 
 ([ladder](ladder.md#what-a-ladder-game-logs)), which a zip built by NachOS 0.13.0 or later gives: in a game of an older
 zip, the version is unknown, and an exception's place is its innermost frame.
 
-It takes the `AIARENA_BOT_ID` variable and the `AIARENA_API_TOKEN` secret of the release, and checks nothing while the
-id is empty. GitHub turns off a public repository's scheduled workflows after 60 days without activity in it; turn the
-workflow on again in the Actions tab.
+It takes the same `AIARENA_BOT_ID` variable and `AIARENA_API_TOKEN` secret as the release workflow, and checks nothing
+while the id is empty. GitHub turns off a public repository's scheduled workflows after 60 days without activity in it;
+turn the workflow on again in the Actions tab.
 
 | Input | Default | |
 |---|---|---|
