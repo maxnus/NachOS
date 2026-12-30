@@ -1,9 +1,10 @@
 # A template for NachOS bots: plan
 
 A GitHub template repository that gives a new bot author everything to start a NachOS bot: the folders, a
-`pyproject.toml`, a small bot that plays, a test, and the workflows that test it, play it against the built-in computer,
-build its AI Arena zip on a release and deploy it there. The owner asked for it on 2026-12-29, and asked how to keep it
-from duplicating AvocaDOS, whose release workflow and scripts it would otherwise copy.
+`pyproject.toml`, a bot that does nothing yet, a test, and the workflows that test it, play it against the built-in
+computer, build its AI Arena zip on a release and deploy it there, and report its crashes on the ladder as issues.
+The owner asked for it on 2026-12-29, and asked how to keep it from duplicating AvocaDOS, whose release workflow
+and scripts it would otherwise copy.
 
 This page holds the decisions, what was measured for them, the design, the steps in order and what is still open. Each
 step is a pull request of its own, planned with the owner before it is built.
@@ -32,9 +33,10 @@ step is a pull request of its own, planned with the owner before it is built.
    - hold a release published as a pre-release, and deploy only a release version, never one such as `v1.5.0rc1`;
    - deploy any release by hand, a held one or an older one to go back to, uploading that release's own zip;
    - deploy in the caller's `aiarena` environment, where an approval can be required, one deploy at a time.
-5. **AvocaDOS keeps what is its own**: the nightly ladder check, the standalone executable, and its games on the
-   private runners through maxnus/sc2-games. The ladder check would suit any bot and may move to NachOS later, as a
-   step of its own.
+5. **AvocaDOS keeps what is its own**: the standalone executable, and its games on the private runners through
+   maxnus/sc2-games. It kept its nightly ladder check too at first; that moves into aiarena-api and NachOS as steps 7
+   to 10, so that a bot made from the template reports its ladder crashes as AvocaDOS does (2026-12-30: the owner
+   asked whether the template should raise issues for ladder crashes as AvocaDOS does, and then: "Plan it").
 
 ## What was measured
 
@@ -193,6 +195,48 @@ zip and data private, data enabled). `build_ladder.py`, `deploy_ladder.py` and t
 checks moves to NachOS's tests where it is not AvocaDOS's own. Its first release on the shared workflow is checked
 against the zip of its last release, package by package.
 
+### The ladder check, in aiarena-api and NachOS
+
+AvocaDOS's `ladder-check.yml` runs each night, and its code is 536 lines in `.github/ladder-check/`, tested by
+`tests/test_ladder_check.py`. It lists the bot's games that finished in the last 26 hours and downloads each game's log
+archive. It keeps one issue per distinct failure: `ladder-crash` for a loss by crash, timeout or race mismatch, or one
+whose log ends in the error the run script caught, and `ladder-error` for an error logged in a game the bot played on
+in. An issue keeps its state in a marker comment: how many games hit it, the versions they ran, and the latest ten. It
+is updated quietly, commented on while open, reopened when a newer version hits it after it was closed as fixed, and
+never reopened once closed as not planned. AvocaDOS has seven such issues.
+
+What ties it to AvocaDOS, each to become an input or general:
+
+- the bot's id, `avocados.AIARENA_BOT_ID`;
+- the version that played, from AvocaDOS's start line, `AvocaDOS(1.4.6)`. AI Arena's match participation records
+  neither the bot's version nor its zip;
+- the log's format, AvocaDOS's own `[ERROR   ][step|time][module|function]`, beside loguru's default;
+- a crash, told by the message of loguru's `catch`, which AvocaDOS's `scripts/run.py` wraps the game in. A NachOS bot
+  logs a handler's exception as `<handler> raised on <event>` and plays on, and an exception out of
+  `run_from_command_line` ends the process with Python's plain traceback;
+- the log file, `stdout.log`, where AvocaDOS writes. The match controller zips the bot's whole `logs` folder, with
+  `stdout.log` and `stderr.log` (`bot_controller/src/main.rs` in maxnus/sc2-ai-match-controller), and loguru, as a
+  template bot keeps it, writes to stderr;
+- the bot's own frame in a traceback, found by `/avocados/` in its path.
+
+The design (Open 8):
+
+- **aiarena-api fetches.** `aiarena-api bot-games <bot_id> --hours 26 --out games` writes `games/games.json`, each game
+  that finished in the window with its match, when it finished, its map's and opponent's names, its result and its
+  cause, and unpacks each game's log archive into `games/<match>/`. Its command line holds a subcommand for each thing
+  a bot's workflow needs, as its AGENTS.md says, and this one serves any bot, python-sc2's too.
+- **NachOS reports.** `python -m sc2nachos.ladder_check games --github`, run from the bot's locked NachOS as the zip
+  builder is, finds the failures in each game's logs, and opens, updates and reopens the issues of the workflow's
+  repository through GitHub's REST API, with the workflow's token. It reads NachOS's own log lines: the version
+  (Open 9), a handler's exception, and a crash (Open 10). The bot's own frames are those in the bot's own package,
+  which it finds in the project as the zip builder does, so it takes no package name to rename. It needs no new
+  dependency: GitHub's API through `urllib`, and aiarena-api run by `uvx` in the workflow, never imported.
+- **NachOS's `ladder-check.yml`**, a reusable workflow beside `ladder-release.yml`, which the bot's own workflow calls
+  on its schedule, with the bot's id and the aiarena token the release already uses. It does nothing while the id is
+  empty, so a repository made from the template has it from the start (Open 12).
+- **The issues stay as AvocaDOS's are**: their labels, their marker, and how one failure is told from another, so that
+  AvocaDOS's issues carry over in step 10.
+
 ## Steps
 
 A pull request each, in this order. Steps 1 and 2 need nothing of each other.
@@ -222,6 +266,15 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
 5. **AvocaDOS**, once step 3 is released, apart from step 4: its release on the shared workflow, as above, with a plan
    in AvocaDOS's `docs/plans/`.
 6. **NachOS**: the README sends a new bot author to the template, with step 4 or after it.
+7. **aiarena-api**: the `bot-games` command, its tests on respx, and a release, 0.3.0, once Open 8 is settled.
+8. **NachOS**, after step 7: the version line (Open 9) and the crash line (Open 10), `sc2nachos.ladder_check` with
+   its tests on the logs of local games, one of whose handlers raises and one of which crashes, `ladder-check.yml`
+   and a section of `docs/github-actions.md`, and a minor release.
+9. **The template**, after step 8: its `.github/workflows/ladder-check.yml`, which calls NachOS's, a section of its
+   README, and its NachOS pin bumped to step 8's release.
+10. **AvocaDOS**, after steps 5 and 8: its check on the shared one, `.github/ladder-check/` and its tests gone, its
+    log as Open 11 settles, its issues carried over. Checked by a dry run of both checks over the same day's games,
+    which must find the same failures.
 
 ## Open
 
@@ -252,3 +305,23 @@ Each to settle with the owner before its step; the recommendation first, and wha
 6. Settled (the owner, 2026-12-30: "MIT-0"). **The template's licence**: MIT-0, so that a bot made from it owes
    the template nothing, not even a notice. Passed over: MIT, as NachOS, whose notice every bot would have to keep.
 7. **Python 3.12 for AvocaDOS's tests and its executable**, as the shared workflow tests, in step 5.
+8. **Where the ladder check lives**: aiarena-api fetches a bot's games and their logs, and NachOS finds the failures
+   and keeps the issues, called by a reusable workflow of NachOS's, as the design above says. The alternatives: all of
+   it in aiarena-api, which would have an AI Arena client parse a bot's logs and keep GitHub issues; or a repository of
+   its own, an action any bot could use, one more thing to release and keep up.
+9. **The version a ladder game ran**: the zip builder writes the bot's name and version into the zip, as
+   `ladder_zip.json` at its root, and `run_from_command_line` logs them at the start of a ladder game, with NachOS's
+   own version, so the bot changes nothing. The alternatives: a `version` argument of `run_from_command_line`, which
+   the bot fills from `importlib.metadata`, a sixth place to rename; or no version, so that an issue closed as fixed
+   reopens on any game that finished after it was closed, the old version's too, until the fix is deployed.
+10. **How a NachOS bot's crash shows in its log**: `run_from_command_line` logs an exception that escapes the game at
+    CRITICAL, with its traceback, before raising it, so that the check reads one format, loguru's. A crash is then a
+    loss by crash, timeout or race mismatch, or a lost game whose log holds that line. The alternative: the check also
+    parses Python's own traceback, from `stderr.log`.
+11. **AvocaDOS's log**: it writes its own format to stdout, and lets through only the records logged through its own
+    logger, so the handler exceptions NachOS logs never reach it. Recommended: in step 10 AvocaDOS logs in loguru's
+    default format, its step and time in the message, NachOS's records included, since NachOS holds nothing only for
+    AvocaDOS. The alternative: the check takes the log's format as an input.
+12. **The template has the check from the start**: a nightly run that does nothing until `AIARENA_BOT_ID` is set. GitHub
+    turns off a public repository's scheduled workflows after 60 days without activity, which its README says. The
+    alternative: the template ships the workflow turned off, for the author to turn on.
