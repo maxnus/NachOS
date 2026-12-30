@@ -11,6 +11,9 @@ NachOS ships four pieces a bot repository can use in its own GitHub Actions:
 - **`ladder-check.yml`**, a reusable workflow that reports what went wrong in your bot's games on AI Arena as issues
   of its repository.
 
+A bot made from the [NachOS bot template](https://github.com/maxnus/nachos-bot-template) calls `match.yml`,
+`ladder-release.yml` and `ladder-check.yml` already; this guide says what each of them takes.
+
 ## Playing matches
 
 Three files in your bot repository.
