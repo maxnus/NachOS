@@ -2,16 +2,16 @@ name: ladder release check
 
 # Calls the ladder release workflow in this repository the way a bot repository would, with NachOS itself as the bot
 # and examples/run_game.py as its game script: on a pull request it builds the zip and deploys nothing. Beside it, it
-# reads again what the ladder's image carries, failing where src/sc2nachos/ladder_zip/ladder_image.json says otherwise,
-# whatever the tests say. Then, in that image, it imports the zip's run.py, which loads every module the bot needs
-# without starting a game. Runs on pull requests that change the workflow, the zip builder or what it builds, and by
-# hand.
+# reads again what the ladder's image carries, failing where src/sc2nachos/aiarena/_zip/ladder_image.json says
+# otherwise, whatever the tests say. Then, in that image, it imports the zip's run.py, which loads every module the bot
+# needs without starting a game. Runs on pull requests that change the workflow, the zip builder or what it builds, and
+# by hand.
 on:
   pull_request:
     paths:
       - .github/workflows/ladder-release.yml
       - .github/workflows/ladder-release-check.yml
-      - src/sc2nachos/ladder_zip/**
+      - src/sc2nachos/aiarena/**
       - tools/write_ladder_image_packages.py
       - examples/run_game.py
       - pyproject.toml
@@ -47,8 +47,9 @@ jobs:
       - name: Read what the image carries
         id: read
         run: |
-          uv run python tools/write_ladder_image_packages.py "$(jq -r .name src/sc2nachos/ladder_zip/ladder_image.json)"
-          if ! git diff --exit-code src/sc2nachos/ladder_zip/ladder_image.json; then
+          shipped=src/sc2nachos/aiarena/_zip/ladder_image.json
+          uv run python tools/write_ladder_image_packages.py "$(jq -r .name "$shipped")"
+          if ! git diff --exit-code "$shipped"; then
             echo "::error::The image carries other packages than ladder_image.json says: download this run's ladder-image artifact over it"
             exit 1
           fi
@@ -58,7 +59,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ladder-image
-          path: src/sc2nachos/ladder_zip/ladder_image.json
+          path: src/sc2nachos/aiarena/_zip/ladder_image.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -85,7 +86,7 @@ jobs:
         env:
           ZIP: ${{ needs.release.outputs.zip }}
         run: |
-          image=$(jq -r .name src/sc2nachos/ladder_zip/ladder_image.json)
+          image=$(jq -r .name src/sc2nachos/aiarena/_zip/ladder_image.json)
           mkdir bot
           unzip -q "zip/$ZIP" -d bot
           docker run --rm --network none --volume "$PWD/bot:/bot:ro" --workdir /bot --entrypoint python "$image" \

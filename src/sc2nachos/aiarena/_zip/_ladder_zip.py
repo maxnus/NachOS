@@ -6,10 +6,11 @@ from pathlib import Path
 from loguru import logger
 
 from sc2nachos.__about__ import __version__
-from sc2nachos.ladder_zip._ladder_image import LadderImage
-from sc2nachos.ladder_zip._ladder_zip_builder import LadderZipBuilder
-from sc2nachos.ladder_zip._locked_requirements import VersionDifference
-from sc2nachos.ladder_zip._shared import github_annotation
+from sc2nachos.aiarena._github_actions import github_annotation
+from sc2nachos.aiarena._zip._ladder_image import LadderImage
+from sc2nachos.aiarena._zip._ladder_zip_builder import LadderZipBuilder
+from sc2nachos.aiarena._zip._locked_requirements import VersionDifference
+from sc2nachos.run._zipped_bot import ZippedBot
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,12 +75,13 @@ def build_ladder_zip(
     """Build the zip a ladder plays the bot of `project` from, as `<name>_<version>.zip` in `out_directory`,
     `<project>/build/ladder` by default, the version being the one `uv build` gives the bot's wheel.
 
-    The zip holds `run_script`, `run.py` by default, as its `run.py`; the bot's own package, from that wheel; each
-    distribution of the bot's `uv.lock`, but its dependency groups, that Linux installs for the ladder's Python and its
-    image does not carry, as `LadderImage.shipped` says; and each file or folder of `project` that `include` names, at
-    its place there. A relative `run_script` or `include` is read against `project`. It logs a warning for each
-    distribution left out that the bot locks at another version than the image's, and for a zip larger than the
-    50 MiB AI Arena takes from a free account.
+    The zip holds `run_script`, `run.py` by default, as its `run.py`; `ladder_zip.json`, the bot's `name`, version and
+    own top-level packages, which `run_from_command_line` logs at the start of a ladder game; the bot's own package,
+    from that wheel; each distribution of the bot's `uv.lock`, but its dependency groups, that Linux installs for the
+    ladder's Python and its image does not carry, as `LadderImage.shipped` says; and each file or folder of `project`
+    that `include` names, at its place there. A relative `run_script` or `include` is read against `project`. It logs a
+    warning for each distribution left out that the bot locks at another version than the image's, and for a zip larger
+    than the 50 MiB AI Arena takes from a free account.
 
     A distribution from an index is installed from PyPI, from a wheel with a hash the lock holds. One from a URL is
     always in the zip, as it may be a fork of what the image carries. A local path is built on this machine, so it
@@ -95,16 +97,16 @@ def build_ladder_zip(
         builder = LadderZipBuilder(project_path, image, Path(temporary), run_script_path, included)
         requirements = builder.locked_requirements()
         wheel = builder.built_wheel()
-        version = wheel.name.split("-")[1]
+        zipped_bot = ZippedBot.from_wheel(name, wheel)
         to_install = requirements.not_carried_by(image)
         builder.install_from_an_index(to_install)
         builder.install_built_here(wheel, to_install)
-        zip_path = Path(out_directory or project_path / "build" / "ladder") / f"{name}_{version}.zip"
-        builder.write_zip(zip_path)
+        zip_path = Path(out_directory or project_path / "build" / "ladder") / f"{name}_{zipped_bot.version}.zip"
+        builder.write_zip(zip_path, zipped_bot)
     carried = requirements.carried_by(image)
     ladder_zip = LadderZip(
         zip_path,
-        version,
+        zipped_bot.version,
         image,
         tuple(sorted({requirement.name for requirement in carried.requirements if requirement.name is not None})),
         requirements.version_differences_from(image),

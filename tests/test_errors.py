@@ -8,7 +8,7 @@ import pytest
 
 import sc2nachos
 from sc2nachos import NachOSError, NotPlayingError
-from sc2nachos.ladder_zip import LadderZipError
+from sc2nachos.aiarena import LadderZipError
 from sc2nachos.protocol import ConnectionClosedError, ConnectionTimeoutError
 from sc2nachos.run import (
     GameLaunchError,

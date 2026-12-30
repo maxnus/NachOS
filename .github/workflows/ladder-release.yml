@@ -5,7 +5,7 @@ name: ladder release
 # repository, which grants `contents: write`, for attaching the zip to a release.
 #
 # - On a published release it installs the bot at the release's tag on the ladder's Python, tests it, builds its zip
-#   with the bot's own locked NachOS, `sc2nachos.ladder_zip`, checks that the zip's version is the tag's, and attaches
+#   with the bot's own locked NachOS, `sc2nachos.aiarena`, checks that the zip's version is the tag's, and attaches
 #   the zip to the release. Then it deploys the latest release: this one, unless a newer one was built meanwhile. A
 #   release published as a pre-release is held: built, but not deployed.
 # - Given a `tag`, as a run by hand is, it deploys the zip attached to that release: a held one, or an older one to go
@@ -165,11 +165,11 @@ jobs:
         run: bash -c "$INSTALL"
 
       # GitHub does not tell a called workflow the ref it was called at, so the bot's locked NachOS, which builds the
-      # zip, may be older than this workflow, which needs sc2nachos.ladder_zip as 0.12.0 brought it.
+      # zip, may be older than this workflow, which needs sc2nachos.aiarena as 0.13.0 brought it.
       - name: Check the bot's NachOS
         run: |
-          if ! uv run python -c "import sc2nachos.ladder_zip"; then
-            echo "::error::The bot locks no sc2nachos, or one older than the 0.12.0 this workflow builds with: bump it"
+          if ! uv run python -c "import sc2nachos.aiarena"; then
+            echo "::error::The bot locks no sc2nachos, or one older than the 0.13.0 this workflow builds with: bump it"
             exit 1
           fi
 
@@ -191,7 +191,7 @@ jobs:
           while read -r path; do
             if [[ -n $path ]]; then included+=(--include "$path"); fi
           done <<< "$INCLUDE"
-          uv run python -m sc2nachos.ladder_zip --name "$BOT_NAME" --run "$RUN" "${included[@]}" --out build/ladder --github
+          uv run python -m sc2nachos.aiarena zip --name "$BOT_NAME" --run "$RUN" "${included[@]}" --out build/ladder --github
 
       # The bot's version is the zip's, as its build gave it: a tag it does not read as it is, or a checkout changed
       # since the tag, gives another name.

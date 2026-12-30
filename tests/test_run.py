@@ -1,4 +1,5 @@
 import json
+import sys
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
@@ -23,6 +24,7 @@ from sc2nachos import (
     run_recording,
     run_replay,
 )
+from sc2nachos.__about__ import __version__
 from sc2nachos.events import (
     TurnEvent,
 )
@@ -38,6 +40,8 @@ from sc2nachos.protocol import (
 )
 from sc2nachos.run import GameProcess, Installation, MapFile, MapNotFoundError, _runners, free_port
 from sc2nachos.run._command_line_arguments import _CommandLineArguments
+from sc2nachos.run._runners import UNCAUGHT_EXCEPTION_MESSAGE
+from sc2nachos.run._zipped_bot import ZippedBot
 from support import (
     PYLON_CORPUS_GAME,
     ClientStarted,
@@ -182,6 +186,54 @@ class TestTheLadderClosingTheConnection:
         monkeypatch.setattr(_runners, "run_local", run_local)
         with pytest.raises(ConnectionClosedError):
             run_from_command_line(Api(), [], race=Race.TERRAN)
+
+
+class TestWhatTheLogTellsTheLadderCheck:
+    def test_a_ladder_game_logs_the_bot_its_zip_records_beside_the_script(
+        self, ladder_played: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path, logged: list[str]
+    ) -> None:
+        zipped_bot = ZippedBot("MyBot", "1.4.0", ("my_bot",))
+        (tmp_path / "ladder_zip.json").write_text(zipped_bot.to_json(), encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", [str(tmp_path / "run.py"), "--GamePort", "5000"])
+        run_from_command_line(Api(), race=Race.TERRAN)
+        assert zipped_bot.log_message(__version__) in logged
+
+    def test_a_ladder_game_from_a_zip_without_the_bot_s_record_says_so(
+        self, ladder_played: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path, logged: list[str]
+    ) -> None:
+        monkeypatch.setattr(sys, "argv", [str(tmp_path / "run.py")])
+        run_from_command_line(Api(), ["--GamePort", "5000"], race=Race.TERRAN)
+        assert f"Ladder zip: {tmp_path} has no ladder_zip.json, sc2nachos {__version__}" in logged
+
+    def test_an_unreadable_record_is_warned_of_and_the_game_played(
+        self, ladder_played: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path, logged: list[str]
+    ) -> None:
+        (tmp_path / "ladder_zip.json").write_text("{", encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", [str(tmp_path / "run.py")])
+        assert run_from_command_line(Api(), ["--GamePort", "5000"], race=Race.TERRAN) is Result.DEFEAT
+        assert any(message.startswith("The ladder zip's ladder_zip.json is unreadable") for message in logged)
+
+    def test_a_local_game_logs_no_ladder_zip(self, played: dict[str, Any], logged: list[str]) -> None:
+        run_from_command_line(Api(), [], race=Race.TERRAN)
+        assert not [message for message in logged if message.startswith("Ladder zip")]
+
+    def test_an_exception_out_of_the_game_is_logged_at_critical_with_its_traceback_and_raised(
+        self, played: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def run_local(*args: Any, **kwargs: Any) -> Result:
+            raise ValueError("a circle must have a positive radius")
+
+        monkeypatch.setattr(_runners, "run_local", run_local)
+        critical: list[str] = []
+        sink = logger.add(critical.append, level="CRITICAL", format="{message}")
+        try:
+            with pytest.raises(ValueError, match="positive radius"):
+                run_from_command_line(Api(), [], race=Race.TERRAN)
+        finally:
+            logger.remove(sink)
+        (entry,) = critical
+        assert entry.startswith(f"{UNCAUGHT_EXCEPTION_MESSAGE}\nTraceback (most recent call last):")
+        assert "ValueError: a circle must have a positive radius" in entry
 
 
 def test_a_local_game_has_no_ladders_game_port() -> None:

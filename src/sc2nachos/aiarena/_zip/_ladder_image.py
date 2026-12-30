@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from importlib import resources
 from typing import Self
 
-from sc2nachos.ladder_zip._shared import normalized_distribution_name
+from sc2nachos.aiarena._zip._shared import normalized_distribution_name
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +23,7 @@ class LadderImage:
     @classmethod
     def shipped(cls) -> Self:
         """The image NachOS ships the packages of, written by `tools/write_ladder_image_packages.py`."""
-        shipped_file = resources.files("sc2nachos.ladder_zip").joinpath("ladder_image.json")
+        shipped_file = resources.files("sc2nachos.aiarena._zip").joinpath("ladder_image.json")
         return cls(**json.loads(shipped_file.read_text(encoding="utf-8")))
 
     @property

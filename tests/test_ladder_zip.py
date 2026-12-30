@@ -1,6 +1,7 @@
 """The ladder zip: what it leaves out for the ladder's image, what it warns of, and what it holds, with no network and
 no uv: the requirements are written as `uv export` writes them."""
 
+import json
 import sys
 import zipfile
 from pathlib import Path
@@ -8,13 +9,16 @@ from pathlib import Path
 import pytest
 from packaging.markers import default_environment
 
-from sc2nachos.ladder_zip import LadderImage, LadderZip, LadderZipError, VersionDifference, build_ladder_zip
-from sc2nachos.ladder_zip.__main__ import main
-from sc2nachos.ladder_zip._ladder_zip_builder import LadderZipBuilder
-from sc2nachos.ladder_zip._locked_requirements import LockedRequirement, LockedRequirements
-from sc2nachos.ladder_zip._shared import github_annotation
+from sc2nachos.aiarena import LadderImage, LadderZip, LadderZipError, VersionDifference, build_ladder_zip
+from sc2nachos.aiarena.__main__ import main
+from sc2nachos.aiarena._github_actions import github_annotation
+from sc2nachos.aiarena._zip._ladder_zip_builder import LadderZipBuilder
+from sc2nachos.aiarena._zip._locked_requirements import LockedRequirement, LockedRequirements
+from sc2nachos.run._zipped_bot import ZippedBot
 
 PROJECT = Path("/home/bot/my_bot")
+
+MY_BOT = ZippedBot("MyBot", "1.0.0", ("my_bot",))
 
 # What `uv export --no-editable --no-emit-project --no-header --no-annotate` writes, shortened to a hash a requirement.
 EXPORT = """\
@@ -212,17 +216,23 @@ class TestWhatTheZipHolds:
         builder = builder_with_installed(tmp_path, installed, tmp_path / "scripts" / "play.py", [tmp_path / "data"])
 
         zip_path = tmp_path / "MyBot_1.0.0.zip"
-        builder.write_zip(zip_path)
+        builder.write_zip(zip_path, MY_BOT)
 
         with zipfile.ZipFile(zip_path) as ladder_zip:
             assert sorted(ladder_zip.namelist()) == [
                 "data/openings/default.json",
+                "ladder_zip.json",
                 "my_bot-1.0.0.dist-info/METADATA",
                 "my_bot/__init__.py",
                 "run.py",
                 "semita/_search.abi3.so",
             ]
             assert ladder_zip.read("run.py") == b"play"
+            assert json.loads(ladder_zip.read("ladder_zip.json")) == {
+                "name": "MyBot",
+                "version": "1.0.0",
+                "packages": ["my_bot"],
+            }
 
     def test_what_uv_leaves_beside_the_packages_stays_out(self, tmp_path: Path) -> None:
         (tmp_path / "run.py").write_text("run", encoding="utf-8")
@@ -230,18 +240,51 @@ class TestWhatTheZipHolds:
         builder = builder_with_installed(tmp_path, installed, tmp_path / "run.py", [])
 
         zip_path = tmp_path / "MyBot_1.0.0.zip"
-        builder.write_zip(zip_path)
+        builder.write_zip(zip_path, MY_BOT)
 
         with zipfile.ZipFile(zip_path) as ladder_zip:
-            assert sorted(ladder_zip.namelist()) == ["my_bot/__init__.py", "run.py"]
+            assert sorted(ladder_zip.namelist()) == ["ladder_zip.json", "my_bot/__init__.py", "run.py"]
 
     def test_two_files_of_one_name_are_refused_and_nothing_written(self, tmp_path: Path) -> None:
         (tmp_path / "run.py").write_text("run", encoding="utf-8")
         builder = builder_with_installed(tmp_path, ["my_bot/__init__.py"], tmp_path / "run.py", [tmp_path / "run.py"])
 
         with pytest.raises(ValueError, match="would both be run.py in the zip"):
-            builder.write_zip(tmp_path / "MyBot_1.0.0.zip")
+            builder.write_zip(tmp_path / "MyBot_1.0.0.zip", MY_BOT)
         assert not (tmp_path / "MyBot_1.0.0.zip").exists()
+
+    def test_an_included_file_named_as_the_bot_s_record_is_refused(self, tmp_path: Path) -> None:
+        (tmp_path / "run.py").write_text("run", encoding="utf-8")
+        (tmp_path / "ladder_zip.json").write_text("{}", encoding="utf-8")
+        included = [tmp_path / "ladder_zip.json"]
+        builder = builder_with_installed(tmp_path, ["my_bot/__init__.py"], tmp_path / "run.py", included)
+
+        with pytest.raises(ValueError, match="would both be ladder_zip.json in the zip"):
+            builder.write_zip(tmp_path / "MyBot_1.0.0.zip", MY_BOT)
+
+
+class TestTheZippedBot:
+    def test_its_packages_are_the_wheel_s_top_level_names_but_its_metadata(self, tmp_path: Path) -> None:
+        wheel = tmp_path / "my_bot-1.2.0-py3-none-any.whl"
+        with zipfile.ZipFile(wheel, "w") as wheel_zip:
+            for name in ("my_bot/__init__.py", "my_bot/army.py", "helpers.py", "my_bot-1.2.0.dist-info/RECORD"):
+                wheel_zip.writestr(name, "")
+            wheel_zip.writestr("my_bot-1.2.0.data/scripts/play", "")
+
+        assert ZippedBot.from_wheel("MyBot", wheel) == ZippedBot("MyBot", "1.2.0", ("helpers", "my_bot"))
+
+    def test_it_reads_back_as_it_was_written_and_as_it_was_logged(self) -> None:
+        assert ZippedBot.from_json(MY_BOT.to_json()) == MY_BOT
+        message = MY_BOT.log_message("0.13.0")
+        assert message == 'Ladder zip: {"name": "MyBot", "version": "1.0.0", "packages": ["my_bot"]}, sc2nachos 0.13.0'
+        assert ZippedBot.from_log_message(f"2026-12-31 05:12:03.114 | INFO     | x:y:1 - {message}") == MY_BOT
+        assert ZippedBot.from_log_message("Ladder zip: {broken}, sc2nachos 0.13.0") is None
+        assert ZippedBot.from_log_message("Expanding") is None
+
+    @pytest.mark.parametrize("text", ["{}", "[]", "not json", '{"name": "MyBot", "version": "1.0.0", "packages": 3}'])
+    def test_text_that_records_no_bot_is_refused(self, text: str) -> None:
+        with pytest.raises(ValueError, match="records no bot"):
+            ZippedBot.from_json(text)
 
 
 class TestInstallingWhatIsBuiltHere:
@@ -300,7 +343,7 @@ class TestRefusals:
             build_ladder_zip("MyBot", project="project", run_script="scripts/play.py", include=["data"])
 
     def test_the_command_line_says_why_and_fails(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        assert main(["--name", "MyBot", "--project", str(tmp_path)]) == 1
+        assert main(["zip", "--name", "MyBot", "--project", str(tmp_path)]) == 1
         assert "the bot's game script, is not a file" in capsys.readouterr().err
 
 
@@ -356,7 +399,7 @@ class TestReportingToGitHub:
         monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
         monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output.txt"))
         ship_image_of_python(monkeypatch, f"{sys.version_info.major}.{sys.version_info.minor}.0")
-        assert main(["--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
+        assert main(["zip", "--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
         out = capsys.readouterr().out
         assert out.startswith("::error::") and "the bot's game script, is not a file" in out
 
@@ -366,7 +409,7 @@ class TestReportingToGitHub:
         monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
         monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output.txt"))
         ship_image_of_python(monkeypatch, "2.7.18")
-        assert main(["--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
+        assert main(["zip", "--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
         assert capsys.readouterr().out.startswith("::error::the ladder runs Python 2.7.18, but the bot is tested")
 
     def test_the_command_line_needs_the_files_github_names(
@@ -374,5 +417,5 @@ class TestReportingToGitHub:
     ) -> None:
         monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
         monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
-        assert main(["--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
+        assert main(["zip", "--name", "MyBot", "--project", str(tmp_path), "--github"]) == 1
         assert "GITHUB_STEP_SUMMARY" in capsys.readouterr().out

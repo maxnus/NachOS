@@ -132,20 +132,34 @@ A ladder game has no time limit. A bot ends one early only by leaving it, with `
 A ladder may end one early by closing the connection, as AvocaDOS has seen when a bot crashes or fails to start: the
 run logs a warning and its result is `Result.UNDECIDED`, leaving the ladder's own result to say whose fault it was.
 
+## What a ladder game logs
+
+At the start of a ladder game, `run_from_command_line` logs the bot the zip records in its `ladder_zip.json`, beside
+`run.py`, which the zip builder writes, with the NachOS it plays on:
+
+```
+Ladder zip: {"name": "MyBot", "version": "1.4.0", "packages": ["my_bot"]}, sc2nachos 0.13.0
+```
+
+An exception that escapes the game, a ladder's or a local one, is logged at critical with its traceback, `The game
+ended on an exception nothing caught`, and raised. AI Arena keeps the bot's log of each game for its owner, and
+NachOS's [ladder check](github-actions.md#checking-the-ladder-games) reads both lines in it.
+
 ## Building the ladder zip
 
 AI Arena plays a Python bot from a zip with its `run.py` at the root, in a Docker image that already carries a long list
 of packages: of what NachOS needs, numpy, scipy, loguru and the protocol, but neither semita nor websocket-client.
-`sc2nachos.ladder_zip` builds the zip from the bot's project and its `uv.lock`, with uv:
+`sc2nachos.aiarena` builds the zip from the bot's project and its `uv.lock`, with uv:
 
 ```bash
-uv run python -m sc2nachos.ladder_zip --name MyBot
+uv run python -m sc2nachos.aiarena zip --name MyBot
 ```
 
 It writes `build/ladder/MyBot_<version>.zip`, the version being the one `uv build` gives the bot, which holds:
 
 - the bot's game script as `run.py`, `run.py` of the project unless `--run` names another, such as
   `--run scripts/run.py`;
+- `ladder_zip.json`, the bot's name, its version and its own packages, which a ladder game logs at its start;
 - the bot's own package, from its wheel, so the project needs a build backend, as `uv init --package` gives it;
 - each package of the lock the image lacks, but those of a dependency group such as `dev`, as Linux installs it for
   the image's Python, 3.12, whatever machine builds the zip, each from a wheel on PyPI with a hash the lock holds;

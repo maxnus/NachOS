@@ -1,4 +1,4 @@
-"""Write what the AI Arena ladder's image carries, which `sc2nachos.ladder_zip` leaves out of a bot's zip: its Python,
+"""Write what the AI Arena ladder's image carries, which `sc2nachos.aiarena` leaves out of a bot's zip: its Python,
 the platform its wheels are built for, and every distribution its Python has installed, read in the image itself.
 
     uv run python tools/write_ladder_image_packages.py aiarena/arenaclient-bot-base:v0.9.0
@@ -14,7 +14,7 @@ from argparse import ArgumentParser
 from pathlib import Path
 
 REPO = Path(__file__).parents[1]
-OUTPUT = REPO / "src" / "sc2nachos" / "ladder_zip" / "ladder_image.json"
+OUTPUT = REPO / "src" / "sc2nachos" / "aiarena" / "_zip" / "ladder_image.json"
 
 # Run by the image's Python. A distribution installed twice is read where the image's Python imports it from: first on
 # its path.
@@ -44,7 +44,7 @@ def docker_output(*arguments: str) -> str:
 
 def main() -> None:
     """Read the image asked for, and write what it carries where the package reads it."""
-    parser = ArgumentParser(description="Write what the AI Arena ladder's image carries, for sc2nachos.ladder_zip.")
+    parser = ArgumentParser(description="Write what the AI Arena ladder's image carries, for sc2nachos.aiarena._zip.")
     parser.add_argument("image", help="the image, such as aiarena/arenaclient-bot-base:v0.9.0")
     image = parser.parse_args().image
 

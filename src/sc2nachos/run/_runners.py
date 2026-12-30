@@ -2,12 +2,14 @@
 
 import json
 import random
+import sys
 from collections.abc import Sequence
 from contextlib import closing
 from pathlib import Path
 
 from loguru import logger
 
+from sc2nachos.__about__ import __version__
 from sc2nachos.api import Api, NoEnemyError, NotPlayingError
 from sc2nachos.gamedata._techtree import TECH_TREE
 from sc2nachos.gametime import GameTime
@@ -28,6 +30,10 @@ from sc2nachos.run._installation import Installation
 from sc2nachos.run._map_file import MapFile, MapNotFoundError
 from sc2nachos.run._replay import open_replay_recording
 from sc2nachos.run._runner_checks import check_output_files, check_time_limit
+from sc2nachos.run._zipped_bot import ZippedBot
+
+# What `run_from_command_line` logs at CRITICAL, with the traceback, for an exception that escapes the game.
+UNCAUGHT_EXCEPTION_MESSAGE = "The game ended on an exception nothing caught"
 
 
 def run_local(
@@ -217,9 +223,26 @@ def run_from_command_line(
     the end, `null` if it was never known. An argument of the other kind of game is logged as ignored, and one NachOS
     does not read is left for the bot, listed in the log. `argv` defaults to `sys.argv[1:]`.
 
+    At the start of a ladder game it logs, at info, the bot the zip's `ladder_zip.json` records, beside the script being
+    run, as `sc2nachos.aiarena` writes it, with the version of sc2nachos: `Ladder zip: {"name": "MyBot", "version":
+    "1.4.0", "packages": ["my_bot"]}, sc2nachos 0.13.0`. An exception that escapes the game, local or the ladder's, is
+    logged at critical with its traceback, `The game ended on an exception nothing caught`, and raised. NachOS's ladder
+    check, `sc2nachos.aiarena`, reads both lines.
+
     Raises `RuntimeError` before anything else if `api` has played its game.
     """
     api._check_has_not_played()
+    try:
+        return _play_from_command_line(api, argv, race=race, name=name, steps_per_turn=steps_per_turn)
+    except Exception as error:
+        logger.opt(exception=error).critical(UNCAUGHT_EXCEPTION_MESSAGE)
+        raise
+
+
+def _play_from_command_line(
+    api: Api[object], argv: Sequence[str] | None, *, race: Race, name: str | None, steps_per_turn: int
+) -> Result:
+    """Play the game `run_from_command_line` plays, and write how it went."""
     command_line_arguments = _CommandLineArguments(argv)
     command_line_arguments.log_arguments_not_used()
     if command_line_arguments.is_ladder_game:
@@ -251,6 +274,7 @@ def _play_ladder_game(
 ) -> tuple[Result, str | None]:
     """Join the ladder's game as `command_line_arguments` say, and return how it ended and the map's display name,
     `None` if the ladder closed the connection before the game began."""
+    _log_ladder_zip(Path(sys.argv[0]).resolve().parent)
     try:
         result = run_ladder(
             api,
@@ -274,6 +298,21 @@ def _play_ladder_game(
         return result, api.map.name
     except NotPlayingError:
         return result, None
+
+
+def _log_ladder_zip(folder: Path) -> None:
+    """Log the bot that the ladder zip's `ladder_zip.json` in `folder` records, with the version of sc2nachos, or that
+    `folder` has none."""
+    try:
+        zipped_bot = ZippedBot.in_folder(folder)
+    except ValueError as unreadable:
+        logger.warning("The ladder zip's {} is unreadable: {}", ZippedBot.FILE_NAME, unreadable)
+        return
+
+    if zipped_bot is None:
+        logger.info("Ladder zip: {} has no {}, sc2nachos {}", folder, ZippedBot.FILE_NAME, __version__)
+    else:
+        logger.info("{}", zipped_bot.log_message(__version__))
 
 
 def _game_time(api: Api[object]) -> float | None:
