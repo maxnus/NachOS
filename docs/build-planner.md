@@ -284,3 +284,27 @@ the plan expected by then, so the plan was optimistic where one is negative. Rea
 
 The stock and the units are best compared soon after a plan is made, where its intervals are short. What was collected
 compares at any time.
+
+## Structures that stand idle
+
+`planner.measure_idle_time(plan)` says how long the structures of a plan stand without making anything, which is the
+first thing to read in a plan made ahead of a game. A barracks that stands for half a minute before its first marine
+was built before the plan had a use for it, and the reward is why: it values the barracks, or too little what the
+barracks makes.
+
+```python
+for idle_time in planner.measure_idle_time(opening, until=GameTime(minutes=4)):
+    names = ", ".join(unit_type.name for unit_type in sorted(idle_time.producer_types))
+    print(f"{names}: idle for {idle_time.idle.seconds:.0f} s of {idle_time.standing.seconds:.0f} s")
+```
+
+Each `ProducerIdleTime` is for the structure types that make the same things: a barracks by itself, and the command
+center, the orbital command and the planetary fortress together, since an SCV comes from any of them. A structure
+stands from when the plan expects it done, and is idle while it trains nothing, builds no add-on and researches nothing.
+A reactor is a second place to train at, which stands and is idle like a structure of its own.
+
+- **A structure built for what it unlocks is idle all the time it stands**: a factory that a starport needs.
+- **Measure a plan from a game's start.** A plan holds what it starts, not what was being made as it started, so a
+  structure that was training then counts as idle until the plan starts something there.
+- **Measure up to where the plan starts its items whole**, with `until`. Far ahead it starts them in fractions and
+  lists each where the fractions add up, so the time measured there is rough.

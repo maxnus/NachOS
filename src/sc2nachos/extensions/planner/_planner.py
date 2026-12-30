@@ -23,6 +23,7 @@ from sc2nachos.match import Race
 if TYPE_CHECKING:
     from sc2nachos import Api, Expansion
     from sc2nachos.extensions.planner._build_plan import BuildPlan
+    from sc2nachos.extensions.planner._idle_time import ProducerIdleTime
     from sc2nachos.extensions.planner._planner_state import PlannerState
     from sc2nachos.extensions.planner._reward import Reward
     from sc2nachos.extensions.planner._time_grid import TimeGrid
@@ -165,6 +166,11 @@ class Planner:
     def read_state(self) -> PlannerState:
         """The state of the game now, as the planner reads it: what `plan_now` plans from unless handed another."""
         return self._state_reader.read_state()
+
+    def measure_idle_time(self, plan: BuildPlan, *, until: GameTime | None = None) -> tuple[ProducerIdleTime, ...]:
+        """How long the structures of `plan` stand idle before `until`, by default the plan's horizon, as
+        `StatePlanner.measure_idle_time` measures it."""
+        return self._state_planner.measure_idle_time(plan, until=until)
 
     def has_production_not_shown(self) -> bool:
         """Whether a command that costs minerals or vespene went out to one of this player's units lately and the

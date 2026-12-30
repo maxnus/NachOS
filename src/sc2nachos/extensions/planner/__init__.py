@@ -10,6 +10,7 @@ from sc2nachos.extensions.planner._build_plan import (
     SolveReport,
 )
 from sc2nachos.extensions.planner._economy_model import EconomyModel
+from sc2nachos.extensions.planner._idle_time import ProducerIdleTime
 from sc2nachos.extensions.planner._milp import ProgramSize, Solver
 from sc2nachos.extensions.planner._plan_inputs import PlannedExpansion
 from sc2nachos.extensions.planner._planner import Planner
@@ -33,6 +34,7 @@ __all__ = [
     "Planner",
     "PlannerState",
     "ProducerActivity",
+    "ProducerIdleTime",
     "ProductionKind",
     "ProgramSize",
     "Reward",

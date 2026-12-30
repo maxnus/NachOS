@@ -9,6 +9,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, final
 
 from sc2nachos.extensions.planner._economy_model import EconomyModel
+from sc2nachos.extensions.planner._idle_time import IdleTimeMeasurer
 from sc2nachos.extensions.planner._milp import Solver, check_gurobi_starts
 from sc2nachos.extensions.planner._plan_inputs import PlanInputs, PlannedExpansion
 from sc2nachos.extensions.planner._plan_program import PlanProgram
@@ -19,6 +20,7 @@ from sc2nachos.ids import UnitTypeId
 
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._build_plan import BuildPlan
+    from sc2nachos.extensions.planner._idle_time import ProducerIdleTime
     from sc2nachos.extensions.planner._planner_state import PlannerState
     from sc2nachos.extensions.planner._reward import Reward
     from sc2nachos.extensions.planner._terran_model import ProductionItem
@@ -181,6 +183,22 @@ class StatePlanner:
             gurobi_threads=self._gurobi_threads,
             gurobi_presolve_with_highs=self._gurobi_presolve_with_highs,
         )
+
+    def measure_idle_time(self, plan: BuildPlan, *, until: GameTime | None = None) -> tuple[ProducerIdleTime, ...]:
+        """How long the structures of `plan` stand idle before `until`, by default the plan's horizon and never later:
+        a `ProducerIdleTime` for each set of structure types that make the same things, of those that stand in that
+        time.
+
+        It counts the structures that stood as the plan started and those the plan starts, and as busy only what the
+        plan starts. So a structure that was making something as the plan started counts as idle until the plan starts
+        something there, and one that was going up is not counted: a plan from a game's start has neither. An item the
+        plan starts in fractions, `PlanItem.is_fluid`, counts whole from where it is listed, so the time measured
+        there is rough.
+
+        Raises `ValueError` for a plan that makes what Terran does not."""
+        horizon = plan.intervals[-1].end.time
+        until = horizon if until is None else max(plan.time, min(until, horizon))
+        return IdleTimeMeasurer(plan, self._model).measure_idle_times(until=until)
 
     def _build_program(
         self,
