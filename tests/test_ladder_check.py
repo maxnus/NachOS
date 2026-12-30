@@ -159,7 +159,8 @@ class TestReadingTheLog:
         assert "└" in log_text
         (error,) = GameLog.from_folder(tmp_path / "game").errors()
         assert "└" not in error.traceback and "│" not in error.traceback
-        assert 'my_bot/army.py", line 7, in _draw_circle' in error.traceback
+        # The traceback keeps the paths as the system wrote them.
+        assert 'my_bot/army.py", line 7, in _draw_circle' in error.traceback.replace("\\", "/")
 
     def test_the_bot_the_zip_records_is_read_from_its_line(
         self, play_ladder_game: Callable[..., None], tmp_path: Path
@@ -339,6 +340,19 @@ class TestWhereAnExceptionWasRaised:
             pytest.param(["/bot/helpers.py"], "helpers.py:function_0", id="a module of its own"),
             pytest.param(
                 ["/usr/lib/python3.12/asyncio/runners.py"], "/usr/lib/python3.12/asyncio/runners.py:function_0"
+            ),
+            pytest.param(
+                [
+                    "C:\\Users\\me\\MyBot\\src\\my_bot\\army.py",
+                    "C:\\Users\\me\\MyBot\\.venv\\Lib\\site-packages\\numpy\\linalg.py",
+                ],
+                "my_bot/army.py:function_0",
+                id="on Windows",
+            ),
+            pytest.param(
+                ["C:\\Users\\me\\MyBot\\.venv\\Lib\\site-packages\\numpy\\linalg.py"],
+                "numpy/linalg.py:function_0",
+                id="from site-packages on Windows",
             ),
         ],
     )

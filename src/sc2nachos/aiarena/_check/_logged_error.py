@@ -130,10 +130,11 @@ def _location_of_frames(frames: Sequence[re.Match[str]], own_packages: Sequence[
 
 
 def _file_from_package_folder(file: str, own_packages: Sequence[str]) -> tuple[str, bool]:
-    """`file` from the folder of its package on, and whether that package is one of `own_packages`. Under the last
-    `site-packages/`, or under the ladder zip's root, `/bot/`, that it starts with, the package is the first folder
-    there, or the module itself; elsewhere it is the innermost folder of one of `own_packages`, or a module of one,
-    and `file` is itself where none is in it."""
+    """`file` from the folder of its package on, with `/` between folders whatever system wrote it, and whether that
+    package is one of `own_packages`. Under the last `site-packages/`, or under the ladder zip's root, `/bot/`, that it
+    starts with, the package is the first folder there, or the module itself; elsewhere it is the innermost folder of
+    one of `own_packages`, or a module of one, and `file` is itself where none is in it."""
+    file = file.replace("\\", "/")
     if "/site-packages/" in file:
         under_root: str | None = file[file.rindex("/site-packages/") + len("/site-packages/") :]
     else:
