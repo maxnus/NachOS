@@ -268,10 +268,10 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
 6. **NachOS**: the README sends a new bot author to the template, with step 4 or after it.
 7. **aiarena-api**: the `bot-games` command, its tests on respx, and a release, 0.3.0, once Open 8 is settled. Open as
    maxnus/aiarena-api#5 (2026-12-30, the owner: "Start step 7") and merged (60efe9a, the owner: "Merge it"), 58 tests
-   passing, not yet run against the live API; 0.3.0 not yet released. It reads a week of matches past the window's
-   start, since matches are listed by when they were created: of 766,561 ladder matches in ai-arena-recap's season
-   database, created to finished took a median of 7.0 hours and at most 113. AvocaDOS's check reads 3 hours past, and so
-   misses 8,055 of its 10,330 games there, roughly four in five.
+   passing, and released as aiarena-api 0.3.0 (the owner: "Release 0.3.0"), not yet run against the live API. It reads a
+   week of matches past the window's start, since matches are listed by when they were created: of 766,561 ladder
+   matches in ai-arena-recap's season database, created to finished took a median of 7.0 hours and at most 113.
+   AvocaDOS's check reads 3 hours past, and so misses 8,055 of its 10,330 games there, roughly four in five.
 8. **NachOS**, after step 7: the version line (Open 9) and the crash line (Open 10), `sc2nachos.ladder_check` with
    its tests on the logs of local games, one of whose handlers raises and one of which crashes, `ladder-check.yml`
    and a section of `docs/github-actions.md`, and a minor release.
