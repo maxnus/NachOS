@@ -175,7 +175,22 @@ As of 2026-12-27:
     collectors to one of three, and no argument holds back only the second; the bot rounds a plan's collectors,
     half to none; how many cores a ladder game gives is not known.
 - **A plan's structures are measured for how long they stand idle** (#297, the owner's idea, 2026-12-30;
-  `planner-plan.md`, Open 29). AvocaDOS needs a release with it to log the numbers of its opening plan.
+  `planner-plan.md`, Open 29).
+- **0.12.1 is out** (2026-12-30, from 7b74dce, on the owner's word: "can you merge the NachOS PR and make a
+  release?"), a patch since it only adds the idle-time measure; its 51 in-game tests passed on that commit. 0.12.0,
+  the same day, added the ladder zip builder and its workflow (#294, #296). AvocaDOS #110 pins 0.12.1 since its
+  third commit (2738620), on the owner's word: "AvocaDOS should log idle times of the opening plan. Furthermore, I
+  would like to log the first 20s of planned items for every new plan in AvocaDOS".
+  - A game's log says for how long the opening plan's structures stand idle up to the plan's end, as it reads or
+    makes the plan, and after each new plan's line, and the opening plan's, what the plan starts in its first 20
+    seconds (`config.plan_logged_ahead`).
+  - `sc2nachos.ladder_zip` imports `packaging`, which a bot's own check of what its zip imports then finds:
+    AvocaDOS lists it as on the ladder image, where `ladder_image.json` has it.
+  - One game on it left the opening plan at 3:46: the factory was started 10.2 s late and the starport then not
+    within 20 s of its interval. The four games before played the plan to its end.
+- **AvocaDOS #110 is merged and released as AvocaDOS v1.5.1** (2026-12-30, the owner: "Merge and release"), by a
+  merge commit, 3419126. It is on the ladder in place of v1.5.0. How it does there is not read yet, nor which build
+  plays each game, nor how many cores a ladder game gives its four Gurobi threads.
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no

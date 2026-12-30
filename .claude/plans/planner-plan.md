@@ -1355,7 +1355,7 @@ file as it was at `807304c`.
     - Up to 4:00 on AvocaDOS's opening plan of v1.5.0, and on the one with its army worth a quarter more (AvocaDOS
       #110): barracks 59 of 215 s (27%) and 44 of 324 s (13%), townhalls 14 of 336 s and 18 of 292 s, the barracks'
       tech lab 6 of 82 s and 25 of 101 s.
-    - AvocaDOS logs the numbers as it makes an opening plan once a release has this; that goes into AvocaDOS #110.
+    - Released in 0.12.1. AvocaDOS #110 logs the numbers as a game reads or makes its opening plan.
 
 ## Risks
 
