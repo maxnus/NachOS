@@ -265,7 +265,10 @@ A pull request each, in this order. Steps 1 and 2 need nothing of each other.
    and 416 seconds, none crashed, in 6 minutes with the client's download.
 5. **AvocaDOS**, once step 3 is released, apart from step 4: its release on the shared workflow, as above, with a plan
    in AvocaDOS's `docs/plans/`.
-6. **NachOS**: the README sends a new bot author to the template, with step 4 or after it.
+6. Done: **NachOS**: the README sends a new bot author to the template, with step 4 or after it. Merged as
+   maxnus/NachOS#300 (708f2bb, 2026-12-30, the owner: "Merge it"): Getting started's fourth step starts a bot from the
+   template, and `docs/github-actions.md` says a bot made from it calls the three workflows already. The template's
+   games run on every pull request, with nothing to turn on, which the owner asked about and kept.
 7. **aiarena-api**: the `bot-games` command, its tests on respx, and a release, 0.3.0, once Open 8 is settled. Open as
    maxnus/aiarena-api#5 (2026-12-30, the owner: "Start step 7") and merged (60efe9a, the owner: "Merge it"), 58 tests
    passing, and released as aiarena-api 0.3.0 (the owner: "Release 0.3.0"), not yet run against the live API. It reads a
