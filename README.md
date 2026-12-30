@@ -142,7 +142,7 @@ run_local("PylonAIE_v4", api, Computer(Race.ZERG, Difficulty.VERY_HARD), race=Ra
 - [Values that depend on the game time](https://github.com/maxnus/NachOS/blob/main/docs/time-dependent-values.md): a
   value recorded each step, a few joined between their times, or a function of the game time, all read the same way.
 - [Running StarCraft II on GitHub Actions](https://github.com/maxnus/NachOS/blob/main/docs/github-actions.md): playing
-  matches in a bot repository's workflows.
+  matches in a bot repository's workflows, releasing the bot to the ladder, and reporting its crashes there as issues.
 - [Playing on the ladder](https://github.com/maxnus/NachOS/blob/main/docs/ladder.md): one script for the ladder and
   for local games, what the ladder passes, and building the zip it plays.
 - [Testing a bot](https://github.com/maxnus/NachOS/blob/main/docs/testing.md): making units for a unit test, and

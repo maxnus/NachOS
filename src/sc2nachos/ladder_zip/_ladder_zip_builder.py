@@ -7,6 +7,7 @@ from pathlib import Path
 from sc2nachos.ladder_zip._ladder_image import LadderImage
 from sc2nachos.ladder_zip._locked_requirements import LockedRequirements
 from sc2nachos.ladder_zip._shared import LadderZipError
+from sc2nachos.ladder_zip._zipped_bot import ZippedBot
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,12 +88,14 @@ class LadderZipBuilder:
             install += ["-r", str(requirements_file)]
         self._uv_output(install, cwd=self.work)
 
-    def write_zip(self, zip_path: Path) -> None:
-        """Write the zip to `zip_path`: what was installed in `zip_folder` but the scripts and the lock file uv leaves
-        there, `run_script` as `run.py`, and `included` at their places in `project`. Raises `ValueError`, writing
-        nothing, where two files would have one name in the zip."""
+    def write_zip(self, zip_path: Path, zipped_bot: ZippedBot) -> None:
+        """Write the zip of `zipped_bot` to `zip_path`: what was installed in `zip_folder` but the scripts and the lock
+        file uv leaves there, `run_script` as `run.py`, `zipped_bot` as `ladder_zip.json`, and `included` at their
+        places in `project`. Raises `ValueError`, writing nothing, where two files would have one name in the zip."""
+        zipped_bot_file = self.work / ZippedBot.FILE_NAME
+        zipped_bot_file.write_text(zipped_bot.to_json() + "\n", encoding="utf-8")
         files_by_name: dict[str, Path] = {}
-        for file, name in self._files_and_names_in_zip():
+        for file, name in self._files_and_names_in_zip(zipped_bot_file):
             if name in files_by_name:
                 raise ValueError(f"{files_by_name[name]} and {file} would both be {name} in the zip")
             files_by_name[name] = file
@@ -101,11 +104,12 @@ class LadderZipBuilder:
             for name, file in files_by_name.items():
                 ladder_zip.write(file, name)
 
-    def _files_and_names_in_zip(self) -> Iterator[tuple[Path, str]]:
+    def _files_and_names_in_zip(self, zipped_bot_file: Path) -> Iterator[tuple[Path, str]]:
         for file in _files_to_zip_under(self.zip_folder):
             if file.relative_to(self.zip_folder).parts[0] not in {"bin", ".lock"}:
                 yield file, file.relative_to(self.zip_folder).as_posix()
         yield self.run_script, "run.py"
+        yield zipped_bot_file, ZippedBot.FILE_NAME
         for path in self.included:
             for file in [path] if path.is_file() else _files_to_zip_under(path):
                 yield file, file.relative_to(self.project).as_posix()

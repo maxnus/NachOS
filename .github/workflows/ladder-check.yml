@@ -1,0 +1,91 @@
+name: ladder check
+
+# Reports what went wrong in a bot's games on the AI Arena ladder as issues of its repository, one issue for each
+# distinct failure: a reusable workflow, called from the bot's own workflow on its schedule with
+# `uses: maxnus/NachOS/.github/workflows/ladder-check.yml@<ref>`. The job runs as the calling repository, which grants
+# `issues: write`.
+#
+# It fetches the bot's games that finished in the last `hours`, with the logs only the bot's owner may download, by
+# aiarena-api with the token the caller passes as `aiarena-token`. Then the bot's own locked NachOS,
+# `sc2nachos.ladder_check`, finds the crashes and the errors in them, and opens, updates and reopens the issues with
+# the workflow's token. A nightly run looking back 26 hours overlaps the last one, and a game counted already is not
+# counted again. It checks nothing while `aiarena-bot-id` is empty. A failed run means the check itself broke; a
+# failure in a game shows as an issue.
+on:
+  workflow_call:
+    inputs:
+      aiarena-bot-id:
+        description: The bot's id on aiarena.net, as in aiarena.net/bots/<id>/ (empty = check nothing)
+        type: string
+        default: ''
+      hours:
+        description: How far back to look, by when a game finished
+        type: string
+        default: '26'
+      install:
+        description: How to install the bot, whose NachOS reads the logs
+        type: string
+        default: uv sync --locked --no-dev
+    secrets:
+      aiarena-token:
+        description: An AI Arena API token of the bot's author, who may download its logs
+        required: false
+
+jobs:
+  check:
+    if: inputs.aiarena-bot-id != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    # Two checks of one repository must not keep its issues at once.
+    concurrency:
+      group: ladder-check-${{ github.repository }}
+      cancel-in-progress: false
+    env:
+      BOT_ID: ${{ inputs.aiarena-bot-id }}
+      HOURS: ${{ inputs.hours }}
+    steps:
+      - name: Check the inputs
+        env:
+          AIARENA_API_TOKEN: ${{ secrets.aiarena-token }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ $BOT_ID =~ ^[0-9]+$ ]] || fail "aiarena-bot-id '$BOT_ID' is not the number in aiarena.net/bots/<id>/"
+          [[ $HOURS =~ ^[0-9]+(\.[0-9]+)?$ ]] || fail "hours '$HOURS' is not a number of hours, such as 26"
+          [[ -n $AIARENA_API_TOKEN ]] || fail "aiarena-token is empty: pass an AI Arena API token of the bot's author"
+
+      - name: Check out the bot
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install
+        env:
+          INSTALL: ${{ inputs.install }}
+        run: bash -c "$INSTALL"
+
+      # GitHub does not tell a called workflow the ref it was called at, so the bot's locked NachOS, which reads the
+      # logs, may be older than this workflow, which needs sc2nachos.ladder_check as 0.13.0 brought it.
+      - name: Check the bot's NachOS
+        run: |
+          if ! uv run --no-sync python -c "import sc2nachos.ladder_check"; then
+            echo "::error::The bot locks no sc2nachos, or one older than the 0.13.0 this workflow checks with: bump it"
+            exit 1
+          fi
+
+      - name: Fetch the games
+        env:
+          AIARENA_API_TOKEN: ${{ secrets.aiarena-token }}
+        run: uvx aiarena-api@0.3.0 bot-games "$BOT_ID" --hours "$HOURS" --out "$RUNNER_TEMP/games"
+
+      # With --github, it keeps the issues of the calling repository and writes what it found in the run's summary.
+      - name: Report the failures
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --no-sync python -m sc2nachos.ladder_check "$RUNNER_TEMP/games" --github

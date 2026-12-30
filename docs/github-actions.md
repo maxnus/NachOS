@@ -1,6 +1,6 @@
 # Running StarCraft II on GitHub Actions
 
-NachOS ships three pieces a bot repository can use in its own GitHub Actions:
+NachOS ships four pieces a bot repository can use in its own GitHub Actions:
 
 - **`match.yml`**, a reusable workflow that plays your bot against the built-in AI and reports how it went: a few
   lines of YAML in your repository, games on GitHub's runners or on your own machines.
@@ -8,6 +8,8 @@ NachOS ships three pieces a bot repository can use in its own GitHub Actions:
   ladder plays) and your maps. Use it directly for anything else that needs the game, such as tests or sweeps.
 - **`ladder-release.yml`**, a reusable workflow that builds your bot's zip for AI Arena on a GitHub release and
   deploys it there.
+- **`ladder-check.yml`**, a reusable workflow that reports what went wrong in your bot's games on AI Arena as issues
+  of its repository.
 
 ## Playing matches
 
@@ -268,6 +270,73 @@ admit 3.12.
 The workflow's ref and the NachOS your bot locks are bumped apart, as dependabot's `github-actions` and `uv` updates
 do. The zip is built by the bot's NachOS, so the workflow names the oldest it can build with, 0.12.0, and refuses an
 older one, saying to bump it.
+
+## Checking the ladder games
+
+**`ladder-check.yml`** reports what went wrong in your bot's games on AI Arena as issues of its repository, one issue
+for each distinct failure. One workflow in your bot repository, on a schedule of its own:
+
+```yaml
+# .github/workflows/ladder-check.yml
+name: ladder check
+on:
+  schedule:
+    - cron: "17 5 * * *"       # each night
+  workflow_dispatch:
+
+jobs:
+  ladder:
+    permissions:
+      contents: read
+      issues: write            # to open, update and reopen the issues
+    uses: maxnus/NachOS/.github/workflows/ladder-check.yml@v0.13.0
+    with:
+      aiarena-bot-id: ${{ vars.AIARENA_BOT_ID }}
+    secrets:
+      aiarena-token: ${{ secrets.AIARENA_API_TOKEN }}
+```
+
+It fetches the games that finished in the last 26 hours, with
+[`aiarena-api bot-games`](https://github.com/maxnus/aiarena-api#a-bots-recent-games), and their logs, which only the
+bot's owner may download. Then `sc2nachos.ladder_check`, from the NachOS your bot locks, finds in them:
+
+- **a crash**, labeled `ladder-crash`: a game the bot lost by a crash, a timeout or a race mismatch, or with an
+  exception out of the game, which `run_from_command_line` logs at critical;
+- **an error**, labeled `ladder-error`: anything the bot logged at error or critical and played on after, such as a
+  handler's exception that `catch_exceptions` caught.
+
+Two failures share an issue where their exception was raised in the same function, the innermost of the bot's own
+packages, whatever its message, or, without an exception, where their messages differ in their numbers alone. Each
+issue counts the games and the bot's versions that hit it, lists the latest games and shows the latest traceback. An
+open issue gets a comment for each run that finds new games of it. Close an issue as completed once it is fixed: a
+newer version hitting it reopens it. Close it as not planned to stop hearing about it. The run's summary lists what
+was found and what was done to the issues.
+
+The check reads a log in loguru's default format: an entry starts with loguru's time and level columns,
+`2026-12-31 05:12:03.114 | ERROR    |`, and what follows them is the bot's to choose. The bot's version, and which
+frames of a traceback are its own, come from the line a ladder game logs at its start
+([ladder](ladder.md#what-a-ladder-game-logs)), which a zip built by NachOS 0.13.0 or later gives: in a game of an older
+zip, the version is unknown, and an exception's place is its innermost frame.
+
+It takes the `AIARENA_BOT_ID` variable and the `AIARENA_API_TOKEN` secret of the release, and checks nothing while the
+id is empty. GitHub turns off a public repository's scheduled workflows after 60 days without activity in it; turn the
+workflow on again in the Actions tab.
+
+| Input | Default | |
+|---|---|---|
+| `aiarena-bot-id` | empty | the bot's id on aiarena.net; empty checks nothing |
+| `hours` | `26` | how far back to look, by when a game finished; a game counted already is not counted again |
+| `install` | `uv sync --locked --no-dev` | how to install the bot, whose NachOS reads the logs |
+
+To see what it would do, changing nothing:
+
+```bash
+AIARENA_API_TOKEN=... uvx aiarena-api bot-games 961 --hours 26 --out games
+GITHUB_TOKEN=$(gh auth token) uv run python -m sc2nachos.ladder_check games --repository you/MyBot --dry-run
+```
+
+Without `--repository` it prints what it found and reads no issues. The workflow names the oldest NachOS it can check
+with, 0.13.0, and refuses an older one, saying to bump it.
 
 ## Limits
 
