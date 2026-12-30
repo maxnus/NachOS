@@ -188,6 +188,9 @@ As of 2026-12-27:
     AvocaDOS lists it as on the ladder image, where `ladder_image.json` has it.
   - One game on it left the opening plan at 3:46: the factory was started 10.2 s late and the starport then not
     within 20 s of its interval. The four games before played the plan to its end.
+- **AvocaDOS #110 is merged and released as AvocaDOS v1.5.1** (2026-12-30, the owner: "Merge and release"), by a
+  merge commit, 3419126. It is on the ladder in place of v1.5.0. How it does there is not read yet, nor which build
+  plays each game, nor how many cores a ladder game gives its four Gurobi threads.
 - The consuming bot is AvocaDOS ([github.com/maxnus/AvocaDOS](https://github.com/maxnus/AvocaDOS), branch
   `main`). Its `docs/plans/nachOS-plan.md` holds what is left of the migration on its side, and
   `docs/plans/archive/nachOS-plan.md` the milestone plan (M0 to M6) with every nachOS PR it took. It has no
