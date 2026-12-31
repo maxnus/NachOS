@@ -25,6 +25,7 @@ from sc2nachos.extensions.planner import (
     ProductionKind,
     Reward,
     Solver,
+    SolveReport,
     StatePlanner,
     TimeGrid,
     WorkerBuild,
@@ -222,7 +223,8 @@ class TestLimits:
             limits.append(arguments["time_limit"])
             solution = solve(program, **{**arguments, "time_limit": None})
             assert solution is not None
-            report = dataclasses.replace(solution.plan.solve_report, seconds=1.0)
+            (stage_report,) = solution.plan.solve_report.stages
+            report = SolveReport(stages=(dataclasses.replace(stage_report, seconds=1.0),), stage_count=1)
             return dataclasses.replace(solution, plan=dataclasses.replace(solution.plan, solve_report=report))
 
         monkeypatch.setattr(PlanProgram, "solve", solve_in_a_second)
@@ -245,6 +247,7 @@ class TestLimits:
 
         assert len(time_limits) == 2
         assert _edge_seconds(plan) == _edge_seconds(_plan_in_stages(2))
+        assert (len(plan.solve_report.stages), plan.solve_report.stage_count) == (2, 3)
         assert not plan.solve_report.is_optimal
 
     def test_a_stage_that_finds_no_plan_leaves_that_of_the_stage_before(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -268,12 +271,15 @@ class TestLimits:
         assert plan.items == in_one.items
         assert plan.intervals == in_one.intervals
         assert not plan.solve_report.is_optimal
-        assert warnings == ["A plan was solved in 1 of its 3 stages, within its limits"]
+        assert warnings == ["Only 1 of a plan's 3 stages were solved"]
 
-    def test_the_report_holds_the_largest_stages_size(self) -> None:
-        in_two, in_three = (_plan_in_stages(count).solve_report.program_size for count in (2, 3))
+    def test_the_report_holds_each_stage_whose_programs_grow(self) -> None:
+        """A stage has more intervals than the one before. Stages the horizon has no room for are not counted."""
+        report = _plan_in_stages(9).solve_report
 
-        assert in_three.constraint_count > in_two.constraint_count
+        row_counts = [stage.program_size.constraint_count for stage in report.stages]
+        assert report.stage_count == len(row_counts) == 4
+        assert row_counts == sorted(set(row_counts))
 
 
 def test_the_planner_of_a_game_plans_in_stages() -> None:

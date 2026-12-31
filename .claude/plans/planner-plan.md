@@ -1393,10 +1393,18 @@ file as it was at `807304c`.
       kept stays affordable, since every stage holds the bank above nothing over the whole plan.
     - A stage before the last is whole, and tells hosts with an add-on apart, at least until the next one starts: a
       start kept in fractions, or a marine kept without its host, would leave the next stage nothing to hold.
-    - What a stage keeps is settled first: its whole numbers rounded, and the workers' division solved again for
-      them, an LP of hundredths of a second. A solver takes 2.9999998 for whole, and the workers it leaves fit that,
+    - What a stage keeps has its whole numbers rounded first, and the workers' division solved again for them, an LP
+      of hundredths of a second. A solver takes 2.9999998 for whole, and the workers it leaves fit that,
       so with both held as they were, 1 of 87 plans in stages from made-up states had a stage with no plan, its
-      constraints 1e-6 short. Settled, none of 118 has.
+      constraints 1e-6 short. Solved again, none of 118 has.
+    - `SolveReport` reports on the individual stages, a `StageReport` for each (the owner, review of #302), and the
+      plan file's format is 2 with it. A file of format 1 is refused and has to be made again: AvocaDOS's opening plan
+      with the NachOS that has this.
+    - Keeping the split costs a plan: a builder's walk before a stage's start is in intervals already divided. The
+      owner had it documented and not changed (review of #302), on 8 plans that lost at most 0.02%. Of 25 more, by
+      reward and stage length, 11 lost more, up to 0.94%, and one of 25 without walks lost 2.1%. The default is open.
+    - To come, in a pull request of its own (the owner, review of #302): one dataclass for the seven solver settings
+      that `PlanProgram.solve`, `LinearProgram.maximize` and `StagedPlanSolver.solve` each spell out.
     - Moving the horizon out with each stage was tried and left out: no gain from 8:00, and worse from 6:04, whose
       first stage sees too little to open as the longer plan does. It can come as an argument later.
     - On AvocaDOS's opening plan to 8:00, with intervals of 3 s to 1:01, 6 to 2:01, 12 to 3:02 and 24 after, and

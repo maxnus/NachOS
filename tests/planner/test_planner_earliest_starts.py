@@ -5,23 +5,19 @@ from collections.abc import Callable
 import pytest
 
 from planner_support import (
-    GAME_DATA,
     make_best_plan,
     make_game_start_state,
+    make_plan_program,
     start_seconds,
     whole_over_any_horizon,
 )
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import (
-    EconomyModel,
     ProducerActivity,
     Reward,
     Solver,
-    StatePlanner,
-    TimeGrid,
     UnitCompletion,
 )
-from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 _SCV_REWARD = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
@@ -151,27 +147,8 @@ class TestEarliestStarts:
 
     def test_earliest_starts_add_no_variable_and_no_row(self) -> None:
         def program_size(earliest_starts: dict[UnitTypeId | UpgradeId, GameTime]) -> tuple[int, int, int]:
-            program = PlanProgram(
-                StatePlanner(GAME_DATA)._make_plan_inputs(
-                    _SCV_REWARD,
-                    make_game_start_state(),
-                    horizon=GameTime(seconds=60),
-                    economy=EconomyModel(),
-                    expected_losses={},
-                    start_limits={},
-                    earliest_starts=earliest_starts,
-                    latest_starts={},
-                    cancellable_types=(),
-                    cancel_penalties=0.0,
-                    cancel_restart_delay=GameTime.ZERO,
-                    planned_expansions=(),
-                    grid=TimeGrid.uniform(GameTime(seconds=2)),
-                    fluid_after=None,
-                    add_on_hosts_apart_for=GameTime.INFINITE,
-                    max_ignored_overrun_fraction=0.25,
-                    unlock_fraction=1.0,
-                    spendable_income_fraction=0.5,
-                )
+            program = make_plan_program(
+                _SCV_REWARD, make_game_start_state(), horizon=GameTime(seconds=60), earliest_starts=earliest_starts
             )
             size = program.linear_program.size
             return size.variable_count, size.integral_variable_count, size.constraint_count

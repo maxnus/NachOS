@@ -15,6 +15,7 @@ from sc2nachos.extensions.planner._build_plan import (
     PlanItem,
     PlanMoment,
     SolveReport,
+    StageReport,
 )
 from sc2nachos.extensions.planner._mule_income import MuleIncome
 from sc2nachos.extensions.planner._plan_constraints import PlanConstraints
@@ -34,7 +35,7 @@ class PlanSolution:
     """The plan a solver found for a program, and the values it is read from."""
 
     plan: BuildPlan
-    """The plan."""
+    """The plan read from `values`."""
     values: FloatArray
     """The value of each of the program's variables."""
 
@@ -103,19 +104,20 @@ class PlanProgram:
         cancellations = self._planned_cancellations(solver_result.values)
         cancel_penalties = self._variables.inputs.cancel_penalties
         penalties_paid = sum(cancel_penalties.get(cancellation.product, 0.0) for cancellation in cancellations)
+        stage_report = StageReport(
+            gap=solver_result.gap,
+            is_optimal=solver_result.is_optimal,
+            seconds=solver_result.seconds,
+            solver=solver_result.solver,
+            program_size=self._variables.program.size,
+            presolved_program_size=solver_result.presolved_size,
+        )
         plan = BuildPlan(
             time=self._variables.inputs.state.time,
             items=self._planned_items(solver_result.values),
             intervals=self._planned_intervals(solver_result.values),
             reward=solver_result.objective + penalties_paid,
-            solve_report=SolveReport(
-                gap=solver_result.gap,
-                is_optimal=solver_result.is_optimal,
-                seconds=solver_result.seconds,
-                solver=solver_result.solver,
-                program_size=self._variables.program.size,
-                presolved_program_size=solver_result.presolved_size,
-            ),
+            solve_report=SolveReport(stages=(stage_report,), stage_count=1),
             cancellations=cancellations,
         )
         return PlanSolution(plan=plan, values=solver_result.values)
@@ -128,9 +130,9 @@ class PlanProgram:
         starts in whole numbers, so that the next stage can hold both."""
         values = solution.values
         if keep_worker_split:
-            settled_values = self._variables.program.settle_whole_values(self._objective, values)
-            if settled_values is not None:
-                values = settled_values
+            rounded = self._variables.program.maximize_with_rounded_integers(self._objective, values)
+            if rounded.values is not None:
+                values = rounded.values
         return self._variables.to_kept_decisions(
             values, interval_count=interval_count, keep_worker_split=keep_worker_split
         )

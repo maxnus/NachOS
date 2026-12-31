@@ -8,6 +8,7 @@ from sc2nachos.extensions.planner._build_plan import (
     PlanItem,
     PlanMoment,
     SolveReport,
+    StageReport,
 )
 from sc2nachos.extensions.planner._economy_model import EconomyModel
 from sc2nachos.extensions.planner._idle_time import ProducerIdleTime
@@ -40,6 +41,7 @@ __all__ = [
     "Reward",
     "RewardTerm",
     "SolveReport",
+    "StageReport",
     "Solver",
     "StatePlanner",
     "TimeGrid",

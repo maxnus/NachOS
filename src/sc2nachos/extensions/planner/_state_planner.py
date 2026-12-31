@@ -13,7 +13,7 @@ from sc2nachos.extensions.planner._idle_time import IdleTimeMeasurer
 from sc2nachos.extensions.planner._milp import Solver, check_gurobi_starts
 from sc2nachos.extensions.planner._plan_inputs import PlanInputs, PlannedExpansion
 from sc2nachos.extensions.planner._reward import BASE_RESOURCE_TYPES
-from sc2nachos.extensions.planner._staged_solve import StagedSolve
+from sc2nachos.extensions.planner._staged_plan_solver import StagedPlanSolver
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.extensions.planner._time_grid import TimeGrid
 from sc2nachos.gametime import GameTime
@@ -183,14 +183,14 @@ class StatePlanner:
             unlock_fraction=unlock_fraction,
             spendable_income_fraction=spendable_income_fraction,
         )
-        staged_solve = StagedSolve(
+        staged_plan_solver = StagedPlanSolver(
             inputs,
             grid=grid,
             stage_count=stage_count,
             stage_duration=stage_duration,
             keep_worker_split=keep_worker_split,
         )
-        return staged_solve.solve(
+        return staged_plan_solver.solve(
             solver=self._solver,
             time_limit=time_limit,
             node_limit=node_limit,
@@ -238,7 +238,7 @@ class StatePlanner:
         unlock_fraction: float,
         spendable_income_fraction: float,
     ) -> PlanInputs:
-        """What the plan `plan` solves for the same arguments is planned from, in one stage.
+        """The inputs of the program that `plan` solves for the same arguments, as a single stage.
 
         Raises `ValueError` for what `plan` does, but for a solve's limits and stages.
         """

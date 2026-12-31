@@ -16,6 +16,7 @@ from sc2nachos.extensions.planner import (
     ProgramSize,
     Solver,
     SolveReport,
+    StageReport,
     StatePlanner,
 )
 from sc2nachos.gamedata import Resources
@@ -54,12 +55,17 @@ def _plan_of_a_minute(*items: PlanItem, standing: dict[UnitTypeId, float]) -> Bu
         intervals=(PlanInterval(start=make_plan_moment(0), end=make_plan_moment(60), miners=0.0, collectors=0.0),),
         reward=0.0,
         solve_report=SolveReport(
-            gap=0.0,
-            is_optimal=True,
-            seconds=0.0,
-            solver=Solver.HIGHS,
-            program_size=ProgramSize(variable_count=0, integral_variable_count=0, constraint_count=0),
-            presolved_program_size=None,
+            stages=(
+                StageReport(
+                    gap=0.0,
+                    is_optimal=True,
+                    seconds=0.0,
+                    solver=Solver.HIGHS,
+                    program_size=ProgramSize(variable_count=0, integral_variable_count=0, constraint_count=0),
+                    presolved_program_size=None,
+                ),
+            ),
+            stage_count=1,
         ),
     )
 

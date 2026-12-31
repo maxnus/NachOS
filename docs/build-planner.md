@@ -267,10 +267,10 @@ opening = planner.plan(
 )
 ```
 
-The first stage solves the plan as ever. The next keeps what that starts in its first minute, and solves the whole
-plan again, from the same state to the same horizon, on a grid that starts over at that minute, and so on. The plan
-that comes out has the grid's first intervals for each of the first four minutes, and every stage looks as far as the
-horizon.
+The first stage solves the plan as ever. The second stage keeps what the first starts in its first minute, and solves
+the whole plan again, from the same state to the same horizon, on a grid that starts over at that minute, and so on. The
+plan that comes out has the grid's first intervals for each of the first four minutes, and every stage looks as far as
+the horizon.
 
 - **A stage ends on the grid**, at the first edge at or after its `stage_duration`. A stage that would start at the
   horizon is left out.
@@ -282,8 +282,16 @@ horizon.
 - **The workers stay divided as the stage before had them.** With `keep_worker_split=False` a later stage may divide
   them anew up to its start too, which makes its program larger, and that matters to Gurobi's size-limited license.
   What was kept stays affordable either way.
-- **`time_limit` is for all the stages**, and what one leaves of its share goes to those after. If a stage finds no
-  plan in its time, the plan is that of the stage before, a whole one, and its `solve_report.is_optimal` is `False`.
+  With the split kept, a later stage can hardly start a structure in its first seconds: the SCV that builds it walks
+  there before, 3 seconds by default and 8 to a townhall, and until the stage starts the split has that SCV mining. Of
+  25 plans of two stages over 4 minutes from a game's start, 14 were worth as much either way, to 0.02%, and the others
+  up to 0.94% less with the split kept, one with its second barracks at 48.6 s rather than 45.5 s.
+- **`time_limit` is for all the stages**, and what one leaves of its share goes to those after. The default 3 seconds
+  are short for several: what a stage cut short decided is kept by every stage after it. From a game's start on the
+  default grid, four stages with HiGHS came to a plan worth 1.7% less than with the 7 seconds they need. For a plan made
+  ahead of a game, use `None`.
+- **If a stage finds no plan**, the plan is that of the stage before, a whole one, and its `solve_report.is_optimal` is
+  `False`. `solve_report.stages` holds a `StageReport` for each stage solved, of `solve_report.stage_count`.
 
 ## Solving with Gurobi
 
@@ -312,12 +320,12 @@ fails there and then where Gurobi cannot start, as building the planner with it 
 - **A plan Gurobi refuses** is found by HiGHS within what is left of the time limit, with a warning in the log, and
   `plan.solve_report.solver` says which solver found it. HiGHS prints its banner once, the first time it presolves.
 
-`plan.solve_report` also holds how long the solve took, in `seconds`, and how large the plan's program is as the
-planner wrote it, in `program_size`: its `variable_count`, its `integral_variable_count`, the variables that must be
-whole numbers, and its `constraint_count`. For a plan Gurobi found on what HiGHS's presolve left,
-`presolved_program_size` is the size of that, which is what Gurobi's license counts; for a plan HiGHS found it is
-`None`. A bot that logs `program_size.to_string()` with each plan can tell a slow solve of a large program from a slow
-machine.
+`plan.solve_report` also holds how long the solve took, in `seconds`, and in `stages` a `StageReport` for each stage,
+one for a plan solved in one. A `StageReport` says how large the stage's program is as the planner wrote it, in
+`program_size`: its `variable_count`, its `integral_variable_count`, the variables that must be whole numbers, and its
+`constraint_count`. For a stage Gurobi solved on what HiGHS's presolve left, `presolved_program_size` is the size of
+that, which is what Gurobi's license counts; for one HiGHS solved it is `None`. A bot that logs
+`program_size.to_string()` with each plan can tell a slow solve of a large program from a slow machine.
 
 ## How far a plan was off
 

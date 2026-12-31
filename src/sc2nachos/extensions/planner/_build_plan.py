@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from sc2nachos.extensions.planner._planner_state import PlannerState
 
 # The format `BuildPlan.to_dict` writes, which goes up when a plan written before could no longer be read.
-_PLAN_FILE_FORMAT = 1
+_PLAN_FILE_FORMAT = 2
 
 
 def _json_array_with_a_line_each(json_objects: Iterable[object]) -> str:
@@ -90,8 +90,7 @@ class PlanItem:
             start=GameTime(steps=item_dict["start"]),
             duration=GameTime(steps=item_dict["duration"]),
             is_fluid=item_dict["is_fluid"],
-            # A plan written before plans told a structure with an add-on from one with none does not say.
-            producer_has_add_on=item_dict.get("producer_has_add_on"),
+            producer_has_add_on=item_dict["producer_has_add_on"],
         )
 
 
@@ -236,28 +235,27 @@ class PlanDeviation:
 
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SolveReport:
-    """What the solver says of the solve that found a plan. For a plan solved in stages it speaks of them all, each
-    stage's best plan being the best that keeps what the stages before it decided."""
+class StageReport:
+    """What the solver says of one stage of a plan's solve."""
 
     gap: float
-    """The solver's bound on how far the plan's `reward` may fall short of the best plan's, relative to it. With
-    `cancel_penalties`, both rewards are those with the penalties of what each plan cancels taken off. The largest of
-    its stages' bounds."""
+    """The solver's bound on how far the stage's plan may fall short of the best one in its reward, relative to it.
+    Compared only with plans that keep what the earlier stages decided. With `cancel_penalties`, both rewards are those
+    with the penalties of what each plan cancels taken off."""
     is_optimal: bool
-    """Whether the solver proved the plan the best, to the `relative_gap` its `plan_now` was given, rather than stopping
-    at a limit. In stages, whether every one was solved and proven so."""
+    """Whether the solver proved the stage's plan the best of those, to the `relative_gap` its `plan_now` was given,
+    rather than stopping at a limit."""
     seconds: float
-    """The wall-clock seconds the solve took, of all its stages."""
+    """The wall-clock seconds the solve took."""
     solver: Solver
-    """The solver that found the plan: `Solver.HIGHS` where the planner's `solver` was `Solver.GUROBI` but Gurobi
-    refused the program, as one larger than its license allows, in any of its stages."""
+    """The solver that found the stage's plan: `Solver.HIGHS` where the planner's `solver` was `Solver.GUROBI` but
+    Gurobi refused the program, as one larger than its license allows."""
     program_size: ProgramSize
-    """How large the plan's program is as the planner wrote it, before any solver's presolve: its largest stage's."""
+    """How large the stage's program is as the planner wrote it, before any solver's presolve."""
     presolved_program_size: ProgramSize | None
     """How large what HiGHS's presolve left of the program is, where the planner ran that presolve itself: for a plan
     Gurobi found, unless the planner's `gurobi_presolve_with_highs` was off. `None` for a plan HiGHS found, which
-    presolves the program within its solve and does not say what it left. The largest of its stages'."""
+    presolves the program within its solve and does not say what it left."""
 
     def to_dict(self) -> dict[str, Any]:
         """The report as a dict that `json` writes, as `BuildPlan.to_dict` holds it: its solver by its value."""
@@ -272,7 +270,7 @@ class SolveReport:
         }
 
     @classmethod
-    def from_dict(cls, report_dict: Mapping[str, Any]) -> SolveReport:
+    def from_dict(cls, report_dict: Mapping[str, Any]) -> StageReport:
         """The report that `to_dict` gave `report_dict` for. Raises `KeyError` for a dict that lacks a field, and
         `ValueError` for a solver this NachOS does not have."""
         presolved = report_dict["presolved_program_size"]
@@ -284,6 +282,68 @@ class SolveReport:
             program_size=ProgramSize(**report_dict["program_size"]),
             presolved_program_size=None if presolved is None else ProgramSize(**presolved),
         )
+
+
+@final
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SolveReport:
+    """What the solver says of the solve that found a plan, stage by stage. A plan solved in one has one stage.
+
+    Raises `ValueError` for no stages, or for more of them than `stage_count`.
+    """
+
+    stages: tuple[StageReport, ...]
+    """The report of each stage that was solved, in order. The plan is the last one's."""
+    stage_count: int
+    """How many stages the plan was laid out in. It is more than `stages` holds where a stage found no plan, or had no
+    time left to look for one."""
+
+    def __post_init__(self) -> None:
+        self._validate()
+
+    @property
+    def is_complete(self) -> bool:
+        """Whether every stage was solved."""
+        return len(self.stages) == self.stage_count
+
+    @property
+    def is_optimal(self) -> bool:
+        """Whether every stage was solved, and its plan proven the best."""
+        return self.is_complete and all(stage.is_optimal for stage in self.stages)
+
+    @property
+    def gap(self) -> float:
+        """The largest gap of a stage that was solved."""
+        return max(stage.gap for stage in self.stages)
+
+    @property
+    def seconds(self) -> float:
+        """The wall-clock seconds the solves of all stages took."""
+        return sum(stage.seconds for stage in self.stages)
+
+    @property
+    def solver(self) -> Solver:
+        """The solver that found the plan of every stage, or `Solver.HIGHS` where it found that of any, as one Gurobi
+        refused."""
+        return Solver.HIGHS if any(stage.solver is Solver.HIGHS for stage in self.stages) else Solver.GUROBI
+
+    def to_dict(self) -> dict[str, Any]:
+        """The report as a dict that `json` writes, as `BuildPlan.to_dict` holds it."""
+        return {"stage_count": self.stage_count, "stages": [stage.to_dict() for stage in self.stages]}
+
+    @classmethod
+    def from_dict(cls, report_dict: Mapping[str, Any]) -> SolveReport:
+        """The report that `to_dict` gave `report_dict` for. Raises `KeyError` for a dict that lacks a field, and
+        `ValueError` for a solver this NachOS does not have."""
+        return cls(
+            stages=tuple(StageReport.from_dict(stage) for stage in report_dict["stages"]),
+            stage_count=report_dict["stage_count"],
+        )
+
+    def _validate(self) -> None:
+        """Raise `ValueError` for a report no solve gives."""
+        if not 1 <= len(self.stages) <= self.stage_count:
+            raise ValueError(f"a report of {len(self.stages)} solved stages out of {self.stage_count}")
 
 
 @final
@@ -344,7 +404,8 @@ class BuildPlan:
         at 5:00: 31.4 SCV, 3 SUPPLY_DEPOT, 22.5 MARINE
         ```
 
-        A plan the solver did not prove the best reads `within 1.2% of the best after 3.00 s`, by the solver's gap.
+        A plan the solver did not prove the best reads `within 1.2% of the best after 3.00 s`, by the solver's gap, and
+        one with stages left unsolved has `, 2 of 4 stages solved` after that.
         """
         report = self.solve_report
         solve = (
@@ -352,6 +413,8 @@ class BuildPlan:
             if report.is_optimal
             else f"within {report.gap:.1%} of the best after {report.seconds:.2f} s"
         )
+        if not report.is_complete:
+            solve += f", {len(report.stages)} of {report.stage_count} stages solved"
         horizon = self.intervals[-1].end
         units = ", ".join(f"{count:.3g} {unit_type.name}" for unit_type, count in self.units_at_horizon().items())
         return "\n".join(
@@ -421,9 +484,8 @@ class BuildPlan:
                 intervals=intervals,
                 reward=plan_dict["reward"],
                 solve_report=SolveReport.from_dict(plan_dict["solve_report"]),
-                # A plan written before plans could cancel holds none.
                 cancellations=tuple(
-                    PlanCancellation.from_dict(cancellation) for cancellation in plan_dict.get("cancellations", ())
+                    PlanCancellation.from_dict(cancellation) for cancellation in plan_dict["cancellations"]
                 ),
             )
         except (KeyError, TypeError, AttributeError, ValueError) as error:

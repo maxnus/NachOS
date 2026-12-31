@@ -37,14 +37,12 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import time
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from types import MappingProxyType
 
 from sc2nachos import GameTime, Resources
 from sc2nachos.extensions.planner import (
-    EconomyModel,
     GridSegment,
     PlannedExpansion,
     PlannerState,
@@ -58,8 +56,6 @@ from sc2nachos.extensions.planner import (
     WeightSegment,
     WorkerBuild,
 )
-from sc2nachos.extensions.planner._plan_program import PlanProgram
-from sc2nachos.extensions.planner._staged_solve import StagedSolve
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.testing import load_game_data
@@ -304,67 +300,35 @@ def _solve_and_print(
     and `stage_count` stages of a minute with `keep_worker_split`, and print what came of it, with what the plan
     cancels, what it starts at its earliest start, and what it starts in its `first_seconds_shown`."""
     items = model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
-    if state is None:
-        state = _make_game_start_state()
-    planner = StatePlanner(model.game_data, solver=solver)
-    grid = TimeGrid.doubling() if grid is None else grid
-    started = time.perf_counter()
-    inputs = planner._make_plan_inputs(
+    plan = StatePlanner(model.game_data, solver=solver).plan(
         reward,
-        state,
+        _make_game_start_state() if state is None else state,
         horizon=horizon,
-        economy=EconomyModel(),
-        expected_losses={},
-        start_limits={},
         earliest_starts=earliest_starts,
-        latest_starts={},
         cancellable_types=cancellable_types,
-        cancel_penalties=0.0,
         cancel_restart_delay=cancel_restart_delay,
         # The expansions a plan may take: three full bases.
         planned_expansions=(PlannedExpansion(mineral_fields=8, geysers=2),) * 3,
         grid=grid,
         fluid_after=fluid_after,
-        add_on_hosts_apart_for=GameTime.INFINITE,
-        max_ignored_overrun_fraction=0.25,
-        unlock_fraction=1.0,
-        spendable_income_fraction=0.5,
-    )
-    program = PlanProgram(inputs)
-    built = time.perf_counter() - started
-    staged_solve = StagedSolve(
-        inputs,
-        grid=grid,
         stage_count=stage_count,
-        stage_duration=GameTime(minutes=1),
         keep_worker_split=keep_worker_split,
-    )
-    plan = staged_solve.solve(
         time_limit=time_limit,
-        solver=solver,
-        node_limit=None,
-        relative_gap=1e-4,
-        display=False,
-        gurobi_threads=1,
-        gurobi_presolve_with_highs=True,
-    )
-    size = (
-        f"{len(items)} items, {len(inputs.edge_seconds) - 1} intervals, {program.linear_program.integral_count} "
-        f"integers, built in {built * 1000:.0f} ms"
     )
     if plan is None:
-        print(f"{label}: {size}, no plan within {time_limit} s")
+        print(f"{label}: {len(items)} items, no plan within {time_limit} s")
         return
 
     counts = Counter(planned.product.name for planned in plan.items)
     report = plan.solve_report
     print(
-        f"{label}: {size}, {report.seconds:.2f} s by {report.solver.value}, reward {plan.reward:.1f}, "
+        f"{label}: {len(items)} items, {len(plan.intervals)} intervals, {report.seconds:.2f} s by "
+        f"{report.solver.value}, reward {plan.reward:.1f}, "
         f"gap {report.gap:.1e}"
         f"{', optimal' if report.is_optimal else ''}"
     )
-    if stage_count > 1:
-        print(f"    in stages: {len(plan.intervals)} intervals, at most {report.program_size.to_string()}")
+    for stage in report.stages:
+        print(f"    solved in {stage.seconds:.2f} s: {stage.program_size.to_string()}")
     print(f"    counts: {dict(counts)}")
     if cancellable_types:
         print(

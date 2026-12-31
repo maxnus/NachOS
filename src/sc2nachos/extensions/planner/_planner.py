@@ -330,18 +330,19 @@ class Planner:
         interval late, and with 1 every start is as early as it could be. It matters most where intervals are long.
 
         `stage_count` is how many stages the plan is solved in, 1 by default. A grid's later intervals are long, so a
-        plan is coarse there, and short intervals throughout make a program too large to solve. With more stages,
-        `grid` starts over with each: a stage solves the whole plan, keeps what it starts in its first
-        `stage_duration`, a minute by default, and the next holds that and solves the plan again on a grid whose short
-        intervals begin there. Four stages of a minute so give the first four minutes the grid's first intervals. The
-        `horizon` stays where it is. `fluid_after` and `add_on_hosts_apart_for` count from each stage's start, and
-        reach at least to the next stage's, so that a stage keeps no fraction of a structure.
+        plan is coarse there, and short intervals throughout make a program too large to solve. With more stages, `grid`
+        starts over with each: a stage solves the whole plan, keeps what it starts in its first `stage_duration`, a
+        minute by default, and the next holds that and solves the plan again on a grid whose short intervals begin
+        there. With four stages of a minute, each of the first four minutes has the grid's shortest intervals. The
+        `horizon` stays where it is. `fluid_after` and `add_on_hosts_apart_for` count from each stage's start, and reach
+        at least to the next stage's, so that a stage keeps no fraction of a structure.
 
         A stage ends at the first edge of the grid at or after its `stage_duration`, and there are fewer stages where
         one would start at the horizon. No later stage changes what one kept, so the plan is the best that starts with
         what the stages before kept, and not the best of all. `keep_worker_split` is whether a stage also keeps how the
-        workers were divided between minerals and vespene before it, as it does by default. Without it a stage may
-        divide them anew, in a larger program, and what was kept stays affordable all the same.
+        workers were divided between minerals and vespene before it, as it does by default. A structure then rarely
+        starts in a stage's first seconds, since its SCV would have to leave the minerals before the stage starts.
+        Without it a stage may divide them anew, in a larger program, and what was kept stays affordable all the same.
 
         `time_limit`, `node_limit` and `relative_gap` say when the solve may stop. `plan_now` solves before it returns,
         so a turn that plans is that much longer. `time_limit` is the most seconds of wall-clock time the solve may
@@ -349,8 +350,9 @@ class Planner:
         gives the same plan on every machine, and a time limit does not. Before either, the solve stops once the plan is
         proven within `relative_gap` of the best there is, as a share of what the plan is worth: 0.0001 by default. A
         larger gap ends the solve sooner, with a plan that may be worth that much less. A plan in stages has its
-        `time_limit` for all of them, each taking at most an equal share of what is left, and the other two for each. A
-        stage that finds no plan within them ends the solve with the plan of the stage before.
+        `time_limit` for all of them, each taking at most an equal share of what is left, and the other two for each.
+        The default 3 seconds are short for several stages: what a stage cut short decided is kept by those after it. A
+        stage that finds no plan ends the solve with the plan of the stage before.
 
         Raises `ValueError` for a unit type or an upgrade in the reward that Terran does not make; a horizon not longer
         than 0; a `time_limit`, `node_limit` or `stage_duration` not above 0; a `stage_count` below 1; a negative

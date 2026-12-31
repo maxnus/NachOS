@@ -9,12 +9,11 @@ from pathlib import Path
 import pytest
 
 from planner_support import (
-    GAME_DATA,
     TERRAN_MODEL,
-    UNIFORM_2_SECOND_TIME_GRID,
     WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
     make_best_plan,
     make_game_start_state,
+    make_plan_program,
     start_seconds,
     whole_over_any_horizon,
 )
@@ -29,9 +28,8 @@ from sc2nachos.extensions.planner import (
     Reward,
     Solver,
     SolveReport,
-    StatePlanner,
+    StageReport,
 )
-from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 # A game 30 seconds in that has collected 600 minerals and 50 vespene, with ten marines and Stimpack.
@@ -43,16 +41,24 @@ _STATE_AT_30_SECONDS = make_game_start_state(
 )
 
 
-def _solve_report(*, gap: float = 0.0, is_optimal: bool = True, seconds: float = 0.0) -> SolveReport:
-    """A report of a solve by HiGHS, of a program of no size."""
-    return SolveReport(
+def _stage_report(
+    *, gap: float = 0.0, is_optimal: bool = True, seconds: float = 0.0, solver: Solver = Solver.HIGHS
+) -> StageReport:
+    """A report of one stage, of a program of no size."""
+    return StageReport(
         gap=gap,
         is_optimal=is_optimal,
         seconds=seconds,
-        solver=Solver.HIGHS,
+        solver=solver,
         program_size=ProgramSize(variable_count=0, integral_variable_count=0, constraint_count=0),
         presolved_program_size=None,
     )
+
+
+def _solve_report(*stages: StageReport, stage_count: int | None = None) -> SolveReport:
+    """A report of `stages`, one by default, all there are but for `stage_count`."""
+    stages = stages or (_stage_report(),)
+    return SolveReport(stages=stages, stage_count=len(stages) if stage_count is None else stage_count)
 
 
 @pytest.fixture(scope="module")
@@ -72,6 +78,40 @@ def plan_of_stimpack() -> BuildPlan:
     )
     stimpack_alone = Reward(upgrade_weights={UpgradeId.STIMPACK: 1.0}, half_life=None)
     return make_best_plan(ready_for_stimpack, stimpack_alone, horizon_seconds=120)
+
+
+class TestSolveReport:
+    def test_it_speaks_of_all_its_stages(self) -> None:
+        report = _solve_report(
+            _stage_report(gap=0.02, seconds=1.0, solver=Solver.GUROBI),
+            _stage_report(gap=0.01, seconds=2.5, solver=Solver.GUROBI),
+        )
+
+        assert (report.gap, report.seconds, report.solver) == (0.02, 3.5, Solver.GUROBI)
+        assert report.is_complete
+        assert report.is_optimal
+
+    def test_it_is_optimal_only_with_every_stage_solved_and_proven_so(self) -> None:
+        proven, stopped = _stage_report(), _stage_report(is_optimal=False)
+
+        assert not _solve_report(proven, stopped).is_optimal
+        assert not _solve_report(proven, stage_count=2).is_optimal
+        assert not _solve_report(proven, stage_count=2).is_complete
+
+    def test_it_is_highs_s_where_any_stage_is(self) -> None:
+        by_gurobi, by_highs = _stage_report(solver=Solver.GUROBI), _stage_report(solver=Solver.HIGHS)
+
+        assert _solve_report(by_gurobi, by_highs, by_gurobi).solver is Solver.HIGHS
+
+    def test_it_is_read_back_as_it_was_written(self) -> None:
+        report = _solve_report(_stage_report(gap=0.1), _stage_report(solver=Solver.GUROBI), stage_count=3)
+
+        assert SolveReport.from_dict(json.loads(json.dumps(report.to_dict()))) == report
+
+    @pytest.mark.parametrize(("solved_count", "stage_count"), [(0, 1), (2, 1)])
+    def test_no_stages_or_more_than_there_are_are_refused(self, solved_count: int, stage_count: int) -> None:
+        with pytest.raises(ValueError, match="solved stages"):
+            SolveReport(stages=(_stage_report(),) * solved_count, stage_count=stage_count)
 
 
 class TestPlanFile:
@@ -108,7 +148,7 @@ class TestPlanFile:
         assert sum(line.startswith('{"product": "SCV"') for line in lines) == len(plan.items)
         assert sum(line.startswith('{"time": ') for line in lines) == len(plan.intervals) + 1
         assert sum(line.startswith('{"miners": ') for line in lines) == len(plan.intervals)
-        assert json.loads("\n".join(lines))["format"] == 1
+        assert json.loads("\n".join(lines))["format"] == 2
 
     def test_a_plan_whose_intervals_do_not_follow_on_is_not_written(
         self, plan_of_scvs_from_30_seconds: BuildPlan, tmp_path: Path
@@ -128,8 +168,8 @@ class TestPlanFile:
             ("not json", "plan.json does not hold a plan this NachOS reads: Expecting value"),
             ("[1, 2]", "plan.json does not hold a plan this NachOS reads: not a plan as BuildPlan.to_dict gives one"),
             ('{"items": []}', "not a plan as BuildPlan.to_dict gives one: KeyError"),
-            ('{"format": 2}', "a plan of format 2, and this NachOS reads format 1"),
-            ('{"format": 1, "items": []}', "a plan that cannot be read: KeyError"),
+            ('{"format": 1}', "a plan of format 1, and this NachOS reads format 2"),
+            ('{"format": 2, "items": []}', "a plan that cannot be read: KeyError"),
         ],
     )
     def test_a_file_that_is_no_plan_of_this_format_is_refused(self, text: str, message: str, tmp_path: Path) -> None:
@@ -167,30 +207,10 @@ class TestPlan:
     def test_the_solve_report_holds_the_size_of_the_program(self, plan_of_scvs_from_30_seconds: BuildPlan) -> None:
         """The program of the same plan, built again, is the size the plan's report says."""
         reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
-        planner = StatePlanner(GAME_DATA)
-        program = PlanProgram(
-            planner._make_plan_inputs(
-                reward,
-                _STATE_AT_30_SECONDS,
-                horizon=GameTime(seconds=14),
-                economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
-                expected_losses={},
-                start_limits={},
-                earliest_starts={},
-                latest_starts={},
-                cancellable_types=(),
-                cancel_penalties=0.0,
-                cancel_restart_delay=GameTime.ZERO,
-                planned_expansions=(),
-                grid=UNIFORM_2_SECOND_TIME_GRID,
-                fluid_after=None,
-                add_on_hosts_apart_for=GameTime.INFINITE,
-                max_ignored_overrun_fraction=0.25,
-                unlock_fraction=1.0,
-                spendable_income_fraction=0.5,
-            )
+        program = make_plan_program(
+            reward, _STATE_AT_30_SECONDS, horizon=GameTime(seconds=14), economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE
         ).linear_program
-        size = plan_of_scvs_from_30_seconds.solve_report.program_size
+        size = plan_of_scvs_from_30_seconds.solve_report.stages[0].program_size
 
         assert size == program.size
         assert size.variable_count == program.variable_count > 0
@@ -199,7 +219,7 @@ class TestPlan:
         assert size.constraint_count == program.row_count > 0
 
     def test_a_plan_highs_found_has_no_presolved_size(self, plan_of_scvs_from_30_seconds: BuildPlan) -> None:
-        assert plan_of_scvs_from_30_seconds.solve_report.presolved_program_size is None
+        assert plan_of_scvs_from_30_seconds.solve_report.stages[0].presolved_program_size is None
 
     def test_a_program_s_size_reads_as_its_three_counts(self) -> None:
         size = ProgramSize(variable_count=1487, integral_variable_count=457, constraint_count=2795)
@@ -251,13 +271,17 @@ class TestPlan:
     @pytest.mark.parametrize(
         ("solve_report", "solve"),
         [
-            (_solve_report(seconds=1.618), "proven the best in 1.62 s"),
+            (_solve_report(_stage_report(seconds=1.618)), "proven the best in 1.62 s"),
             (
-                _solve_report(gap=0.0123, is_optimal=False, seconds=3.0),
+                _solve_report(_stage_report(gap=0.0123, is_optimal=False, seconds=3.0)),
                 "within 1.2% of the best after 3.00 s",
             ),
+            (
+                _solve_report(_stage_report(seconds=1.0), _stage_report(gap=0.01, seconds=2.0), stage_count=4),
+                "within 1.0% of the best after 3.00 s, 2 of 4 stages solved",
+            ),
         ],
-        ids=["proven", "stopped at a limit"],
+        ids=["proven", "stopped at a limit", "stages missing"],
     )
     def test_a_plan_reads_as_a_line_for_the_solve_one_for_each_item_and_one_for_the_horizon(
         self, solve_report: SolveReport, solve: str

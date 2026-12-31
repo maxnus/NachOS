@@ -249,16 +249,16 @@ class PlanVariables:
             workers=workers,
         )
 
-    def _hold_decisions(self, kept: KeptDecisions) -> None:
-        """Hold the variables of what an earlier stage decided at what `kept` says."""
-        for starts, starts_so_far in zip(self.item_starts, kept.starts_so_far, strict=True):
+    def _hold_decisions(self, kept_decisions: KeptDecisions) -> None:
+        """Hold the variables of what an earlier stage decided at what `kept_decisions` says."""
+        for starts, starts_so_far in zip(self.item_starts, kept_decisions.starts_so_far, strict=True):
             self.program.hold_first_variables(starts.so_far, starts_so_far)
-        for index, starts_in_intervals in kept.starts_without_add_on.items():
+        for index, starts_in_intervals in kept_decisions.starts_without_add_on.items():
             self.program.hold_first_variables(self.starts_without_add_on[index], starts_in_intervals)
-        for block, cancelled in zip(self._cancelled_variables, kept.cancellations, strict=True):
+        for block, cancelled in zip(self._cancelled_variables, kept_decisions.cancellations, strict=True):
             self.program.hold_first_variables(block, cancelled)
-        if kept.workers is not None:
-            for tier, workers in zip(self._worker_tiers, kept.workers, strict=True):
+        if kept_decisions.workers is not None:
+            for tier, workers in zip(self._worker_tiers, kept_decisions.workers, strict=True):
                 self.program.hold_first_variables(tier.variables, workers)
 
     @property
