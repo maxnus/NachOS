@@ -74,7 +74,7 @@ class PlanProgram:
         return self._variables.program
 
     def solve(self, solver_settings: SolverSettings) -> PlanSolution | None:
-        """The best plan the solver of `solver_settings` finds within their limits, or `None` if it finds none."""
+        """The best plan found with `solver_settings`, or `None` if the solver finds none within its limits."""
         solver_result = self._variables.program.maximize(self._objective, solver_settings)
         if solver_result.values is None:
             return None

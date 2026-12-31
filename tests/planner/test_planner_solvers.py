@@ -30,6 +30,19 @@ def _dense_program(size: int) -> tuple[LinearProgram, RowExpression]:
     return program, worth
 
 
+def _make_solver_settings(solver: Solver, *, time_limit: float | None = None) -> SolverSettings:
+    """Settings that solve with `solver` to a relative gap of 1e-6, within `time_limit` seconds if it is given."""
+    return SolverSettings(
+        solver=solver,
+        time_limit=time_limit,
+        node_limit=None,
+        relative_gap=1e-6,
+        display=False,
+        gurobi_threads=1,
+        gurobi_presolve_with_highs=True,
+    )
+
+
 def _program_of_one_whole_number(*, lower: float, upper: float) -> MatrixForm:
     """A program of one whole number between `lower` and `upper`, to make as large as it goes."""
     program = LinearProgram()
@@ -132,10 +145,7 @@ class TestSolvers:
 
     def test_gurobi_solves_a_program_presolve_leaves_whole_to_what_highs_finds(self) -> None:
         program, worth = _dense_program(1900)
-        solutions = [
-            program.maximize(worth, SolverSettings(solver=solver, time_limit=None, node_limit=None, relative_gap=1e-6))
-            for solver in Solver
-        ]
+        solutions = [program.maximize(worth, _make_solver_settings(solver)) for solver in Solver]
 
         assert [solution.solver for solution in solutions] == list(Solver)
         assert all(solution.is_optimal for solution in solutions)
@@ -256,12 +266,8 @@ class TestSolvers:
             pytest.skip("Gurobi's license here is not size-limited")
         program, worth = _dense_program(2100)
 
-        by_highs = program.maximize(
-            worth, SolverSettings(solver=Solver.HIGHS, time_limit=None, node_limit=None, relative_gap=1e-6)
-        )
-        refused = program.maximize(
-            worth, SolverSettings(solver=Solver.GUROBI, time_limit=None, node_limit=None, relative_gap=1e-6)
-        )
+        by_highs = program.maximize(worth, _make_solver_settings(Solver.HIGHS))
+        refused = program.maximize(worth, _make_solver_settings(Solver.GUROBI))
 
         assert refused.solver is Solver.HIGHS
         assert refused.objective == pytest.approx(by_highs.objective)
@@ -298,9 +304,7 @@ class TestSolvers:
 
         monkeypatch.setattr(MatrixForm, "maximize_with_gurobi", refuse_late)
         program, worth = _dense_program(10)
-        solution = program.maximize(
-            worth, SolverSettings(solver=Solver.GUROBI, time_limit=0.01, node_limit=None, relative_gap=1e-4)
-        )
+        solution = program.maximize(worth, _make_solver_settings(Solver.GUROBI, time_limit=0.01))
 
         assert solution.values is None
         assert solution.solver is Solver.HIGHS

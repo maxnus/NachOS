@@ -152,12 +152,15 @@ class StatePlanner:
 
         Raises `ValueError` for what `Planner.plan_now` does.
         """
-        if time_limit is not None and time_limit <= 0:
-            raise ValueError(f"a time limit must be above 0 seconds, not {time_limit}")
-        if node_limit is not None and node_limit <= 0:
-            raise ValueError(f"a node limit must be above 0, not {node_limit}")
-        if relative_gap < 0:
-            raise ValueError(f"the relative gap must not be negative, not {relative_gap}")
+        solver_settings = SolverSettings(
+            solver=self._solver,
+            time_limit=time_limit,
+            node_limit=node_limit,
+            relative_gap=relative_gap,
+            display=self._solver_display,
+            gurobi_threads=self._gurobi_threads,
+            gurobi_presolve_with_highs=self._gurobi_presolve_with_highs,
+        )
         if stage_count < 1:
             raise ValueError(f"a plan must be solved in a stage at least, not {stage_count}")
         if stage_duration <= GameTime.ZERO:
@@ -189,15 +192,6 @@ class StatePlanner:
             stage_count=stage_count,
             stage_duration=stage_duration,
             keep_worker_split=keep_worker_split,
-        )
-        solver_settings = SolverSettings(
-            solver=self._solver,
-            time_limit=time_limit,
-            node_limit=node_limit,
-            relative_gap=relative_gap,
-            display=self._solver_display,
-            gurobi_threads=self._gurobi_threads,
-            gurobi_presolve_with_highs=self._gurobi_presolve_with_highs,
         )
         return staged_plan_solver.solve(solver_settings)
 
