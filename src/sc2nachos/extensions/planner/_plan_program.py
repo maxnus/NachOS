@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, final
 
 import numpy as np
 
+from sc2nachos.extensions.planner._base_resources import BaseResources
 from sc2nachos.extensions.planner._build_plan import (
     BuildPlan,
     PlanCancellation,
@@ -28,9 +29,10 @@ if TYPE_CHECKING:
 @final
 class PlanProgram:
     """The mixed-integer linear program of one plan from `inputs`, over the intervals between their `edge_seconds`. It
-    is put together of four parts: the variables, which `PlanVariables` adds, what the MULEs mine, which `MuleIncome`
-    counts from them, the constraints on them, which `PlanConstraints` adds, and the reward, which `PlanReward` builds
-    for `solve` to make the most of.
+    is put together of five parts: the variables, which `PlanVariables` adds, what the MULEs mine, which `MuleIncome`
+    counts from them, the mineral fields and geysers at the bases, which `BaseResources` counts from them, the
+    constraints on them, which `PlanConstraints` adds, and the reward, which `PlanReward` builds for `solve` to make the
+    most of.
 
     What the program takes of the game is in `Planner`'s docstring. What that leaves out is beside its code: what
     workers bring in and when in `EconomyModel`, the MULEs and the scans kept in `MuleIncome`, and what a state that is
@@ -45,8 +47,9 @@ class PlanProgram:
     def __init__(self, inputs: PlanInputs) -> None:
         self._variables = PlanVariables(inputs)
         self._mule_income = MuleIncome(self._variables)
-        PlanConstraints(self._variables, self._mule_income).add_to_program()
-        self._objective = PlanReward(self._variables).build_expression()
+        base_resources = BaseResources(self._variables)
+        PlanConstraints(self._variables, self._mule_income, base_resources).add_to_program()
+        self._objective = PlanReward(self._variables, base_resources).build_expression()
         for unit_under_way in self._variables.units_under_way:
             if penalty := inputs.cancel_penalties.get(unit_under_way.unit_type, 0.0):
                 unit_under_way.add_amount_to(self._objective, if_kept=0.0, if_cancelled=-penalty)

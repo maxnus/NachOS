@@ -176,6 +176,9 @@ As of 2026-12-27:
     half to none; how many cores a ladder game gives is not known.
 - **A plan's structures are measured for how long they stand idle** (#297, the owner's idea, 2026-12-30;
   `planner-plan.md`, Open 29).
+- **A reward term may count the mineral fields and geysers at the bot's bases** (the owner, 2026-12-31;
+  `planner-plan.md`, Open 30). AvocaDOS takes it with the next release. Next, to be discussed with the owner: geysers
+  that run out within a plan.
 - **0.12.1 is out** (2026-12-30, from 7b74dce, on the owner's word: "can you merge the NachOS PR and make a
   release?"), a patch since it only adds the idle-time measure; its 51 in-game tests passed on that commit. 0.12.0,
   the same day, added the ladder zip builder and its workflow (#294, #296). AvocaDOS #110 pins 0.12.1 since its

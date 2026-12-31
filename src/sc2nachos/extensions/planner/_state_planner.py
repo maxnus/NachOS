@@ -13,6 +13,7 @@ from sc2nachos.extensions.planner._idle_time import IdleTimeMeasurer
 from sc2nachos.extensions.planner._milp import Solver, check_gurobi_starts
 from sc2nachos.extensions.planner._plan_inputs import PlanInputs, PlannedExpansion
 from sc2nachos.extensions.planner._plan_program import PlanProgram
+from sc2nachos.extensions.planner._reward import BASE_RESOURCE_TYPES
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.extensions.planner._time_grid import TimeGrid
 from sc2nachos.gametime import GameTime
@@ -243,7 +244,9 @@ class StatePlanner:
         if isinstance(cancellable_types, UnitTypeId):
             cancellable_types = (cancellable_types,)
         cancellable_types = frozenset(self._model.unit_type_counted_as(unit_type) for unit_type in cancellable_types)
-        items = self._model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
+        # Mineral fields and geysers are counted, and nothing makes them.
+        unit_types = reward.unit_types - BASE_RESOURCE_TYPES
+        items = self._model.items_for(unit_types=unit_types, upgrades=reward.upgrades)
         state = self._state_without_expected_losses(state, expected_losses)
         inputs = PlanInputs(
             items=items,
