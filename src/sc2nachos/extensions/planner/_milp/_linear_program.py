@@ -129,11 +129,13 @@ class LinearProgram:
         "_row_indices",
         "_row_lower_bounds",
         "_row_upper_bounds",
+        "_variable_blocks",
         "_variable_lower_bounds",
         "_variable_upper_bounds",
     )
 
     def __init__(self) -> None:
+        self._variable_blocks: list[VariableBlock] = []
         self._variable_lower_bounds: list[FloatArray] = []
         self._variable_upper_bounds: list[FloatArray] = []
         self._is_integral: list[BoolArray] = []
@@ -178,10 +180,17 @@ class LinearProgram:
         """A new block of `size` variables, each between `lower` and `upper` and integral where `integral` says, each
         one value or one a variable."""
         block = VariableBlock(self.variable_count, size)
+        self._variable_blocks.append(block)
         self._variable_lower_bounds.append(np.broadcast_to(np.asarray(lower, dtype=float), (size,)).copy())
         self._variable_upper_bounds.append(np.broadcast_to(np.asarray(upper, dtype=float), (size,)).copy())
         self._is_integral.append(np.broadcast_to(np.asarray(integral, dtype=bool), (size,)).copy())
         return block
+
+    def hold_first_variables(self, block: VariableBlock, values: FloatArray) -> None:
+        """Hold the first variables of `block` at `values`, one value a variable, for as many as there are values."""
+        index = self._variable_blocks.index(block)
+        self._variable_lower_bounds[index][: len(values)] = values
+        self._variable_upper_bounds[index][: len(values)] = values
 
     def add_constraints(
         self, expression: RowExpression, *, lower: FloatArray | float = -math.inf, upper: FloatArray | float = math.inf

@@ -7,18 +7,21 @@
 | `items` | a wide reward, 38 items, from the game's start and the states of `replans` |
 | `cancellations` | the states of `replans` with three structures going up, without and with cancelling |
 | `opening` | the reward of `replans` with Stimpack from the game's start, every item whole on a fine grid |
+| `stages` | the reward of `opening` from the game's start, in one stage and in four |
 
-Every case but `opening` plans on the planner's defaults: its grid, its `fluid_after`, its economy and its 5 minutes,
-and values the stock left at the horizon as the planner does by default, which is in its reward. `replans` is what a
-bot asks for most
-of its plans: on its reward each count of marines, marauders and medivacs is still worth something. `items` adds ten
-more army types and eight upgrades to it, 38 items where the reward of `reference` brings 14. `cancellations` solves
-each plan twice, first as the planner does by default and then with every structure going up cancellable, and prints
-what the second cancels. `opening` is what a bot solves once for a build's first minutes, with minutes to spend:
-every start whole, on intervals of 3 seconds to 2:01, of 6 to 4:03 and of 12 after. It solves each plan twice, the
-second time with an earliest start for everything past the first barracks, the orbital command, the add-ons, the
-marauder, Stimpack, the factory, the starport and the medivac, and prints what that plan starts at its earliest start,
-which is what an earliest start set too late shows as.
+Every case but `opening` and `stages` plans on the planner's defaults: its grid, its `fluid_after`, its economy and its
+5 minutes, and values the stock left at the horizon as the planner does by default, which is in its reward. `replans` is
+what a bot asks for most of its plans: on its reward each count of marines, marauders and medivacs is still worth
+something. `items` adds ten more army types and eight upgrades to it, 38 items where the reward of `reference` brings
+14. `cancellations` solves each plan twice, first as the planner does by default and then with every structure going up
+cancellable, and prints what the second cancels. `opening` is what a bot solves once for a build's first minutes, with
+minutes to spend: every start whole, on intervals of 3 seconds to 2:01, of 6 to 4:03 and of 12 after. It solves each
+plan twice, the second time with an earliest start for everything past the first barracks, the orbital command, the
+add-ons, the marauder, Stimpack, the factory, the starport and the medivac, and prints what that plan starts at its
+earliest start, which is what an earliest start set too late shows as. `stages` solves on intervals of 3 seconds to
+1:01, of 6 to 2:01, of 12 to 3:02 and of 24 after, whole for each stage's first minute: in one stage, in four of a
+minute, and in four that may divide the workers of the stages before anew. The rewards of one stage and of four are not
+on the same grid, so they do not say which plan is better.
 
 `--horizon` sets another time, in seconds, and `--half-lives` the half-lives. `reference` plans from the start of a
 game, twelve SCVs on a main's eight fields beside its command center, 50 minerals and 12 of 15 supply, and every case
@@ -55,6 +58,8 @@ from sc2nachos.extensions.planner import (
     WeightSegment,
     WorkerBuild,
 )
+from sc2nachos.extensions.planner._plan_program import PlanProgram
+from sc2nachos.extensions.planner._staged_solve import StagedSolve
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.testing import load_game_data
@@ -290,19 +295,21 @@ def _solve_and_print(
     earliest_starts: Mapping[UnitTypeId | UpgradeId, GameTime] = MappingProxyType({}),
     cancellable_types: Collection[UnitTypeId] = (),
     cancel_restart_delay: GameTime = GameTime.ZERO,
+    stage_count: int = 1,
+    keep_worker_split: bool = True,
     first_seconds_shown: float = 90.0,
 ) -> None:
     """Plan for `reward` from `state`, the game's start if `None`, over `horizon` within `time_limit` seconds, on the
-    planner's defaults but with `grid`, `fluid_after`, `earliest_starts`, `cancellable_types` and
-    `cancel_restart_delay`, and print what came of it, with what the plan cancels, what it starts at its earliest
-    start, and what it starts in its `first_seconds_shown`."""
+    planner's defaults but with `grid`, `fluid_after`, `earliest_starts`, `cancellable_types`, `cancel_restart_delay`
+    and `stage_count` stages of a minute with `keep_worker_split`, and print what came of it, with what the plan
+    cancels, what it starts at its earliest start, and what it starts in its `first_seconds_shown`."""
     items = model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
     if state is None:
         state = _make_game_start_state()
     planner = StatePlanner(model.game_data, solver=solver)
     grid = TimeGrid.doubling() if grid is None else grid
     started = time.perf_counter()
-    program = planner._build_program(
+    inputs = planner._make_plan_inputs(
         reward,
         state,
         horizon=horizon,
@@ -323,12 +330,27 @@ def _solve_and_print(
         unlock_fraction=1.0,
         spendable_income_fraction=0.5,
     )
+    program = PlanProgram(inputs)
     built = time.perf_counter() - started
-    plan = program.solve(time_limit=time_limit, solver=solver, node_limit=None, relative_gap=1e-4)
-    intervals = len(grid.edge_seconds(horizon)) - 1
+    staged_solve = StagedSolve(
+        inputs,
+        grid=grid,
+        stage_count=stage_count,
+        stage_duration=GameTime(minutes=1),
+        keep_worker_split=keep_worker_split,
+    )
+    plan = staged_solve.solve(
+        time_limit=time_limit,
+        solver=solver,
+        node_limit=None,
+        relative_gap=1e-4,
+        display=False,
+        gurobi_threads=1,
+        gurobi_presolve_with_highs=True,
+    )
     size = (
-        f"{len(items)} items, {intervals} intervals, {program.linear_program.integral_count} integers, "
-        f"built in {built * 1000:.0f} ms"
+        f"{len(items)} items, {len(inputs.edge_seconds) - 1} intervals, {program.linear_program.integral_count} "
+        f"integers, built in {built * 1000:.0f} ms"
     )
     if plan is None:
         print(f"{label}: {size}, no plan within {time_limit} s")
@@ -341,6 +363,8 @@ def _solve_and_print(
         f"gap {report.gap:.1e}"
         f"{', optimal' if report.is_optimal else ''}"
     )
+    if stage_count > 1:
+        print(f"    in stages: {len(plan.intervals)} intervals, at most {report.program_size.to_string()}")
     print(f"    counts: {dict(counts)}")
     if cancellable_types:
         print(
@@ -501,6 +525,42 @@ def _run_opening(
             )
 
 
+def _run_stages(
+    model: TerranModel, *, time_limit: float, solver: Solver, half_lives: Sequence[GameTime | None], horizon: GameTime
+) -> None:
+    """The reward of `opening` from the game's start at each half-life, on a grid that is fine for a minute: in one
+    stage, in four, and in four that may divide the workers of the stages before anew."""
+    fine_for_a_minute = TimeGrid(
+        segments=[
+            GridSegment(interval_duration=GameTime(steps=68), end=GameTime(steps=1360)),
+            GridSegment(interval_duration=GameTime(steps=136), end=GameTime(steps=2720)),
+            GridSegment(interval_duration=GameTime(steps=272), end=GameTime(steps=4080)),
+            GridSegment(interval_duration=GameTime(steps=544), end=GameTime.INFINITE),
+        ]
+    )
+    for half_life in half_lives:
+        for label, stage_count, keep_worker_split in (
+            ("one stage", 1, True),
+            ("four stages", 4, True),
+            ("four stages, workers divided anew", 4, False),
+        ):
+            _solve_and_print(
+                f"stages, {_half_life_label(half_life)}, {label}",
+                model,
+                Reward.from_unit_weights(
+                    _UNSATURATED_WEIGHT_CURVES, upgrade_weights={UpgradeId.STIMPACK: 10.0}, half_life=half_life
+                ),
+                time_limit=time_limit,
+                solver=solver,
+                horizon=horizon,
+                grid=fine_for_a_minute,
+                fluid_after=lambda _: GameTime(minutes=1),
+                stage_count=stage_count,
+                keep_worker_split=keep_worker_split,
+                first_seconds_shown=150.0,
+            )
+
+
 def _half_life_label(half_life: GameTime | None) -> str:
     """How a solve's label names `half_life`."""
     return f"half-life {'none' if half_life is None else f'{half_life.seconds:.0f} s'}"
@@ -512,6 +572,7 @@ _CASE_RUNNERS: Mapping[str, Callable[..., None]] = {
     "items": _run_items,
     "cancellations": _run_cancellations,
     "opening": _run_opening,
+    "stages": _run_stages,
 }
 
 

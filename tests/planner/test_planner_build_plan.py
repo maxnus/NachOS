@@ -31,6 +31,7 @@ from sc2nachos.extensions.planner import (
     SolveReport,
     StatePlanner,
 )
+from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 # A game 30 seconds in that has collected 600 minerals and 50 vespene, with ten marines and Stimpack.
@@ -167,25 +168,27 @@ class TestPlan:
         """The program of the same plan, built again, is the size the plan's report says."""
         reward = Reward.from_unit_weights({UnitTypeId.SCV: 1.0}, half_life=None)
         planner = StatePlanner(GAME_DATA)
-        program = planner._build_program(
-            reward,
-            _STATE_AT_30_SECONDS,
-            horizon=GameTime(seconds=14),
-            economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
-            expected_losses={},
-            start_limits={},
-            earliest_starts={},
-            latest_starts={},
-            cancellable_types=(),
-            cancel_penalties=0.0,
-            cancel_restart_delay=GameTime.ZERO,
-            planned_expansions=(),
-            grid=UNIFORM_2_SECOND_TIME_GRID,
-            fluid_after=None,
-            add_on_hosts_apart_for=GameTime.INFINITE,
-            max_ignored_overrun_fraction=0.25,
-            unlock_fraction=1.0,
-            spendable_income_fraction=0.5,
+        program = PlanProgram(
+            planner._make_plan_inputs(
+                reward,
+                _STATE_AT_30_SECONDS,
+                horizon=GameTime(seconds=14),
+                economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
+                expected_losses={},
+                start_limits={},
+                earliest_starts={},
+                latest_starts={},
+                cancellable_types=(),
+                cancel_penalties=0.0,
+                cancel_restart_delay=GameTime.ZERO,
+                planned_expansions=(),
+                grid=UNIFORM_2_SECOND_TIME_GRID,
+                fluid_after=None,
+                add_on_hosts_apart_for=GameTime.INFINITE,
+                max_ignored_overrun_fraction=0.25,
+                unlock_fraction=1.0,
+                spendable_income_fraction=0.5,
+            )
         ).linear_program
         size = plan_of_scvs_from_30_seconds.solve_report.program_size
 

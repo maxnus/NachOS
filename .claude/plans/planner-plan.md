@@ -1356,6 +1356,33 @@ file as it was at `807304c`.
       #110): barracks 59 of 215 s (27%) and 44 of 324 s (13%), townhalls 14 of 336 s and 18 of 292 s, the barracks'
       tech lab 6 of 82 s and 25 of 101 s.
     - Released in 0.12.1. AvocaDOS #110 logs the numbers as a game reads or makes its opening plan.
+30. **A plan may be solved in stages** (the owner, 2026-12-30, on AvocaDOS's opening plan, whose supply depots are
+    listed in pairs past 4:03, where its intervals are 24 s: "we optimize like before but then only take the first
+    minute or so of that plan. Then we use the 1 minute state to start a new optimization", and "maybe as a new
+    argument to `plan_now`").
+    - `stage_count`, 1 by default, `stage_duration`, a minute, and `keep_worker_split`, on, of `plan_now` and
+      `StatePlanner.plan`. Plain arguments and no class of their own, on the owner's word: "I'm not sure if we want
+      the user having to create an extra class for this".
+    - Each stage solves the whole plan from the same state, with what the stages before started held by its variables'
+      bounds, rather than from a state worked out at the stage's start. Such a state would have to hold what the
+      model knows and `PlannerState` does not say, and the plan would have to be put together from pieces.
+    - A stage ends at the grid's next edge, on the owner's word: "I don't think we should require strict grid
+      compatibility".
+    - The workers' division is kept too by default (the owner: "why do you not fix the mining and gas split too?"),
+      and freeing it is an argument ("I think split free vs fixed can be another boolean argument"). Freed, what was
+      kept stays affordable, since every stage holds the bank above nothing over the whole plan.
+    - A stage before the last is whole, and tells hosts with an add-on apart, at least until the next one starts: a
+      start kept in fractions, or a marine kept without its host, would leave the next stage nothing to hold.
+    - Moving the horizon out with each stage was tried and left out: no gain from 8:00, and worse from 6:04, whose
+      first stage sees too little to open as the longer plan does. It can come as an argument later.
+    - On AvocaDOS's opening plan to 8:00, with intervals of 3 s to 1:01, 6 to 2:01, 12 to 3:02 and 24 after, and
+      four stages: 3 s intervals to 4:03, proven the best stage by stage in 10 s by Gurobi, where the plan of today,
+      3 s to 1:31 in one stage, takes 67 s. The largest program is 11131 rows, and 1635 after the presolve, of the
+      2000 the size-limited license takes; 1691 with the workers divided anew. Without the held starts it would be
+      3961. Replayed in a throwaway simulator, the prototype's plan, on the same settings, is worth 1.2% more than
+      today's by the opening's own reward. No game has been played with one yet.
+    - `tools/benchmark_planner.py stages` solves the reward of `opening` in one stage and in four: 0.4 s and 4.2 s.
+    - Open: AvocaDOS takes it for its opening plan once it is released, and plays it against the plan of today.
 
 ## Risks
 

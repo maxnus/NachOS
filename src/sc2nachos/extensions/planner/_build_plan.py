@@ -237,25 +237,27 @@ class PlanDeviation:
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SolveReport:
-    """What the solver says of the solve that found a plan."""
+    """What the solver says of the solve that found a plan. For a plan solved in stages it speaks of them all, each
+    stage's best plan being the best that keeps what the stages before it decided."""
 
     gap: float
     """The solver's bound on how far the plan's `reward` may fall short of the best plan's, relative to it. With
-    `cancel_penalties`, both rewards are those with the penalties of what each plan cancels taken off."""
+    `cancel_penalties`, both rewards are those with the penalties of what each plan cancels taken off. The largest of
+    its stages' bounds."""
     is_optimal: bool
     """Whether the solver proved the plan the best, to the `relative_gap` its `plan_now` was given, rather than stopping
-    at a limit."""
+    at a limit. In stages, whether every one was solved and proven so."""
     seconds: float
-    """The wall-clock seconds the solve took."""
+    """The wall-clock seconds the solve took, of all its stages."""
     solver: Solver
     """The solver that found the plan: `Solver.HIGHS` where the planner's `solver` was `Solver.GUROBI` but Gurobi
-    refused the program, as one larger than its license allows."""
+    refused the program, as one larger than its license allows, in any of its stages."""
     program_size: ProgramSize
-    """How large the plan's program is as the planner wrote it, before any solver's presolve."""
+    """How large the plan's program is as the planner wrote it, before any solver's presolve: its largest stage's."""
     presolved_program_size: ProgramSize | None
     """How large what HiGHS's presolve left of the program is, where the planner ran that presolve itself: for a plan
     Gurobi found, unless the planner's `gurobi_presolve_with_highs` was off. `None` for a plan HiGHS found, which
-    presolves the program within its solve and does not say what it left."""
+    presolves the program within its solve and does not say what it left. The largest of its stages'."""
 
     def to_dict(self) -> dict[str, Any]:
         """The report as a dict that `json` writes, as `BuildPlan.to_dict` holds it: its solver by its value."""

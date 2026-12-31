@@ -172,6 +172,9 @@ structure trains without a tech lab, which matters to a plan that has to fit a s
 together: no item says `producer_has_add_on`, and a plan may start a reactor at a barracks that is training because
 another is free.
 
+`stage_count` and `stage_duration` have a plan solved in stages, as in
+[A long plan on short intervals](#a-long-plan-on-short-intervals) below.
+
 `Planner(api, ...)` itself takes only the solver and how it runs, each of which is also an attribute a bot may set
 later.
 
@@ -237,6 +240,42 @@ reads, and for one that names a unit type or an upgrade this NachOS does not hav
 
 A bot that keeps several plans in one file of its own, a plan to a map say, writes each as `plan.to_dict()`, a dict
 that `json` takes, and reads it with `BuildPlan.from_dict`.
+
+## A long plan on short intervals
+
+A plan is as exact as its intervals are short, and short intervals over many minutes make a program no solver finishes.
+So a grid widens with time, and a plan made ahead of a game is exact in its first minutes and rough after: two supply
+depots listed at once, say, where one should follow the other. `stage_count` has such a plan solved in stages, each
+with the grid's short intervals where the stage begins:
+
+```python
+opening = planner.plan(
+    reward,
+    game_start,
+    horizon=GameTime(minutes=8),
+    stage_count=4,
+    stage_duration=GameTime(minutes=1),
+    time_limit=None,
+)
+```
+
+The first stage solves the plan as ever. The next keeps what that starts in its first minute, and solves the whole
+plan again, from the same state to the same horizon, on a grid that starts over at that minute, and so on. The plan
+that comes out has the grid's first intervals for each of the first four minutes, and every stage looks as far as the
+horizon.
+
+- **A stage ends on the grid**, at the first edge at or after its `stage_duration`. A stage that would start at the
+  horizon is left out.
+- **What a stage kept, no later stage changes**, though a later one sees more exactly what it leads to. So the plan is
+  the best one with those first steps, not the best of all. A `grid` that is too coarse late in the first stage, or a
+  `horizon` too short to pay for an expansion, still spoils the first minute.
+- **`fluid_after` and `add_on_hosts_apart_for` count from each stage's start**, and hold at least until the next stage
+  starts: a stage keeps only whole items. `earliest_starts`, `latest_starts` and the `horizon` are where they were.
+- **The workers stay divided as the stage before had them.** With `keep_worker_split=False` a later stage may divide
+  them anew up to its start too, which makes its program larger, and that matters to Gurobi's size-limited license.
+  What was kept stays affordable either way.
+- **`time_limit` is for all the stages**, and what one leaves of its share goes to those after. If a stage finds no
+  plan in its time, the plan is that of the stage before, a whole one, and its `solve_report.is_optimal` is `False`.
 
 ## Solving with Gurobi
 

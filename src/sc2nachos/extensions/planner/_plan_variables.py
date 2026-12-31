@@ -11,6 +11,7 @@ import numpy as np
 
 from sc2nachos.extensions.planner._builder_walks import BuilderWalks
 from sc2nachos.extensions.planner._economy_model import rate_tiers
+from sc2nachos.extensions.planner._kept_decisions import KeptDecisions
 from sc2nachos.extensions.planner._milp import BoolArray, FloatArray, LinearProgram, RowExpression, VariableBlock
 from sc2nachos.extensions.planner._production_kind import ProductionKind
 from sc2nachos.extensions.planner._time_grid import SECONDS_TOLERANCE
@@ -211,6 +212,8 @@ class PlanVariables:
             minerals=self._add_stock(resources.minerals), vespene=self._add_stock(resources.vespene)
         )
         self.workers = self._add_workers()
+        if inputs.kept_decisions is not None:
+            self._hold_decisions(inputs.kept_decisions)
 
     @property
     def interval_count(self) -> int:
@@ -225,6 +228,48 @@ class PlanVariables:
     def time_after(self, seconds: float) -> GameTime:
         """The game time `seconds` after the plan's start, on a whole game step where it is meant for one."""
         return (self.inputs.state.time + GameTime(seconds=seconds)).to_whole()
+
+    def to_kept_decisions(self, values: FloatArray, *, interval_count: int, keep_worker_split: bool) -> KeptDecisions:
+        """What a later stage keeps of a solution with the program's variables at `values`: the starts in the first
+        `interval_count` intervals, all of them whole, what it cancels, and with `keep_worker_split` how its workers
+        are divided in those intervals."""
+        workers: list[FloatArray] | None = None
+        if keep_worker_split:
+            # A solver may leave a count a rounding error below none.
+            workers = [
+                np.maximum(values[tier.variables.to_slice()][:interval_count], 0.0) for tier in self._worker_tiers
+            ]
+        return KeptDecisions(
+            starts_so_far=[np.rint(values[starts.so_far.to_slice()][:interval_count]) for starts in self.item_starts],
+            starts_without_add_on={
+                index: np.rint(values[block.to_slice()][:interval_count])
+                for index, block in self.starts_without_add_on.items()
+            },
+            cancellations=[np.rint(values[block.to_slice()]) for block in self._cancelled_variables],
+            workers=workers,
+        )
+
+    def _hold_decisions(self, kept: KeptDecisions) -> None:
+        """Hold the variables of what an earlier stage decided at what `kept` says."""
+        for starts, starts_so_far in zip(self.item_starts, kept.starts_so_far, strict=True):
+            self.program.hold_first_variables(starts.so_far, starts_so_far)
+        for index, starts_in_intervals in kept.starts_without_add_on.items():
+            self.program.hold_first_variables(self.starts_without_add_on[index], starts_in_intervals)
+        for block, cancelled in zip(self._cancelled_variables, kept.cancellations, strict=True):
+            self.program.hold_first_variables(block, cancelled)
+        if kept.workers is not None:
+            for tier, workers in zip(self._worker_tiers, kept.workers, strict=True):
+                self.program.hold_first_variables(tier.variables, workers)
+
+    @property
+    def _cancelled_variables(self) -> list[VariableBlock]:
+        """The variable of each unit under way that the plan may cancel, in the units' order."""
+        return [unit.cancelled_variable for unit in self.units_under_way if unit.cancelled_variable is not None]
+
+    @property
+    def _worker_tiers(self) -> tuple[WorkerTier, ...]:
+        """Every tier of the workers, those at mineral fields first."""
+        return (*self.workers.mining, *self.workers.collecting)
 
     def _add_units_under_way(self) -> tuple[UnitUnderWay, ...]:
         """What `units_under_way` holds, with a variable of whether it is cancelled for each one the plan may cancel: a

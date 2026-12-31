@@ -12,7 +12,7 @@ from sc2nachos.extensions.planner._economy_model import EconomyModel
 from sc2nachos.extensions.planner._idle_time import IdleTimeMeasurer
 from sc2nachos.extensions.planner._milp import Solver, check_gurobi_starts
 from sc2nachos.extensions.planner._plan_inputs import PlanInputs, PlannedExpansion
-from sc2nachos.extensions.planner._plan_program import PlanProgram
+from sc2nachos.extensions.planner._staged_solve import StagedSolve
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.extensions.planner._time_grid import TimeGrid
 from sc2nachos.gametime import GameTime
@@ -134,6 +134,9 @@ class StatePlanner:
         max_ignored_overrun_fraction: float = 0.25,
         unlock_fraction: float = 1.0,
         spendable_income_fraction: float = 0.5,
+        stage_count: int = 1,
+        stage_duration: GameTime = GameTime(minutes=1),
+        keep_worker_split: bool = True,
         time_limit: float | None = 3.0,
         node_limit: int | None = None,
         relative_gap: float = 1e-4,
@@ -154,7 +157,12 @@ class StatePlanner:
             raise ValueError(f"a node limit must be above 0, not {node_limit}")
         if relative_gap < 0:
             raise ValueError(f"the relative gap must not be negative, not {relative_gap}")
-        program = self._build_program(
+        if stage_count < 1:
+            raise ValueError(f"a plan must be solved in a stage at least, not {stage_count}")
+        if stage_duration <= GameTime.ZERO:
+            raise ValueError(f"a stage must be longer than 0, not {stage_duration}")
+        grid = TimeGrid.doubling() if grid is None else grid
+        inputs = self._make_plan_inputs(
             reward,
             state,
             horizon=horizon,
@@ -167,14 +175,21 @@ class StatePlanner:
             cancel_penalties=cancel_penalties,
             cancel_restart_delay=cancel_restart_delay,
             planned_expansions=planned_expansions,
-            grid=TimeGrid.doubling() if grid is None else grid,
+            grid=grid,
             fluid_after=fluid_after,
             add_on_hosts_apart_for=add_on_hosts_apart_for,
             max_ignored_overrun_fraction=max_ignored_overrun_fraction,
             unlock_fraction=unlock_fraction,
             spendable_income_fraction=spendable_income_fraction,
         )
-        return program.solve(
+        staged_solve = StagedSolve(
+            inputs,
+            grid=grid,
+            stage_count=stage_count,
+            stage_duration=stage_duration,
+            keep_worker_split=keep_worker_split,
+        )
+        return staged_solve.solve(
             solver=self._solver,
             time_limit=time_limit,
             node_limit=node_limit,
@@ -200,7 +215,7 @@ class StatePlanner:
         until = horizon if until is None else max(plan.time, min(until, horizon))
         return IdleTimeMeasurer(plan, self._model).measure_idle_times(until=until)
 
-    def _build_program(
+    def _make_plan_inputs(
         self,
         reward: Reward,
         state: PlannerState,
@@ -221,10 +236,10 @@ class StatePlanner:
         max_ignored_overrun_fraction: float,
         unlock_fraction: float,
         spendable_income_fraction: float,
-    ) -> PlanProgram:
-        """The program of the plan `plan` solves for the same arguments, not yet solved.
+    ) -> PlanInputs:
+        """What the plan `plan` solves for the same arguments is planned from, in one stage.
 
-        Raises `ValueError` for what `plan` does, but for a solve's limits.
+        Raises `ValueError` for what `plan` does, but for a solve's limits and stages.
         """
         if not 0 <= max_ignored_overrun_fraction <= 1:
             raise ValueError(
@@ -245,7 +260,7 @@ class StatePlanner:
         cancellable_types = frozenset(self._model.unit_type_counted_as(unit_type) for unit_type in cancellable_types)
         items = self._model.items_for(unit_types=reward.unit_types, upgrades=reward.upgrades)
         state = self._state_without_expected_losses(state, expected_losses)
-        inputs = PlanInputs(
+        return PlanInputs(
             items=items,
             model=self._model,
             edge_seconds=grid.edge_seconds(horizon),
@@ -267,7 +282,6 @@ class StatePlanner:
             unlock_fraction=unlock_fraction,
             spendable_income_fraction=spendable_income_fraction,
         )
-        return PlanProgram(inputs)
 
     def _earliest_start_seconds_by_counted_type(
         self, earliest_starts: Mapping[UnitTypeId | UpgradeId, GameTime], state: PlannerState

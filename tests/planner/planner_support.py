@@ -18,6 +18,7 @@ from sc2nachos.extensions.planner import (
     StatePlanner,
     TimeGrid,
 )
+from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.extensions.planner._terran_model import TerranModel
 from sc2nachos.ids import UnitTypeId, UpgradeId
 from sc2nachos.ids.raw import RawAbilityId
@@ -140,25 +141,27 @@ def count_whole_numbers(
     """How many whole numbers the program of a plan for `reward` from `state` holds, over `horizon_seconds` on `grid`,
     each item whole for what `fluid_after` gives, a host with an add-on told from one with none for
     `add_on_hosts_apart_for`, by `economy` and with `unlock_fraction`."""
-    program = StatePlanner(GAME_DATA)._build_program(
-        reward,
-        state,
-        horizon=GameTime(seconds=horizon_seconds),
-        economy=economy,
-        expected_losses={},
-        start_limits={},
-        earliest_starts={},
-        latest_starts={},
-        cancellable_types=(),
-        cancel_penalties=0.0,
-        cancel_restart_delay=GameTime.ZERO,
-        planned_expansions=(),
-        grid=grid,
-        fluid_after=fluid_after,
-        add_on_hosts_apart_for=add_on_hosts_apart_for,
-        max_ignored_overrun_fraction=0.25,
-        unlock_fraction=unlock_fraction,
-        spendable_income_fraction=0.5,
+    program = PlanProgram(
+        StatePlanner(GAME_DATA)._make_plan_inputs(
+            reward,
+            state,
+            horizon=GameTime(seconds=horizon_seconds),
+            economy=economy,
+            expected_losses={},
+            start_limits={},
+            earliest_starts={},
+            latest_starts={},
+            cancellable_types=(),
+            cancel_penalties=0.0,
+            cancel_restart_delay=GameTime.ZERO,
+            planned_expansions=(),
+            grid=grid,
+            fluid_after=fluid_after,
+            add_on_hosts_apart_for=add_on_hosts_apart_for,
+            max_ignored_overrun_fraction=0.25,
+            unlock_fraction=unlock_fraction,
+            spendable_income_fraction=0.5,
+        )
     )
     return program.linear_program.integral_count
 

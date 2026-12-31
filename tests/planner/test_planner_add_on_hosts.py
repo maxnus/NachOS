@@ -25,6 +25,7 @@ from sc2nachos.extensions.planner import (
     StatePlanner,
     UnitCompletion,
 )
+from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
 # The first reactor is worth far more than a marine, so the best plan starts it as soon as a barracks can build it.
@@ -225,25 +226,27 @@ class TestWhatAnItemSays:
 class TestTheProgramsSize:
     def _program_size(self, reward: Reward, add_on_hosts_apart_for: GameTime) -> tuple[int, int]:
         """The variables and the rows of the program of a minute's plan for `reward` from two barracks."""
-        program = StatePlanner(GAME_DATA)._build_program(
-            reward,
-            _make_state_with_two_barracks(),
-            horizon=GameTime(seconds=60),
-            economy=EconomyModel(),
-            expected_losses={},
-            start_limits={},
-            earliest_starts={},
-            latest_starts={},
-            cancellable_types=(),
-            cancel_penalties=0.0,
-            cancel_restart_delay=GameTime.ZERO,
-            planned_expansions=(),
-            grid=UNIFORM_2_SECOND_TIME_GRID,
-            fluid_after=None,
-            add_on_hosts_apart_for=add_on_hosts_apart_for,
-            max_ignored_overrun_fraction=0.25,
-            unlock_fraction=1.0,
-            spendable_income_fraction=0.5,
+        program = PlanProgram(
+            StatePlanner(GAME_DATA)._make_plan_inputs(
+                reward,
+                _make_state_with_two_barracks(),
+                horizon=GameTime(seconds=60),
+                economy=EconomyModel(),
+                expected_losses={},
+                start_limits={},
+                earliest_starts={},
+                latest_starts={},
+                cancellable_types=(),
+                cancel_penalties=0.0,
+                cancel_restart_delay=GameTime.ZERO,
+                planned_expansions=(),
+                grid=UNIFORM_2_SECOND_TIME_GRID,
+                fluid_after=None,
+                add_on_hosts_apart_for=add_on_hosts_apart_for,
+                max_ignored_overrun_fraction=0.25,
+                unlock_fraction=1.0,
+                spendable_income_fraction=0.5,
+            )
         )
         size = program.linear_program.size
         return size.variable_count, size.constraint_count

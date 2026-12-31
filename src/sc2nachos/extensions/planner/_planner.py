@@ -205,6 +205,9 @@ class Planner:
         max_ignored_overrun_fraction: float = 0.25,
         unlock_fraction: float = 1.0,
         spendable_income_fraction: float = 0.5,
+        stage_count: int = 1,
+        stage_duration: GameTime = GameTime(minutes=1),
+        keep_worker_split: bool = True,
         time_limit: float | None = 3.0,
         node_limit: int | None = None,
         relative_gap: float = 1e-4,
@@ -326,21 +329,37 @@ class Planner:
         is at most half an interval early or late. With 0 every start waits until the bank alone pays for it, up to an
         interval late, and with 1 every start is as early as it could be. It matters most where intervals are long.
 
+        `stage_count` is how many stages the plan is solved in, 1 by default. A grid's later intervals are long, so a
+        plan is coarse there, and short intervals throughout make a program too large to solve. With more stages,
+        `grid` starts over with each: a stage solves the whole plan, keeps what it starts in its first
+        `stage_duration`, a minute by default, and the next holds that and solves the plan again on a grid whose short
+        intervals begin there. Four stages of a minute so give the first four minutes the grid's first intervals. The
+        `horizon` stays where it is. `fluid_after` and `add_on_hosts_apart_for` count from each stage's start, and
+        reach at least to the next stage's, so that a stage keeps no fraction of a structure.
+
+        A stage ends at the first edge of the grid at or after its `stage_duration`, and there are fewer stages where
+        one would start at the horizon. No later stage changes what one kept, so the plan is the best that starts with
+        what the stages before kept, and not the best of all. `keep_worker_split` is whether a stage also keeps how the
+        workers were divided between minerals and vespene before it, as it does by default. Without it a stage may
+        divide them anew, in a larger program, and what was kept stays affordable all the same.
+
         `time_limit`, `node_limit` and `relative_gap` say when the solve may stop. `plan_now` solves before it returns,
         so a turn that plans is that much longer. `time_limit` is the most seconds of wall-clock time the solve may
         take, 3 by default, and `node_limit` the most nodes of branching; `None` for either is no limit. A node limit
         gives the same plan on every machine, and a time limit does not. Before either, the solve stops once the plan is
         proven within `relative_gap` of the best there is, as a share of what the plan is worth: 0.0001 by default. A
-        larger gap ends the solve sooner, with a plan that may be worth that much less.
+        larger gap ends the solve sooner, with a plan that may be worth that much less. A plan in stages has its
+        `time_limit` for all of them, each taking at most an equal share of what is left, and the other two for each. A
+        stage that finds no plan within them ends the solve with the plan of the stage before.
 
         Raises `ValueError` for a unit type or an upgrade in the reward that Terran does not make; a horizon not longer
-        than 0; a `time_limit` or `node_limit` not above 0; a negative `relative_gap`, expected loss, start limit,
-        cancel penalty, cancel restart delay or `add_on_hosts_apart_for`; a cancel penalty that is not finite; more
-        expected losses of a type than the state has alive; a `max_ignored_overrun_fraction`, an `unlock_fraction` or a
-        `spendable_income_fraction` outside 0 to 1; a negative time from `fluid_after` or from `economy`'s
-        `builder_walk_time`; a factor from
-        the reward's `time_factor`, or from a term's `time_factor` or `count_factor`, that is negative or not finite; or
-        a `state` holding a unit in production that Terran does not make.
+        than 0; a `time_limit`, `node_limit` or `stage_duration` not above 0; a `stage_count` below 1; a negative
+        `relative_gap`, expected loss, start limit, cancel penalty, cancel restart delay or `add_on_hosts_apart_for`; a
+        cancel penalty that is not finite; more expected losses of a type than the state has alive; a
+        `max_ignored_overrun_fraction`, an `unlock_fraction` or a `spendable_income_fraction` outside 0 to 1; a negative
+        time from `fluid_after` or from `economy`'s `builder_walk_time`; a factor from the reward's `time_factor`, or
+        from a term's `time_factor` or `count_factor`, that is negative or not finite; or a `state` holding a unit in
+        production that Terran does not make.
         """
         plan = self._state_planner.plan(
             reward,
@@ -361,6 +380,9 @@ class Planner:
             max_ignored_overrun_fraction=max_ignored_overrun_fraction,
             unlock_fraction=unlock_fraction,
             spendable_income_fraction=spendable_income_fraction,
+            stage_count=stage_count,
+            stage_duration=stage_duration,
+            keep_worker_split=keep_worker_split,
             time_limit=time_limit,
             node_limit=node_limit,
             relative_gap=relative_gap,
