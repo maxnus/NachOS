@@ -15,6 +15,10 @@ from sc2nachos.ids import UnitTypeId, UpgradeId
 _DEFAULT_HALF_LIFE: Final = GameTime(minutes=3)
 _DEFAULT_RESOURCE_WEIGHT: Final = 1e-4
 
+BASE_RESOURCE_TYPES: Final = frozenset({UnitTypeId.MINERAL_FIELD, UnitTypeId.VESPENE_GEYSER})
+"""The types a term's group counts what the bot's bases have by, every mineral field and every geyser, whatever its
+kind."""
+
 
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -118,14 +122,22 @@ class RewardTerm:
     With several `groups` the curve is given the smallest of their counts, so that the term is worth only what its
     scarcest group allows: units worth something in combination, as medivacs and the infantry they heal.
 
+    A group may count what the bot's bases have too, each kind of it alike. `UnitTypeId.MINERAL_FIELD` counts the
+    mineral fields: those of the state until each runs out, by its `mineral_field_contents`, and those of a new base
+    from the economy's `new_base_walk_time` after its townhall is done. `UnitTypeId.VESPENE_GEYSER` counts the geysers,
+    with a refinery or without: those of the state but for a refinery's with no vespene left, and those of a new base
+    from when its townhall is done. A plan takes no geyser to run out.
+    `[{SCV: 1}, {MINERAL_FIELD: 2, VESPENE_GEYSER: 3}]` with 0.9 is 0.9 for each SCV up to 22 at a base of eight fields
+    and two geysers, so that SCVs whose fields run out are worth a new base.
+
     A term may have `requirements`, upgrades and unit types, and is then worth nothing until all of them are met. It is
     what units are worth more with something than without, beside the term for what they are worth anyway. An upgrade
     required must be done: marines worth more with combat shield. A plan starts such an upgrade whole over all its
     horizon, whatever the `fluid_after` of `plan_now` says. Of a unit type required, a unit must be alive: hellions
     worth more once an armory stands.
 
-    Raises `ValueError` for no group, an `end` not later than `start`, or a negative weight in a term of several groups
-    or with requirements.
+    Raises `ValueError` for no group, an `end` not later than `start`, a mineral field or a geyser among the
+    requirements, or a negative weight in a term of several groups or with requirements.
     """
 
     groups: Sequence[Mapping[UnitTypeId, float]]
@@ -160,6 +172,9 @@ class RewardTerm:
             raise ValueError("a term must count a group of units at least")
         if self.end <= self.start:
             raise ValueError(f"a term must end later than it starts, not at {self.end} from {self.start}")
+        if required_resources := BASE_RESOURCE_TYPES & self.requirements:
+            names = ", ".join(sorted(resource_type.name for resource_type in required_resources))
+            raise ValueError(f"a term may count mineral fields and geysers, but not require one: {names}")
         segments = self.weights.segments
         if any(segment.weight < 0 for segment in segments):
             if len(self.groups) > 1:
@@ -213,7 +228,7 @@ class RewardTerm:
 
     @property
     def unit_types(self) -> frozenset[UnitTypeId]:
-        """Every unit type its groups count."""
+        """Every unit type its groups count, `UnitTypeId.MINERAL_FIELD` and `UnitTypeId.VESPENE_GEYSER` among them."""
         return frozenset(unit_type for group in self.groups for unit_type in group)
 
     @property

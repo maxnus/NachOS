@@ -7,6 +7,8 @@ from collections.abc import Callable
 import pytest
 
 from planner_support import (
+    FULL_BASE_PLANNED_EXPANSION,
+    START_LIMITS_OF_NO_ECONOMY_STRUCTURES,
     TERRAN_MODEL,
     make_best_plan,
     make_game_start_state,
@@ -16,6 +18,7 @@ from planner_support import (
 )
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import (
+    EconomyModel,
     PlanItem,
     ProductionKind,
     Reward,
@@ -23,6 +26,7 @@ from sc2nachos.extensions.planner import (
     TimeGrid,
     WeightCurve,
     WeightSegment,
+    WorkerBuild,
 )
 from sc2nachos.gametime import TimeCurve
 from sc2nachos.ids import UnitTypeId, UpgradeId
@@ -633,3 +637,135 @@ class TestRewardTermsInAPlan:
 
         assert required.reward == pytest.approx(without.reward)
         assert start_seconds(required, UnitTypeId.MARINE) == start_seconds(without, UnitTypeId.MARINE)
+
+    def test_a_term_counts_each_mineral_field_until_it_runs_out(self) -> None:
+        """Two fields for 100 seconds, of which one has 150 minerals left, which two SCVs mine in 70 seconds."""
+        minerals_mined_in_70_seconds = 70 * EconomyModel().minerals_per_full_field_second
+        state = make_game_start_state(
+            mineral_fields=2, mineral_field_contents=(5000.0, minerals_mined_in_70_seconds), free_geysers=0
+        )
+        fields = RewardTerm.from_units(UnitTypeId.MINERAL_FIELD, 1.0)
+        plan = make_best_plan(
+            state,
+            Reward(terms=[fields], half_life=None, resource_weight=0.0),
+            horizon_seconds=100,
+            start_limits=START_LIMITS_OF_NO_ECONOMY_STRUCTURES,
+        )
+
+        assert plan.reward == pytest.approx(100 + 70)
+
+    @pytest.mark.parametrize("requirements", [(), (UpgradeId.COMBAT_SHIELD,)], ids=["alone", "requiring an upgrade"])
+    def test_a_term_counts_a_new_bases_mineral_fields_once_workers_have_walked_there(
+        self, requirements: tuple[UpgradeId, ...]
+    ) -> None:
+        """Eight fields for 30 seconds, and eight more from 15: 5 until the command center is done and 10 to walk there.
+        It is worth as much where it requires an upgrade the state has."""
+        state = make_game_start_state(
+            upgrades=frozenset({UpgradeId.COMBAT_SHIELD}),
+            worker_builds=(
+                WorkerBuild(
+                    unit_type=UnitTypeId.COMMAND_CENTER,
+                    time_left=GameTime(seconds=5),
+                    builder_walks_there=False,
+                    mineral_fields_added=8,
+                ),
+            ),
+        )
+        fields = RewardTerm.from_units(UnitTypeId.MINERAL_FIELD, 1.0, requirements=requirements)
+        plan = make_best_plan(
+            state,
+            Reward(terms=[fields], half_life=None, resource_weight=0.0),
+            horizon_seconds=30,
+            grid=TimeGrid.uniform(GameTime(seconds=1)),
+            economy=EconomyModel(new_base_walk_time=GameTime(seconds=10)),
+            start_limits=START_LIMITS_OF_NO_ECONOMY_STRUCTURES,
+        )
+
+        assert plan.reward == pytest.approx(8 * 30 + 8 * 15)
+
+    @pytest.mark.parametrize(
+        ("room_for_scvs", "command_center_starts"),
+        [({UnitTypeId.MINERAL_FIELD: 2.5}, [6.0]), ({UnitTypeId.COMMAND_CENTER: 20.0}, [])],
+        ids=["by the mineral field", "by the command center"],
+    )
+    def test_scvs_worth_something_by_the_mineral_field_buy_a_new_base_once_theirs_is_mined_out(
+        self, room_for_scvs: dict[UnitTypeId, float], command_center_starts: list[float]
+    ) -> None:
+        """Sixteen SCVs at a command center with no field left. A new base is done too late to mine what it costs, so
+        that it is worth starting only for the SCVs, and then as soon as one has walked there, in 6 seconds."""
+        state = make_game_start_state(
+            minerals=400.0,
+            supply_used=16.0,
+            supply_cap=16.0,
+            units={UnitTypeId.SCV: 16, UnitTypeId.COMMAND_CENTER: 1},
+            mineral_fields=0,
+            free_geysers=0,
+        )
+        scvs = RewardTerm.from_units([{UnitTypeId.SCV: 1.0}, room_for_scvs], 1.0)
+        plan = make_best_plan(
+            state,
+            Reward(terms=[scvs], half_life=None),
+            horizon_seconds=100,
+            planned_expansions=[FULL_BASE_PLANNED_EXPANSION],
+        )
+
+        assert start_seconds(plan, UnitTypeId.COMMAND_CENTER) == command_center_starts
+
+    @pytest.mark.parametrize("requirements", [(), (UpgradeId.COMBAT_SHIELD,)], ids=["alone", "requiring an upgrade"])
+    @pytest.mark.parametrize("cancellable_types", [(), (UnitTypeId.REFINERY,)], ids=["kept", "cancellable"])
+    def test_a_term_counts_geysers_with_a_refinery_and_without_and_a_new_bases_once_it_is_done(
+        self, requirements: tuple[UpgradeId, ...], cancellable_types: tuple[UnitTypeId, ...]
+    ) -> None:
+        """Three geysers for 30 seconds, one free, one with a refinery and one with a refinery going up, and two more
+        from 5, when the command center is done. A second refinery, which has no vespene left, counts for none. It is
+        worth as much where the plan may cancel the refinery going up, whose geyser would be free."""
+        state = make_game_start_state(
+            units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.REFINERY: 2},
+            upgrades=frozenset({UpgradeId.COMBAT_SHIELD}),
+            gas_buildings_with_vespene=1,
+            free_geysers=1,
+            worker_builds=(
+                WorkerBuild(
+                    unit_type=UnitTypeId.REFINERY, time_left=GameTime(seconds=9), builder_walks_there=False, unit_id=1
+                ),
+                WorkerBuild(
+                    unit_type=UnitTypeId.COMMAND_CENTER,
+                    time_left=GameTime(seconds=5),
+                    builder_walks_there=False,
+                    mineral_fields_added=8,
+                    geysers_added=2,
+                ),
+            ),
+        )
+        geysers = RewardTerm.from_units(UnitTypeId.VESPENE_GEYSER, 1.0, requirements=requirements)
+        plan = make_best_plan(
+            state,
+            Reward(terms=[geysers], half_life=None, resource_weight=0.0),
+            horizon_seconds=30,
+            grid=TimeGrid.uniform(GameTime(seconds=1)),
+            cancellable_types=cancellable_types,
+        )
+
+        assert plan.reward == pytest.approx(3 * 30 + 2 * 25)
+
+    def test_a_term_counts_mineral_fields_and_geysers_together(self) -> None:
+        """Room for 22 SCVs at eight fields and two geysers, two a field and three a geyser, of 30."""
+        state = make_game_start_state(supply_used=30.0, supply_cap=30.0, units={UnitTypeId.SCV: 30})
+        scvs = RewardTerm.from_units(
+            [{UnitTypeId.SCV: 1.0}, {UnitTypeId.MINERAL_FIELD: 2.0, UnitTypeId.VESPENE_GEYSER: 3.0}], 1.0
+        )
+        plan = make_best_plan(state, Reward(terms=[scvs], half_life=None, resource_weight=0.0), horizon_seconds=10)
+
+        assert plan.reward == pytest.approx(22 * 10)
+
+    @pytest.mark.parametrize("resource_type", [UnitTypeId.MINERAL_FIELD_RICH, UnitTypeId.VESPENE_GEYSER_RICH])
+    def test_a_term_that_counts_another_type_of_mineral_field_or_geyser_raises(self, resource_type: UnitTypeId) -> None:
+        """One type names every field and one every geyser, whatever its kind, and the others name none."""
+        rich = RewardTerm.from_units(resource_type, 1.0)
+        with pytest.raises(ValueError, match=f"cannot make {resource_type.name}"):
+            make_best_plan(make_game_start_state(), Reward(terms=[rich], half_life=None), horizon_seconds=10)
+
+    @pytest.mark.parametrize("resource_type", [UnitTypeId.MINERAL_FIELD, UnitTypeId.VESPENE_GEYSER])
+    def test_a_term_that_requires_a_mineral_field_or_a_geyser_raises(self, resource_type: UnitTypeId) -> None:
+        with pytest.raises(ValueError, match=f"not require one: {resource_type.name}$"):
+            RewardTerm.from_units(UnitTypeId.SCV, 1.0, requirements=[resource_type])

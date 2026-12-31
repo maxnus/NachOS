@@ -371,6 +371,13 @@ class PlanVariables:
         seconds_there = runs_out_after[None, :] - self.edge_seconds[:-1][:, None]
         return np.clip(seconds_there / self.interval_seconds[:, None], 0.0, 1.0).sum(axis=1)
 
+    def geysers_of_the_state(self) -> int:
+        """The state's geysers, with a refinery or without: those free, those of a refinery with vespene left, and
+        those a refinery is going up on or an SCV is on its way to."""
+        state = self.inputs.state
+        refineries_under_way = sum(build.unit_type is UnitTypeId.REFINERY for build in state.worker_builds)
+        return state.free_geysers + state.gas_buildings_with_vespene + refineries_under_way
+
     def working_in(self, tiers: Sequence[WorkerTier]) -> RowExpression:
         """The workers working in `tiers` in each interval."""
         working = RowExpression(self.interval_count)

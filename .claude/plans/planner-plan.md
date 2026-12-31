@@ -1356,6 +1356,21 @@ file as it was at `807304c`.
       #110): barracks 59 of 215 s (27%) and 44 of 324 s (13%), townhalls 14 of 336 s and 18 of 292 s, the barracks'
       tech lab 6 of 82 s and 25 of 101 s.
     - Released in 0.12.1. AvocaDOS #110 logs the numbers as a game reads or makes its opening plan.
+30. **A reward term may count mineral fields and geysers** (the owner, 2026-12-31: "the planner model knows about how
+    many mineral fields we have right? Can it somehow be added to the reward?", then "Add it to NachOS"). AvocaDOS
+    values 20 SCVs to a townhall, mined out or not, so its plans put off a third base, and it tied two ladder games
+    (5257347 and 5257484) mined out on two bases.
+    - A term's group counts them as `UnitTypeId.MINERAL_FIELD`, which a reward refused before, so no reward means
+      anything else than it did. They are the fields the plan's workers have: the state's until each runs out, and a
+      new base's once workers have walked there. No variable and no row is new but the term's own.
+    - Geysers count as `UnitTypeId.VESPENE_GEYSER` (the owner, 2026-12-31: "could we support vespene geysers in the
+      same way?"): with a refinery or free, so that a refinery adds none, and a new base's from when it is done.
+    - Every kind of field and of geyser counts alike, under the one type, and a term may not require one.
+    - On 24 states of those two games, SCVs worth something up to 2.5 a field in place of 20 a townhall have the next
+      base start sooner in 16 plans, as soon in 7 and later in 1, at 4:00 of a game. With two a field and three a
+      geyser it starts later than with 2.5 a field in 6 of 15 states and as soon in 9, since geysers outlast fields.
+    - Open: a plan takes no geyser to run out, for a term or for its collectors. `PlannerState` holds how many gas
+      buildings have vespene left, not how much.
 
 ## Risks
 

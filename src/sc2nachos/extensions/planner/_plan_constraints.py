@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, final
 
 import numpy as np
@@ -26,7 +26,12 @@ class PlanConstraints:
     """The constraints of one plan's program, that of `variables`: what the game's rules hold them to, and the
     variables of `mule_income`, the scans kept."""
 
-    __slots__ = ("_mule_income", "_variables")
+    __slots__ = ("_mule_income", "_variables", "base_resources")
+
+    base_resources: Mapping[UnitTypeId, RowExpression]
+    """How many of each of `BASE_RESOURCE_TYPES` the bot's bases have in each interval, once `add_to_program` has run.
+    The mineral fields are the state's until each runs out, and those of a townhall done since the plan's start once
+    workers have walked there. The geysers are those with a refinery, done or not, and those free for one."""
 
     def __init__(self, variables: PlanVariables, mule_income: MuleIncome) -> None:
         self._variables = variables
@@ -458,6 +463,10 @@ class PlanConstraints:
         intervals = variables.interval_count
         fields, geysers = self._fields_and_geysers_of_planned_expansions()
         fields.constant += variables.mineral_fields_of_the_state()
+        self.base_resources = {
+            UnitTypeId.MINERAL_FIELD: fields,
+            UnitTypeId.VESPENE_GEYSER: self._geysers_with_and_without_refinery(geysers),
+        }
         refineries = variables.made_since_start(UnitTypeId.REFINERY)
         refineries.constant += inputs.state.gas_buildings_with_vespene
         workers_and_resources = ((variables.workers.mining, fields), (variables.workers.collecting, refineries))
@@ -486,6 +495,14 @@ class PlanConstraints:
         for index, item in enumerate(inputs.items):
             if item.upgrade is not None:
                 variables.program.add_constraints(variables.starts_over_the_plan(index), upper=1.0)
+
+    def _geysers_with_and_without_refinery(self, geysers_of_new_bases: RowExpression) -> RowExpression:
+        """The state's geysers and `geysers_of_new_bases`, with a refinery or without. A refinery the plan starts or
+        cancels changes nothing in it."""
+        geysers = RowExpression(self._variables.interval_count)
+        geysers.add_expression(geysers_of_new_bases)
+        geysers.constant += self._variables.geysers_of_the_state()
+        return geysers
 
     def _fields_and_geysers_of_planned_expansions(self) -> tuple[RowExpression, RowExpression]:
         """The mineral fields and the geysers that the townhalls done since the plan's start bring by each interval's

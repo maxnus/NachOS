@@ -45,8 +45,9 @@ class PlanProgram:
     def __init__(self, inputs: PlanInputs) -> None:
         self._variables = PlanVariables(inputs)
         self._mule_income = MuleIncome(self._variables)
-        PlanConstraints(self._variables, self._mule_income).add_to_program()
-        self._objective = PlanReward(self._variables).build_expression()
+        constraints = PlanConstraints(self._variables, self._mule_income)
+        constraints.add_to_program()
+        self._objective = PlanReward(self._variables, base_resources=constraints.base_resources).build_expression()
         for unit_under_way in self._variables.units_under_way:
             if penalty := inputs.cancel_penalties.get(unit_under_way.unit_type, 0.0):
                 unit_under_way.add_amount_to(self._objective, if_kept=0.0, if_cancelled=-penalty)
