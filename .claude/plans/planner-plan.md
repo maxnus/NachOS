@@ -1403,8 +1403,9 @@ file as it was at `807304c`.
     - Keeping the split costs a plan: a builder's walk before a stage's start is in intervals already divided. The
       owner had it documented and not changed (review of #302), on 8 plans that lost at most 0.02%. Of 25 more, by
       reward and stage length, 11 lost more, up to 0.94%, and one of 25 without walks lost 2.1%. The default is open.
-    - To come, in a pull request of its own (the owner, review of #302): one dataclass for the seven solver settings
-      that `PlanProgram.solve`, `LinearProgram.maximize` and `StagedPlanSolver.solve` each spell out.
+    - The seven solver settings are one dataclass inside the planner, `SolverSettings`, which `StatePlanner.plan` puts
+      together and `StagedPlanSolver.solve`, `PlanProgram.solve` and `LinearProgram.maximize` take (the owner, review
+      of #302). A stage replaces its time limit alone.
     - Moving the horizon out with each stage was tried and left out: no gain from 8:00, and worse from 6:04, whose
       first stage sees too little to open as the longer plan does. It can come as an argument later.
     - On AvocaDOS's opening plan to 8:00, with intervals of 3 s to 1:01, 6 to 2:01, 12 to 3:02 and 24 after, and

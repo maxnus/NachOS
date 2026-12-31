@@ -16,7 +16,7 @@ from sc2nachos.gametime import GameTime
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._build_plan import BuildPlan
     from sc2nachos.extensions.planner._kept_decisions import KeptDecisions
-    from sc2nachos.extensions.planner._milp import Solver
+    from sc2nachos.extensions.planner._milp import SolverSettings
     from sc2nachos.extensions.planner._plan_inputs import PlanInputs
     from sc2nachos.extensions.planner._time_grid import TimeGrid
 
@@ -91,20 +91,11 @@ class StagedPlanSolver:
             stage = stage.next_stage(grid, duration_seconds=stage_duration.seconds)
         self._stages = tuple(stages)
 
-    def solve(
-        self,
-        *,
-        solver: Solver,
-        time_limit: float | None,
-        node_limit: int | None,
-        relative_gap: float,
-        display: bool,
-        gurobi_threads: int,
-        gurobi_presolve_with_highs: bool,
-    ) -> BuildPlan | None:
+    def solve(self, solver_settings: SolverSettings) -> BuildPlan | None:
         """The last stage's plan, or `None` if the first finds none. Where a later stage finds none, it is the plan of
-        the stage before. The stages share `time_limit`: each may take an equal part of what those before it left.
-        `node_limit` and `relative_gap` hold for each."""
+        the stage before. The stages share the time limit of `solver_settings`: each may take an equal part of what
+        those before it left. The other settings hold for each."""
+        time_limit = solver_settings.time_limit
         plan: BuildPlan | None = None
         reports: list[StageReport] = []
         kept_decisions: KeptDecisions | None = None
@@ -114,15 +105,8 @@ class StagedPlanSolver:
                 break
 
             program = PlanProgram(dataclasses.replace(self._make_stage_inputs(index), kept_decisions=kept_decisions))
-            solution = program.solve(
-                solver=solver,
-                time_limit=None if seconds_left is None else seconds_left / (len(self._stages) - index),
-                node_limit=node_limit,
-                relative_gap=relative_gap,
-                display=display,
-                gurobi_threads=gurobi_threads,
-                gurobi_presolve_with_highs=gurobi_presolve_with_highs,
-            )
+            stage_time_limit = None if seconds_left is None else seconds_left / (len(self._stages) - index)
+            solution = program.solve(dataclasses.replace(solver_settings, time_limit=stage_time_limit))
             if solution is None:
                 break
 

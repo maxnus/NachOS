@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, final
 
 from sc2nachos.extensions.planner._economy_model import EconomyModel
 from sc2nachos.extensions.planner._idle_time import IdleTimeMeasurer
-from sc2nachos.extensions.planner._milp import Solver, check_gurobi_starts
+from sc2nachos.extensions.planner._milp import Solver, SolverSettings, check_gurobi_starts
 from sc2nachos.extensions.planner._plan_inputs import PlanInputs, PlannedExpansion
 from sc2nachos.extensions.planner._reward import BASE_RESOURCE_TYPES
 from sc2nachos.extensions.planner._staged_plan_solver import StagedPlanSolver
@@ -190,7 +190,7 @@ class StatePlanner:
             stage_duration=stage_duration,
             keep_worker_split=keep_worker_split,
         )
-        return staged_plan_solver.solve(
+        solver_settings = SolverSettings(
             solver=self._solver,
             time_limit=time_limit,
             node_limit=node_limit,
@@ -199,6 +199,7 @@ class StatePlanner:
             gurobi_threads=self._gurobi_threads,
             gurobi_presolve_with_highs=self._gurobi_presolve_with_highs,
         )
+        return staged_plan_solver.solve(solver_settings)
 
     def measure_idle_time(self, plan: BuildPlan, *, until: GameTime | None = None) -> tuple[ProducerIdleTime, ...]:
         """How long the structures of `plan` stand idle before `until`, by default the plan's horizon and never later:

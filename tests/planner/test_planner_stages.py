@@ -30,6 +30,7 @@ from sc2nachos.extensions.planner import (
     TimeGrid,
     WorkerBuild,
 )
+from sc2nachos.extensions.planner._milp import SolverSettings
 from sc2nachos.extensions.planner._plan_program import PlanProgram, PlanSolution
 from sc2nachos.ids import UnitTypeId, UpgradeId
 
@@ -219,9 +220,9 @@ class TestLimits:
         limits: list[float | None] = []
         solve = PlanProgram.solve
 
-        def solve_in_a_second(program: PlanProgram, **arguments: Any) -> PlanSolution | None:
-            limits.append(arguments["time_limit"])
-            solution = solve(program, **{**arguments, "time_limit": None})
+        def solve_in_a_second(program: PlanProgram, solver_settings: SolverSettings) -> PlanSolution | None:
+            limits.append(solver_settings.time_limit)
+            solution = solve(program, dataclasses.replace(solver_settings, time_limit=None))
             assert solution is not None
             (stage_report,) = solution.plan.solve_report.stages
             report = SolveReport(stages=(dataclasses.replace(stage_report, seconds=1.0),), stage_count=1)
@@ -255,9 +256,9 @@ class TestLimits:
         solve = PlanProgram.solve
         solved: list[PlanProgram] = []
 
-        def solve_the_first_alone(program: PlanProgram, **arguments: Any) -> PlanSolution | None:
+        def solve_the_first_alone(program: PlanProgram, solver_settings: SolverSettings) -> PlanSolution | None:
             solved.append(program)
-            return solve(program, **arguments) if len(solved) == 1 else None
+            return solve(program, solver_settings) if len(solved) == 1 else None
 
         monkeypatch.setattr(PlanProgram, "solve", solve_the_first_alone)
         warnings: list[str] = []

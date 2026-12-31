@@ -10,7 +10,7 @@ from gurobipy import GRB
 from planner_support import GAME_DATA, make_best_plan, make_game_start_state
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import Reward, Solver, StatePlanner
-from sc2nachos.extensions.planner._milp import LinearProgram, RowExpression
+from sc2nachos.extensions.planner._milp import LinearProgram, RowExpression, SolverSettings
 from sc2nachos.extensions.planner._milp._highs_presolve import HighsPresolve, PresolveOutcome
 from sc2nachos.extensions.planner._milp._matrix_form import MatrixForm, SolverResult
 from sc2nachos.ids import UnitTypeId, UpgradeId
@@ -133,7 +133,7 @@ class TestSolvers:
     def test_gurobi_solves_a_program_presolve_leaves_whole_to_what_highs_finds(self) -> None:
         program, worth = _dense_program(1900)
         solutions = [
-            program.maximize(worth, solver=solver, time_limit=None, node_limit=None, relative_gap=1e-6)
+            program.maximize(worth, SolverSettings(solver=solver, time_limit=None, node_limit=None, relative_gap=1e-6))
             for solver in Solver
         ]
 
@@ -256,8 +256,12 @@ class TestSolvers:
             pytest.skip("Gurobi's license here is not size-limited")
         program, worth = _dense_program(2100)
 
-        by_highs = program.maximize(worth, solver=Solver.HIGHS, time_limit=None, node_limit=None, relative_gap=1e-6)
-        refused = program.maximize(worth, solver=Solver.GUROBI, time_limit=None, node_limit=None, relative_gap=1e-6)
+        by_highs = program.maximize(
+            worth, SolverSettings(solver=Solver.HIGHS, time_limit=None, node_limit=None, relative_gap=1e-6)
+        )
+        refused = program.maximize(
+            worth, SolverSettings(solver=Solver.GUROBI, time_limit=None, node_limit=None, relative_gap=1e-6)
+        )
 
         assert refused.solver is Solver.HIGHS
         assert refused.objective == pytest.approx(by_highs.objective)
@@ -294,7 +298,9 @@ class TestSolvers:
 
         monkeypatch.setattr(MatrixForm, "maximize_with_gurobi", refuse_late)
         program, worth = _dense_program(10)
-        solution = program.maximize(worth, solver=Solver.GUROBI, time_limit=0.01, node_limit=None, relative_gap=1e-4)
+        solution = program.maximize(
+            worth, SolverSettings(solver=Solver.GUROBI, time_limit=0.01, node_limit=None, relative_gap=1e-4)
+        )
 
         assert solution.values is None
         assert solution.solver is Solver.HIGHS
