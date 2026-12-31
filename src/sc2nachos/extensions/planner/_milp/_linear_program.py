@@ -22,6 +22,7 @@ from sc2nachos.extensions.planner._milp._matrix_form import (
     SolverResult,
 )
 from sc2nachos.extensions.planner._milp._solver import ProgramSize, Solver
+from sc2nachos.extensions.planner._milp._solver_settings import SolverSettings
 
 
 @final
@@ -207,35 +208,21 @@ class LinearProgram:
             np.broadcast_to(np.asarray(upper, dtype=float), (expression.row_count,)) - expression.constant
         )
 
-    def maximize(
-        self,
-        objective: RowExpression,
-        *,
-        solver: Solver = Solver.HIGHS,
-        time_limit: float | None,
-        node_limit: int | None,
-        relative_gap: float,
-        display: bool = False,
-        gurobi_threads: int = 1,
-        gurobi_presolve_with_highs: bool = True,
-    ) -> SolverResult:
-        """Solve for the greatest `objective`, a single row, with `solver`, HiGHS by default, within `time_limit`
-        seconds of wall-clock time and `node_limit` nodes of branching, each unlimited if `None`. The solver stops once
-        it has proven its values within `relative_gap` of the best, relative to the objective, and prints its log of
-        the solve with `display`. Gurobi solves on `gurobi_threads` threads, and with `gurobi_presolve_with_highs`
-        what HiGHS's presolve leaves of the program. A program Gurobi refuses, as one larger than its license allows,
-        HiGHS solves within what is left of `time_limit`."""
+    def maximize(self, objective: RowExpression, solver_settings: SolverSettings) -> SolverResult:
+        """Solve for the greatest `objective`, a single row, with `solver_settings`. A program Gurobi refuses, as
+        one larger than its license allows, HiGHS solves within what is left of the time limit."""
+        time_limit = solver_settings.time_limit
         form = self.to_matrix_form(objective)
         started = time.perf_counter()
-        match solver:
+        match solver_settings.solver:
             case Solver.GUROBI:
                 result = form.maximize_with_gurobi(
                     time_limit=time_limit,
-                    node_limit=node_limit,
-                    relative_gap=relative_gap,
-                    presolve_with_highs=gurobi_presolve_with_highs,
-                    threads=gurobi_threads,
-                    display=display,
+                    node_limit=solver_settings.node_limit,
+                    relative_gap=solver_settings.relative_gap,
+                    presolve_with_highs=solver_settings.gurobi_presolve_with_highs,
+                    threads=solver_settings.gurobi_threads,
+                    display=solver_settings.display,
                 )
                 if result is not None:
                     return result
@@ -244,14 +231,17 @@ class LinearProgram:
             case Solver.HIGHS:
                 pass
             case _:
-                assert_never(solver)
-        remaining = None if time_limit is None else time_limit - (time.perf_counter() - started)
-        if remaining is not None and remaining <= 0:
+                assert_never(solver_settings.solver)
+        seconds_left = None if time_limit is None else time_limit - (time.perf_counter() - started)
+        if seconds_left is not None and seconds_left <= 0:
             message = "the time limit was reached before HiGHS could start"
             return SolverResult.not_found(seconds=time.perf_counter() - started, message=message, solver=Solver.HIGHS)
 
         result = form.maximize_with_highs(
-            time_limit=remaining, node_limit=node_limit, relative_gap=relative_gap, display=display
+            time_limit=seconds_left,
+            node_limit=solver_settings.node_limit,
+            relative_gap=solver_settings.relative_gap,
+            display=solver_settings.display,
         )
         return dataclasses.replace(result, seconds=time.perf_counter() - started)
 

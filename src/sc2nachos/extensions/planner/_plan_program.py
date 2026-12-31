@@ -25,7 +25,7 @@ from sc2nachos.gamedata import Resources
 
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._kept_decisions import KeptDecisions
-    from sc2nachos.extensions.planner._milp import FloatArray, LinearProgram, Solver
+    from sc2nachos.extensions.planner._milp import FloatArray, LinearProgram, SolverSettings
     from sc2nachos.extensions.planner._plan_inputs import PlanInputs
 
 
@@ -73,31 +73,9 @@ class PlanProgram:
         """The program, to count its variables and rows."""
         return self._variables.program
 
-    def solve(
-        self,
-        *,
-        solver: Solver,
-        time_limit: float | None,
-        node_limit: int | None,
-        relative_gap: float,
-        display: bool = False,
-        gurobi_threads: int = 1,
-        gurobi_presolve_with_highs: bool = True,
-    ) -> PlanSolution | None:
-        """The best plan `solver` finds within `time_limit` seconds and `node_limit` nodes, proven within
-        `relative_gap` of the best where it gets that far, or `None` if it finds none. With `display` the solver prints
-        its log; Gurobi solves on `gurobi_threads` threads, and with `gurobi_presolve_with_highs` what HiGHS's presolve
-        leaves of the program."""
-        solver_result = self._variables.program.maximize(
-            self._objective,
-            solver=solver,
-            time_limit=time_limit,
-            node_limit=node_limit,
-            relative_gap=relative_gap,
-            display=display,
-            gurobi_threads=gurobi_threads,
-            gurobi_presolve_with_highs=gurobi_presolve_with_highs,
-        )
+    def solve(self, solver_settings: SolverSettings) -> PlanSolution | None:
+        """The best plan found with `solver_settings`, or `None` if the solver finds none within its limits."""
+        solver_result = self._variables.program.maximize(self._objective, solver_settings)
         if solver_result.values is None:
             return None
 

@@ -21,6 +21,7 @@ from planner_support import (
 from sc2nachos import AbilityId, Api, GameTime, UnitType
 from sc2nachos.events import TurnEvent
 from sc2nachos.extensions.planner import BuildPlan, EconomyModel, PlannedExpansion, Planner, Reward, Solver
+from sc2nachos.extensions.planner._milp import SolverSettings
 from sc2nachos.extensions.planner._milp._matrix_form import MatrixForm, SolverResult
 from sc2nachos.extensions.planner._plan_program import PlanProgram
 from sc2nachos.extensions.planner._planner_state_reader import PlannerStateReader
@@ -109,15 +110,7 @@ class TestPlanner:
         api = Api(extensions=Planner)
         plans: list[BuildPlan | None] = []
 
-        def find_no_plan(
-            _: PlanProgram,
-            *,
-            solver: Solver,
-            time_limit: float | None,
-            node_limit: int | None,
-            relative_gap: float,
-            **_solver_arguments: object,
-        ) -> None:
+        def find_no_plan(*_: object) -> None:
             return None
 
         @api.on(TurnEvent)
@@ -207,16 +200,8 @@ class TestPlanner:
         api = Api(extensions=Planner)
         gaps: list[float] = []
 
-        def note_the_gap(
-            _: PlanProgram,
-            *,
-            solver: Solver,
-            time_limit: float | None,
-            node_limit: int | None,
-            relative_gap: float,
-            **_solver_arguments: object,
-        ) -> None:
-            gaps.append(relative_gap)
+        def note_the_gap(_: PlanProgram, solver_settings: SolverSettings) -> None:
+            gaps.append(solver_settings.relative_gap)
 
         monkeypatch.setattr(PlanProgram, "solve", note_the_gap)
 

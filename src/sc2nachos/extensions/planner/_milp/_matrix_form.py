@@ -227,13 +227,13 @@ class MatrixForm:
             message = f"HiGHS's presolve ended {presolve.outcome.value}"
             return SolverResult.not_found(seconds=time.perf_counter() - started, message=message, solver=Solver.GUROBI)
 
-        remaining = None if time_limit is None else time_limit - (time.perf_counter() - started)
-        if remaining is not None and remaining <= 0:
+        seconds_left = None if time_limit is None else time_limit - (time.perf_counter() - started)
+        if seconds_left is not None and seconds_left <= 0:
             message = "the time limit was reached in HiGHS's presolve"
             return SolverResult.not_found(seconds=time.perf_counter() - started, message=message, solver=Solver.GUROBI)
 
         result = presolve.presolved_matrix_form.maximize_with_gurobi(
-            time_limit=remaining,
+            time_limit=seconds_left,
             node_limit=node_limit,
             relative_gap=relative_gap,
             presolve_with_highs=False,
