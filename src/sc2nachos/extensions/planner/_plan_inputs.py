@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, final
 
 if TYPE_CHECKING:
     from sc2nachos.extensions.planner._economy_model import EconomyModel
+    from sc2nachos.extensions.planner._kept_decisions import KeptDecisions
     from sc2nachos.extensions.planner._planner_state import PlannerState
     from sc2nachos.extensions.planner._reward import Reward
     from sc2nachos.extensions.planner._terran_model import ProductionItem, TerranModel
@@ -93,6 +94,9 @@ class PlanInputs:
     what needs it starts in the fraction that the fractions done of them allow."""
     spendable_income_fraction: float
     """The fraction of an interval's income that pays for what starts in it, beside the stock at its start."""
+    kept_decisions: KeptDecisions | None = None
+    """What the plan holds of the stage solved before it, in the first intervals of `edge_seconds`, or `None` for a
+    first stage and a plan solved in one."""
 
     @property
     def mineral_fields_coming(self) -> int:

@@ -176,6 +176,9 @@ As of 2026-12-27:
     half to none; how many cores a ladder game gives is not known.
 - **A plan's structures are measured for how long they stand idle** (#297, the owner's idea, 2026-12-30;
   `planner-plan.md`, Open 29).
+- **A plan may be solved in stages**, each on a grid that starts over where the last one ends (the owner's idea,
+  2026-12-30; `planner-plan.md`, Open 31). Next, once released: AvocaDOS's opening plan in four stages, compared with
+  the plan of today in games.
 - **A reward term may count the mineral fields and geysers at the bot's bases** (the owner, 2026-12-31;
   `planner-plan.md`, Open 30). AvocaDOS takes it with the next release. Next, to be discussed with the owner: geysers
   that run out within a plan.

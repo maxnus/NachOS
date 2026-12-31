@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 import numpy as np
@@ -14,6 +15,7 @@ from sc2nachos.extensions.planner._build_plan import (
     PlanItem,
     PlanMoment,
     SolveReport,
+    StageReport,
 )
 from sc2nachos.extensions.planner._mule_income import MuleIncome
 from sc2nachos.extensions.planner._plan_constraints import PlanConstraints
@@ -22,8 +24,20 @@ from sc2nachos.extensions.planner._plan_variables import PlanVariables
 from sc2nachos.gamedata import Resources
 
 if TYPE_CHECKING:
+    from sc2nachos.extensions.planner._kept_decisions import KeptDecisions
     from sc2nachos.extensions.planner._milp import FloatArray, LinearProgram, Solver
     from sc2nachos.extensions.planner._plan_inputs import PlanInputs
+
+
+@final
+@dataclass(frozen=True, slots=True, eq=False, kw_only=True)
+class PlanSolution:
+    """The plan a solver found for a program, and the values it is read from."""
+
+    plan: BuildPlan
+    """The plan read from `values`."""
+    values: FloatArray
+    """The value of each of the program's variables."""
 
 
 @final
@@ -69,7 +83,7 @@ class PlanProgram:
         display: bool = False,
         gurobi_threads: int = 1,
         gurobi_presolve_with_highs: bool = True,
-    ) -> BuildPlan | None:
+    ) -> PlanSolution | None:
         """The best plan `solver` finds within `time_limit` seconds and `node_limit` nodes, proven within
         `relative_gap` of the best where it gets that far, or `None` if it finds none. With `display` the solver prints
         its log; Gurobi solves on `gurobi_threads` threads, and with `gurobi_presolve_with_highs` what HiGHS's presolve
@@ -90,20 +104,37 @@ class PlanProgram:
         cancellations = self._planned_cancellations(solver_result.values)
         cancel_penalties = self._variables.inputs.cancel_penalties
         penalties_paid = sum(cancel_penalties.get(cancellation.product, 0.0) for cancellation in cancellations)
-        return BuildPlan(
+        stage_report = StageReport(
+            gap=solver_result.gap,
+            is_optimal=solver_result.is_optimal,
+            seconds=solver_result.seconds,
+            solver=solver_result.solver,
+            program_size=self._variables.program.size,
+            presolved_program_size=solver_result.presolved_size,
+        )
+        plan = BuildPlan(
             time=self._variables.inputs.state.time,
             items=self._planned_items(solver_result.values),
             intervals=self._planned_intervals(solver_result.values),
             reward=solver_result.objective + penalties_paid,
-            solve_report=SolveReport(
-                gap=solver_result.gap,
-                is_optimal=solver_result.is_optimal,
-                seconds=solver_result.seconds,
-                solver=solver_result.solver,
-                program_size=self._variables.program.size,
-                presolved_program_size=solver_result.presolved_size,
-            ),
+            solve_report=SolveReport(stages=(stage_report,), stage_count=1),
             cancellations=cancellations,
+        )
+        return PlanSolution(plan=plan, values=solver_result.values)
+
+    def to_kept_decisions(
+        self, solution: PlanSolution, *, interval_count: int, keep_worker_split: bool
+    ) -> KeptDecisions:
+        """What the next stage of a plan keeps of `solution`, which this program's `solve` found, in its first
+        `interval_count` intervals, with `keep_worker_split` the division of its workers too: the best one for those
+        starts in whole numbers, so that the next stage can hold both."""
+        values = solution.values
+        if keep_worker_split:
+            rounded = self._variables.program.maximize_with_rounded_integers(self._objective, values)
+            if rounded.values is not None:
+                values = rounded.values
+        return self._variables.to_kept_decisions(
+            values, interval_count=interval_count, keep_worker_split=keep_worker_split
         )
 
     def _planned_cancellations(self, values: FloatArray) -> tuple[PlanCancellation, ...]:

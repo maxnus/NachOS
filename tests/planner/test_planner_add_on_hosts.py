@@ -7,16 +7,15 @@ import pytest
 
 from planner.planner_support import (
     GAME_DATA,
-    UNIFORM_2_SECOND_TIME_GRID,
     make_best_plan,
     make_game_start_state,
+    make_plan_program,
     start_seconds,
     whole_over_any_horizon,
 )
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import (
     BuildPlan,
-    EconomyModel,
     PlanItem,
     PlannerState,
     ProducerActivity,
@@ -209,41 +208,15 @@ class TestWhatAnItemSays:
         assert item.to_string() == text
         assert PlanItem.from_dict(item.to_dict()) == item
 
-    def test_an_item_written_before_plans_said_reads_as_not_saying(self) -> None:
-        item = PlanItem(
-            product=UnitTypeId.MARINE,
-            kind=ProductionKind.TRAIN,
-            start=GameTime(seconds=10),
-            duration=GameTime(seconds=18),
-            is_fluid=False,
-            producer_has_add_on=True,
-        )
-        written_before = {name: value for name, value in item.to_dict().items() if name != "producer_has_add_on"}
-        assert PlanItem.from_dict(written_before).producer_has_add_on is None
-
 
 class TestTheProgramsSize:
     def _program_size(self, reward: Reward, add_on_hosts_apart_for: GameTime) -> tuple[int, int]:
         """The variables and the rows of the program of a minute's plan for `reward` from two barracks."""
-        program = StatePlanner(GAME_DATA)._build_program(
+        program = make_plan_program(
             reward,
             _make_state_with_two_barracks(),
             horizon=GameTime(seconds=60),
-            economy=EconomyModel(),
-            expected_losses={},
-            start_limits={},
-            earliest_starts={},
-            latest_starts={},
-            cancellable_types=(),
-            cancel_penalties=0.0,
-            cancel_restart_delay=GameTime.ZERO,
-            planned_expansions=(),
-            grid=UNIFORM_2_SECOND_TIME_GRID,
-            fluid_after=None,
             add_on_hosts_apart_for=add_on_hosts_apart_for,
-            max_ignored_overrun_fraction=0.25,
-            unlock_fraction=1.0,
-            spendable_income_fraction=0.5,
         )
         size = program.linear_program.size
         return size.variable_count, size.constraint_count

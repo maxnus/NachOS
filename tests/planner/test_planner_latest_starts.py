@@ -5,20 +5,17 @@ from collections.abc import Callable
 import pytest
 
 from planner_support import (
-    GAME_DATA,
     make_best_plan,
     make_game_start_state,
+    make_plan_program,
     start_seconds,
     whole_over_any_horizon,
 )
 from sc2nachos import GameTime
 from sc2nachos.extensions.planner import (
-    EconomyModel,
     ProducerActivity,
     Reward,
     Solver,
-    StatePlanner,
-    TimeGrid,
     UnitCompletion,
 )
 from sc2nachos.ids import UnitTypeId, UpgradeId
@@ -169,25 +166,8 @@ class TestLatestStarts:
 
     def test_latest_starts_add_no_variable_and_no_row(self) -> None:
         def program_size(latest_starts: dict[UnitTypeId | UpgradeId, GameTime]) -> tuple[int, int, int]:
-            program = StatePlanner(GAME_DATA)._build_program(
-                _SCV_REWARD,
-                make_game_start_state(),
-                horizon=GameTime(seconds=60),
-                economy=EconomyModel(),
-                expected_losses={},
-                start_limits={},
-                earliest_starts={},
-                latest_starts=latest_starts,
-                cancellable_types=(),
-                cancel_penalties=0.0,
-                cancel_restart_delay=GameTime.ZERO,
-                planned_expansions=(),
-                grid=TimeGrid.uniform(GameTime(seconds=2)),
-                fluid_after=None,
-                add_on_hosts_apart_for=GameTime.INFINITE,
-                max_ignored_overrun_fraction=0.25,
-                unlock_fraction=1.0,
-                spendable_income_fraction=0.5,
+            program = make_plan_program(
+                _SCV_REWARD, make_game_start_state(), horizon=GameTime(seconds=60), latest_starts=latest_starts
             )
             size = program.linear_program.size
             return size.variable_count, size.integral_variable_count, size.constraint_count

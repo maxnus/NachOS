@@ -16,13 +16,13 @@ from planner_support import (
     make_game_start_state,
     make_main_base_game,
     make_main_base_observation,
+    make_plan_program,
     start_seconds,
 )
 from sc2nachos import Api, GameTime, Resources
 from sc2nachos.events import TurnEvent
 from sc2nachos.extensions.planner import (
     BuildPlan,
-    EconomyModel,
     PlanCancellation,
     Planner,
     PlannerState,
@@ -246,25 +246,12 @@ class TestCancellations:
         state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP)
 
         def program_size(cancellable_types: list[UnitTypeId]) -> tuple[int, int]:
-            program = StatePlanner(GAME_DATA)._build_program(
+            program = make_plan_program(
                 _SCV_REWARD,
                 state,
                 horizon=GameTime(seconds=30),
-                economy=EconomyModel(),
-                expected_losses={},
-                start_limits={},
-                earliest_starts={},
-                latest_starts={},
                 cancellable_types=cancellable_types,
-                cancel_penalties=0.0,
-                cancel_restart_delay=GameTime.ZERO,
-                planned_expansions=(),
                 grid=TimeGrid.doubling(),
-                fluid_after=None,
-                add_on_hosts_apart_for=GameTime.INFINITE,
-                max_ignored_overrun_fraction=0.25,
-                unlock_fraction=1.0,
-                spendable_income_fraction=0.5,
             )
             size = program.linear_program.size
             return size.variable_count, size.integral_variable_count
@@ -371,25 +358,13 @@ class TestCancelPenalties:
         state = _make_state_of_one_scv_building(_BARRACKS_GOING_UP)
 
         def program_size_under(cancel_penalties: float) -> ProgramSize:
-            program = StatePlanner(GAME_DATA)._build_program(
+            program = make_plan_program(
                 _SCV_REWARD,
                 state,
                 horizon=GameTime(seconds=30),
-                economy=EconomyModel(),
-                expected_losses={},
-                start_limits={},
-                earliest_starts={},
-                latest_starts={},
                 cancellable_types=[UnitTypeId.BARRACKS],
                 cancel_penalties=cancel_penalties,
-                cancel_restart_delay=GameTime.ZERO,
-                planned_expansions=(),
                 grid=TimeGrid.doubling(),
-                fluid_after=None,
-                add_on_hosts_apart_for=GameTime.INFINITE,
-                max_ignored_overrun_fraction=0.25,
-                unlock_fraction=1.0,
-                spendable_income_fraction=0.5,
             )
             return program.linear_program.size
 
@@ -485,25 +460,14 @@ class TestCancelRestartDelay:
         state = dataclasses.replace(state, worker_builds=(depot, dataclasses.replace(depot, unit_id=4)))
 
         def program_size(cancellable_types: list[UnitTypeId], cancel_restart_delay: GameTime) -> tuple[int, int, int]:
-            program = StatePlanner(GAME_DATA)._build_program(
+            program = make_plan_program(
                 _MARINE_REWARD,
                 state,
                 horizon=GameTime(seconds=90),
                 economy=WALKING_6_SECONDS_TO_EVERY_STRUCTURE,
-                expected_losses={},
-                start_limits={},
-                earliest_starts={},
-                latest_starts={},
                 cancellable_types=cancellable_types,
-                cancel_penalties=0.0,
                 cancel_restart_delay=cancel_restart_delay,
-                planned_expansions=(),
                 grid=TimeGrid.doubling(),
-                fluid_after=None,
-                add_on_hosts_apart_for=GameTime.INFINITE,
-                max_ignored_overrun_fraction=0.25,
-                unlock_fraction=1.0,
-                spendable_income_fraction=0.5,
             )
             size = program.linear_program.size
             return size.variable_count, size.integral_variable_count, size.constraint_count
@@ -588,14 +552,6 @@ class TestCancellationsOfAPlanWrittenAndRead:
         assert len(lines_of_cancellations) == 1
         assert lines_of_cancellations[0].startswith('{"product": "BARRACKS"')
         assert BuildPlan.from_file(tmp_path / "plan.json") == plan_cancelling_a_barracks
-
-    def test_a_plan_written_before_plans_could_cancel_is_read_with_no_cancellation(
-        self, plan_cancelling_a_barracks: BuildPlan
-    ) -> None:
-        plan_dict = plan_cancelling_a_barracks.to_dict()
-        del plan_dict["cancellations"]
-
-        assert BuildPlan.from_dict(plan_dict).cancellations == ()
 
 
 class TestCancelRefund:

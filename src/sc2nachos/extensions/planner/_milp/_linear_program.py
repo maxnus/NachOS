@@ -129,11 +129,13 @@ class LinearProgram:
         "_row_indices",
         "_row_lower_bounds",
         "_row_upper_bounds",
+        "_variable_blocks",
         "_variable_lower_bounds",
         "_variable_upper_bounds",
     )
 
     def __init__(self) -> None:
+        self._variable_blocks: list[VariableBlock] = []
         self._variable_lower_bounds: list[FloatArray] = []
         self._variable_upper_bounds: list[FloatArray] = []
         self._is_integral: list[BoolArray] = []
@@ -178,10 +180,17 @@ class LinearProgram:
         """A new block of `size` variables, each between `lower` and `upper` and integral where `integral` says, each
         one value or one a variable."""
         block = VariableBlock(self.variable_count, size)
+        self._variable_blocks.append(block)
         self._variable_lower_bounds.append(np.broadcast_to(np.asarray(lower, dtype=float), (size,)).copy())
         self._variable_upper_bounds.append(np.broadcast_to(np.asarray(upper, dtype=float), (size,)).copy())
         self._is_integral.append(np.broadcast_to(np.asarray(integral, dtype=bool), (size,)).copy())
         return block
+
+    def hold_first_variables(self, block: VariableBlock, values: FloatArray) -> None:
+        """Hold the first variables of `block` at `values`, one value a variable, for as many as there are values."""
+        index = self._variable_blocks.index(block)
+        self._variable_lower_bounds[index][: len(values)] = values
+        self._variable_upper_bounds[index][: len(values)] = values
 
     def add_constraints(
         self, expression: RowExpression, *, lower: FloatArray | float = -math.inf, upper: FloatArray | float = math.inf
@@ -245,6 +254,22 @@ class LinearProgram:
             time_limit=remaining, node_limit=node_limit, relative_gap=relative_gap, display=display
         )
         return dataclasses.replace(result, seconds=time.perf_counter() - started)
+
+    def maximize_with_rounded_integers(self, objective: RowExpression, values: FloatArray) -> SolverResult:
+        """The best values HiGHS finds with every integral variable held at the whole number nearest to its value in
+        `values`.
+
+        A solver takes a value for whole that is a rounding error off, and the others fit that value: rounded alone,
+        it may break a constraint by more than a solver allows."""
+        form = self.to_matrix_form(objective)
+        whole_values = np.rint(values)
+        with_rounded_integers = dataclasses.replace(
+            form,
+            variable_lower_bounds=np.where(form.is_integral, whole_values, form.variable_lower_bounds),
+            variable_upper_bounds=np.where(form.is_integral, whole_values, form.variable_upper_bounds),
+            is_integral=np.zeros_like(form.is_integral),
+        )
+        return with_rounded_integers.maximize_with_highs(time_limit=None, node_limit=None, relative_gap=0.0)
 
     def to_matrix_form(self, objective: RowExpression) -> MatrixForm:
         """The program as matrices, to maximize `objective`, a single row."""

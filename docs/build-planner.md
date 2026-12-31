@@ -180,6 +180,9 @@ structure trains without a tech lab, which matters to a plan that has to fit a s
 together: no item says `producer_has_add_on`, and a plan may start a reactor at a barracks that is training because
 another is free.
 
+`stage_count` and `stage_duration` have a plan solved in stages, as in
+[A long plan on short intervals](#a-long-plan-on-short-intervals) below.
+
 `Planner(api, ...)` itself takes only the solver and how it runs, each of which is also an attribute a bot may set
 later.
 
@@ -246,6 +249,50 @@ reads, and for one that names a unit type or an upgrade this NachOS does not hav
 A bot that keeps several plans in one file of its own, a plan to a map say, writes each as `plan.to_dict()`, a dict
 that `json` takes, and reads it with `BuildPlan.from_dict`.
 
+## A long plan on short intervals
+
+A plan is as exact as its intervals are short, and short intervals over many minutes make a program no solver finishes.
+So a grid widens with time, and a plan made ahead of a game is exact in its first minutes and rough after: two supply
+depots listed at once, say, where one should follow the other. `stage_count` has such a plan solved in stages, each
+with the grid's short intervals where the stage begins:
+
+```python
+opening = planner.plan(
+    reward,
+    game_start,
+    horizon=GameTime(minutes=8),
+    stage_count=4,
+    stage_duration=GameTime(minutes=1),
+    time_limit=None,
+)
+```
+
+The first stage solves the plan as ever. The second stage keeps what the first starts in its first minute, and solves
+the whole plan again, from the same state to the same horizon, on a grid that starts over at that minute, and so on. The
+plan that comes out has the grid's first intervals for each of the first four minutes, and every stage looks as far as
+the horizon.
+
+- **A stage ends on the grid**, at the first edge at or after its `stage_duration`. A stage that would start at the
+  horizon is left out.
+- **What a stage kept, no later stage changes**, though a later one sees more exactly what it leads to. So the plan is
+  the best one with those first steps, not the best of all. A `grid` that is too coarse late in the first stage, or a
+  `horizon` too short to pay for an expansion, still spoils the first minute.
+- **`fluid_after` and `add_on_hosts_apart_for` count from each stage's start**, and hold at least until the next stage
+  starts: a stage keeps only whole items. `earliest_starts`, `latest_starts` and the `horizon` are where they were.
+- **The workers stay divided as the stage before had them.** With `keep_worker_split=False` a later stage may divide
+  them anew up to its start too, which makes its program larger, and that matters to Gurobi's size-limited license.
+  What was kept stays affordable either way.
+  With the split kept, a later stage can hardly start a structure in its first seconds: the SCV that builds it walks
+  there before, 3 seconds by default and 8 to a townhall, and until the stage starts the split has that SCV mining. Of
+  25 plans of two stages over 4 minutes from a game's start, 14 were worth as much either way, to 0.02%, and the others
+  up to 0.94% less with the split kept, one with its second barracks at 48.6 s rather than 45.5 s.
+- **`time_limit` is for all the stages**, and what one leaves of its share goes to those after. The default 3 seconds
+  are short for several: what a stage cut short decided is kept by every stage after it. From a game's start on the
+  default grid, four stages with HiGHS came to a plan worth 1.7% less than with the 7 seconds they need. For a plan made
+  ahead of a game, use `None`.
+- **If a stage finds no plan**, the plan is that of the stage before, a whole one, and its `solve_report.is_optimal` is
+  `False`. `solve_report.stages` holds a `StageReport` for each stage solved, of `solve_report.stage_count`.
+
 ## Solving with Gurobi
 
 Gurobi, a commercial solver, finds plans worth the same faster than HiGHS, which comes with SciPy:
@@ -273,12 +320,12 @@ fails there and then where Gurobi cannot start, as building the planner with it 
 - **A plan Gurobi refuses** is found by HiGHS within what is left of the time limit, with a warning in the log, and
   `plan.solve_report.solver` says which solver found it. HiGHS prints its banner once, the first time it presolves.
 
-`plan.solve_report` also holds how long the solve took, in `seconds`, and how large the plan's program is as the
-planner wrote it, in `program_size`: its `variable_count`, its `integral_variable_count`, the variables that must be
-whole numbers, and its `constraint_count`. For a plan Gurobi found on what HiGHS's presolve left,
-`presolved_program_size` is the size of that, which is what Gurobi's license counts; for a plan HiGHS found it is
-`None`. A bot that logs `program_size.to_string()` with each plan can tell a slow solve of a large program from a slow
-machine.
+`plan.solve_report` also holds how long the solve took, in `seconds`, and in `stages` a `StageReport` for each stage,
+one for a plan solved in one. A `StageReport` says how large the stage's program is as the planner wrote it, in
+`program_size`: its `variable_count`, its `integral_variable_count`, the variables that must be whole numbers, and its
+`constraint_count`. For a stage Gurobi solved on what HiGHS's presolve left, `presolved_program_size` is the size of
+that, which is what Gurobi's license counts; for one HiGHS solved it is `None`. A bot that logs
+`program_size.to_string()` with each plan can tell a slow solve of a large program from a slow machine.
 
 ## How far a plan was off
 
