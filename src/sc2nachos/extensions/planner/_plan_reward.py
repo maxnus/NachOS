@@ -9,23 +9,26 @@ from typing import TYPE_CHECKING, final
 import numpy as np
 
 from sc2nachos.extensions.planner._milp import FloatArray, RowExpression
+from sc2nachos.extensions.planner._reward import BASE_RESOURCE_TYPES
+from sc2nachos.ids import UnitTypeId
 from sc2nachos.state import Supply
 
 if TYPE_CHECKING:
+    from sc2nachos.extensions.planner._base_resources import BaseResources
     from sc2nachos.extensions.planner._plan_variables import PlanVariables
     from sc2nachos.extensions.planner._reward import RewardTerm
-    from sc2nachos.ids import UnitTypeId
 
 
 @final
 class PlanReward:
     """The reward of one plan's program, that of `variables`: what they are worth, which the solver makes the most
-    of."""
+    of. `base_resources` are the mineral fields and the geysers at the bot's bases, for the terms that count them."""
 
-    __slots__ = ("_variables",)
+    __slots__ = ("_base_resources", "_variables")
 
-    def __init__(self, variables: PlanVariables) -> None:
+    def __init__(self, variables: PlanVariables, base_resources: BaseResources) -> None:
         self._variables = variables
+        self._base_resources = base_resources
 
     def build_expression(self) -> RowExpression:
         """The reward of the plan, one row for the solver to make the most of: each interval's worth, discounted, and
@@ -90,7 +93,7 @@ class PlanReward:
                 for time, is_counted_at_time in zip(interval_end_times, is_counted, strict=True)
             ]
         )
-        counts = [self._count_alive_of_group(group) for group in term.groups]
+        counts = [self._count_group(group) for group in term.groups]
         requirements_met = self._build_requirement_met_expressions(term)
         segments = term.weights.segments_over_every_count()
         if len(counts) == 1 and len(segments) == 1 and not requirements_met:
@@ -168,26 +171,42 @@ class PlanReward:
         variables.program.add_constraints(more_than_alive, upper=0.0)
         return whether_alive
 
-    def _count_alive_of_group(self, group: Mapping[UnitTypeId, float]) -> RowExpression:
-        """How many units `group` counts alive at each interval's end, each for what the group says."""
+    def _count_group(self, group: Mapping[UnitTypeId, float]) -> RowExpression:
+        """How many `group` counts at each interval's end, of units alive and of mineral fields and geysers at the bot's
+        bases, each for what the group says."""
         variables = self._variables
         model = variables.inputs.model
         count = RowExpression(variables.interval_count)
         for unit_type, counts_for in group.items():
-            count.add_expression(variables.count_alive(model.unit_type_counted_as(unit_type), at_end=True), counts_for)
+            if unit_type in BASE_RESOURCE_TYPES:
+                count_of_type = self._base_resources.count_at_ends(unit_type)
+            else:
+                count_of_type = variables.count_alive(model.unit_type_counted_as(unit_type), at_end=True)
+            count.add_expression(count_of_type, counts_for)
         return count
 
     def _highest_count_of_term(self, term: RewardTerm) -> float:
         """The highest count `term` can come to, the smallest of its groups': of each type a group counts for more than
-        nothing, as many as the supply limit, or as the state has if those are more."""
-        variables = self._variables
-        model = variables.inputs.model
-        units = variables.inputs.state.units
+        nothing, as many as the supply limit, or as the state has if those are more, and every mineral field and
+        geyser."""
         return min(
             sum(
-                counts_for * max(Supply.LIMIT, units.get(model.unit_type_counted_as(unit_type), 0))
+                counts_for * self._highest_count_of_unit_type(unit_type)
                 for unit_type, counts_for in group.items()
                 if counts_for > 0
             )
             for group in term.groups
         )
+
+    def _highest_count_of_unit_type(self, unit_type: UnitTypeId) -> float:
+        """The most units of `unit_type` the plan can have: the supply limit, or what the state has if that is more. Of
+        mineral fields and of geysers, the state's and all that may come."""
+        inputs = self._variables.inputs
+        state = inputs.state
+        if unit_type is UnitTypeId.MINERAL_FIELD:
+            return state.mineral_fields + inputs.mineral_fields_coming
+
+        if unit_type is UnitTypeId.VESPENE_GEYSER:
+            return state.geysers + inputs.geysers_coming
+
+        return max(Supply.LIMIT, state.units.get(inputs.model.unit_type_counted_as(unit_type), 0))

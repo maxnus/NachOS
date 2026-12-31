@@ -98,6 +98,18 @@ class PlanInputs:
     """What the plan holds of the stage solved before it, in the first intervals of `edge_seconds`, or `None` for a
     first stage and a plan solved in one."""
 
+    @property
+    def mineral_fields_coming(self) -> int:
+        """The mineral fields that the townhalls going up and all the `planned_expansions` bring."""
+        going_up = sum(build.mineral_fields_added for build in self.state.worker_builds)
+        return going_up + sum(expansion.mineral_fields for expansion in self.planned_expansions)
+
+    @property
+    def geysers_coming(self) -> int:
+        """The geysers that the townhalls going up and all the `planned_expansions` bring."""
+        going_up = sum(build.geysers_added for build in self.state.worker_builds)
+        return going_up + sum(expansion.geysers for expansion in self.planned_expansions)
+
     def __post_init__(self) -> None:
         self._validate()
 

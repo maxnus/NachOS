@@ -58,12 +58,17 @@ api = Api(extensions=Extensions)
 
 # The army worth more as the game goes on: twice as much from 12:00 as up to 5:00, as a `time_factor` of its terms.
 ARMY_WORTH_RISING = TimeCurve([(GameTime(minutes=5), 1.0), (GameTime(minutes=12), 2.0)])
-# What each unit is worth a second it is alive, and each upgrade a second it is done. SCVs up to three bases' worth, for
-# which the plans take command centers. Marines and marauders without end, and as much again in a mix of three marines
-# to a marauder up to 45 marines, so that a plan makes both; and each more once Stimpack is done, a marauder for two.
-REWARD = Reward.from_unit_weights(
-    {UnitTypeId.SCV: WeightCurve.constant(1.0, end_count=66)},
+# What each unit is worth a second it is alive, and each upgrade a second it is done. SCVs up to three bases' worth, and
+# no more than two for each mineral field and three for each geyser at the bot's bases, so that the plans take command
+# centers, also once the fields of the first bases run out. Marines and marauders without end, and as much again in a
+# mix of three marines to a marauder up to 45 marines, so that a plan makes both; and each more once Stimpack is done, a
+# marauder for two.
+REWARD = Reward(
     terms=[
+        RewardTerm.from_units(
+            [{UnitTypeId.SCV: 1}, {UnitTypeId.MINERAL_FIELD: 2, UnitTypeId.VESPENE_GEYSER: 3}],
+            WeightCurve.constant(1.0, end_count=66),
+        ),
         RewardTerm.from_units(UnitTypeId.MARINE, 0.5, time_factor=ARMY_WORTH_RISING),
         RewardTerm.from_units(UnitTypeId.MARAUDER, 1.1, time_factor=ARMY_WORTH_RISING),
         RewardTerm.from_units(
