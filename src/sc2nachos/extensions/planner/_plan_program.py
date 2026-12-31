@@ -121,9 +121,15 @@ class PlanProgram:
         self, solution: PlanSolution, *, interval_count: int, keep_worker_split: bool
     ) -> KeptDecisions:
         """What the next stage of a plan keeps of `solution`, which this program's `solve` found, in its first
-        `interval_count` intervals, with `keep_worker_split` the division of its workers too."""
+        `interval_count` intervals, with `keep_worker_split` the division of its workers too: the best one for those
+        starts in whole numbers, so that the next stage can hold both."""
+        values = solution.values
+        if keep_worker_split:
+            settled_values = self._variables.program.settle_whole_values(self._objective, values)
+            if settled_values is not None:
+                values = settled_values
         return self._variables.to_kept_decisions(
-            solution.values, interval_count=interval_count, keep_worker_split=keep_worker_split
+            values, interval_count=interval_count, keep_worker_split=keep_worker_split
         )
 
     def _planned_cancellations(self, values: FloatArray) -> tuple[PlanCancellation, ...]:

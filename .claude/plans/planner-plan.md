@@ -1373,6 +1373,10 @@ file as it was at `807304c`.
       kept stays affordable, since every stage holds the bank above nothing over the whole plan.
     - A stage before the last is whole, and tells hosts with an add-on apart, at least until the next one starts: a
       start kept in fractions, or a marine kept without its host, would leave the next stage nothing to hold.
+    - What a stage keeps is settled first: its whole numbers rounded, and the workers' division solved again for
+      them, an LP of hundredths of a second. A solver takes 2.9999998 for whole, and the workers it leaves fit that,
+      so with both held as they were, 1 of 87 plans in stages from made-up states had a stage with no plan, its
+      constraints 1e-6 short. Settled, none of 118 has.
     - Moving the horizon out with each stage was tried and left out: no gain from 8:00, and worse from 6:04, whose
       first stage sees too little to open as the longer plan does. It can come as an argument later.
     - On AvocaDOS's opening plan to 8:00, with intervals of 3 s to 1:01, 6 to 2:01, 12 to 3:02 and 24 after, and

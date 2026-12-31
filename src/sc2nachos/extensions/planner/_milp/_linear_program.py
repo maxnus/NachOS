@@ -255,6 +255,22 @@ class LinearProgram:
         )
         return dataclasses.replace(result, seconds=time.perf_counter() - started)
 
+    def settle_whole_values(self, objective: RowExpression, values: FloatArray) -> FloatArray | None:
+        """The best values with every integral variable at the whole number nearest to its value in `values`, or
+        `None` if there are none.
+
+        A solver takes a value for whole that is a rounding error off, and the others fit that value: rounded alone,
+        it may break a constraint by more than a solver allows."""
+        form = self.to_matrix_form(objective)
+        whole_values = np.rint(values)
+        settled = dataclasses.replace(
+            form,
+            variable_lower_bounds=np.where(form.is_integral, whole_values, form.variable_lower_bounds),
+            variable_upper_bounds=np.where(form.is_integral, whole_values, form.variable_upper_bounds),
+            is_integral=np.zeros_like(form.is_integral),
+        )
+        return settled.maximize_with_highs(time_limit=None, node_limit=None, relative_gap=0.0).values
+
     def to_matrix_form(self, objective: RowExpression) -> MatrixForm:
         """The program as matrices, to maximize `objective`, a single row."""
         size = self.variable_count

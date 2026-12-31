@@ -13,22 +13,24 @@ from planner_support import (
     make_main_base_game,
     whole_over_any_horizon,
 )
-from sc2nachos import Api, GameTime
+from sc2nachos import Api, GameTime, Resources
 from sc2nachos.events import TurnEvent
 from sc2nachos.extensions.planner import (
     BuildPlan,
     GridSegment,
     PlanItem,
+    PlannedExpansion,
     Planner,
     PlannerState,
     ProductionKind,
     Reward,
+    Solver,
     StatePlanner,
     TimeGrid,
     WorkerBuild,
 )
 from sc2nachos.extensions.planner._plan_program import PlanProgram, PlanSolution
-from sc2nachos.ids import UnitTypeId
+from sc2nachos.ids import UnitTypeId, UpgradeId
 
 # Intervals of 4 seconds for 16, then of 8.
 _GRID = TimeGrid(
@@ -296,3 +298,38 @@ def test_the_planner_of_a_game_plans_in_stages() -> None:
     api.play(make_main_base_game().joined())
 
     assert _edge_seconds(plans[0]) == pytest.approx([0, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48, 56, 64], abs=0.1)
+
+
+def test_a_start_a_rounding_error_off_whole_does_not_stop_the_next_stage() -> None:
+    """Gurobi leaves starts of the first stage's plan 2e-7 off whole here, and the workers fit those: held as they are
+    beside the starts in whole numbers, they would leave the second stage no plan."""
+    state = PlannerState(
+        time=GameTime(steps=3562),
+        resources=Resources(277, 176),
+        supply_used=37,
+        supply_cap=38,
+        units={UnitTypeId.SCV: 37, UnitTypeId.COMMAND_CENTER: 2, UnitTypeId.SUPPLY_DEPOT: 1, UnitTypeId.BARRACKS: 2},
+        idle_workers=3,
+        mineral_fields=16,
+        free_geysers=4,
+    )
+    reward = Reward.from_unit_weights(
+        {UnitTypeId.MARINE: 1.0, UnitTypeId.MARAUDER: 1.5, UnitTypeId.SCV: 0.1},
+        upgrade_weights={UpgradeId.STIMPACK: 30.0},
+        half_life=None,
+    )
+
+    plan = StatePlanner(GAME_DATA, solver=Solver.GUROBI).plan(
+        reward,
+        state,
+        horizon=GameTime(minutes=4),
+        planned_expansions=[PlannedExpansion(mineral_fields=8, geysers=2)],
+        stage_count=2,
+        stage_duration=GameTime(seconds=30),
+        time_limit=None,
+        node_limit=NODE_LIMIT,
+        relative_gap=1e-3,
+    )
+
+    assert plan is not None
+    assert plan.solve_report.is_optimal

@@ -50,6 +50,31 @@ def _gurobis_license_is_size_limited() -> bool:
     return False
 
 
+class TestSettledWholeValues:
+    """A whole number and a fraction beside it, at most 3 together, the fraction worth more and at most 1.5."""
+
+    @staticmethod
+    def _settle(values: list[float], *, fraction_at_least: float = 0.0) -> list[float] | None:
+        program = LinearProgram()
+        whole = program.add_variables(1, upper=5.0, integral=True)
+        fraction = program.add_variables(1, lower=fraction_at_least, upper=1.5)
+        together = RowExpression(1)
+        together.add_coefficients(whole, 1.0)
+        together.add_coefficients(fraction, 1.0)
+        program.add_constraints(together, upper=3.0)
+        worth = RowExpression(1)
+        worth.add_coefficients(whole, 1.0)
+        worth.add_coefficients(fraction, 2.0)
+        settled = program.settle_whole_values(worth, np.array(values))
+        return None if settled is None else settled.tolist()
+
+    def test_the_others_fit_the_whole_number_nearest(self) -> None:
+        assert self._settle([1.999999, 1.000001]) == pytest.approx([2.0, 1.0], abs=1e-9)
+
+    def test_there_are_none_where_nothing_fits_it(self) -> None:
+        assert self._settle([2.6, 0.4], fraction_at_least=0.4) is None
+
+
 class TestRowExpression:
     def test_its_weighted_sum_is_a_row_to_each_row_of_weights(self) -> None:
         """Rows of x + 1 and 2y + 3, weighted 1 and 1, then 0 and 2: x + 2y + 4 and 4y + 6, at x = 5 and y = 7."""
