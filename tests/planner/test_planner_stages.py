@@ -86,7 +86,7 @@ def _plan_in_stages(
 
 
 def _edge_seconds(plan: BuildPlan) -> list[float]:
-    """The seconds after the plan's start of each edge of its intervals, to a hundredth."""
+    """The seconds after the plan's start of each edge of its intervals, to a tenth."""
     return [0.0, *(round((interval.end.time - plan.time).seconds, 1) for interval in plan.intervals)]
 
 
