@@ -21,7 +21,8 @@ class SolverSettings:
     node_limit: int | None
     """The most nodes of branching, unlimited if `None`."""
     relative_gap: float
-    """How far from the best the values found may be for the solver to stop, as a fraction of the objective."""
+    """How far from the best the solver may stop, once it has proven its values that close, as a fraction of the
+    objective."""
     display: bool
     """Whether the solver prints its log of the solve."""
     gurobi_threads: int
