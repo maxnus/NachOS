@@ -11,13 +11,13 @@ from typing import Final, Self, final
 
 from sc2nachos.gametime import GameTime
 from sc2nachos.ids import UnitTypeId, UpgradeId
+from sc2nachos.units import UnitType
 
 _DEFAULT_HALF_LIFE: Final = GameTime(minutes=3)
 _DEFAULT_RESOURCE_WEIGHT: Final = 1e-4
 
 BASE_RESOURCE_TYPES: Final = frozenset({UnitTypeId.MINERAL_FIELD, UnitTypeId.VESPENE_GEYSER})
-"""The types a term's group counts what the bot's bases have by, every mineral field and every geyser, whatever its
-kind."""
+"""The unit types that stand for every mineral field and every geyser at the bot's bases in a term's group."""
 
 
 @final
@@ -122,13 +122,17 @@ class RewardTerm:
     With several `groups` the curve is given the smallest of their counts, so that the term is worth only what its
     scarcest group allows: units worth something in combination, as medivacs and the infantry they heal.
 
-    A group may count what the bot's bases have too, each kind of it alike. `UnitTypeId.MINERAL_FIELD` counts the
-    mineral fields: those of the state until each runs out, by its `mineral_field_contents`, and those of a new base
-    from the economy's `new_base_walk_time` after its townhall is done. `UnitTypeId.VESPENE_GEYSER` counts the geysers,
-    with a refinery or without: those of the state but for a refinery's with no vespene left, and those of a new base
-    from when its townhall is done. A plan takes no geyser to run out.
+    A group may also count the mineral fields and the geysers at the bot's bases, whatever their kind.
+
+    - `UnitTypeId.MINERAL_FIELD` counts each of the state's mineral fields until it runs out, by the state's
+      `mineral_field_contents`. A new base's count from the economy's `new_base_walk_time` after its townhall is done.
+      Where the `expansions` a plan may take have different numbers of fields, only as many of a new base's as the
+      smallest has wait for the walk, and the rest count as soon as its townhall is done.
+    - `UnitTypeId.VESPENE_GEYSER` counts the geysers, with a gas building or without, but for a gas building's with no
+      vespene left. A new base's count from when its townhall is done. A plan assumes that geysers never run out.
+
     `[{SCV: 1}, {MINERAL_FIELD: 2, VESPENE_GEYSER: 3}]` with 0.9 is 0.9 for each SCV up to 22 at a base of eight fields
-    and two geysers, so that SCVs whose fields run out are worth a new base.
+    and two geysers. As fields run out, a new base becomes worth more.
 
     A term may have `requirements`, upgrades and unit types, and is then worth nothing until all of them are met. It is
     what units are worth more with something than without, beside the term for what they are worth anyway. An upgrade
@@ -137,7 +141,8 @@ class RewardTerm:
     worth more once an armory stands.
 
     Raises `ValueError` for no group, an `end` not later than `start`, a mineral field or a geyser among the
-    requirements, or a negative weight in a term of several groups or with requirements.
+    requirements, one counted by another type than the two above, or a negative weight in a term of several groups or
+    with requirements.
     """
 
     groups: Sequence[Mapping[UnitTypeId, float]]
@@ -172,15 +177,29 @@ class RewardTerm:
             raise ValueError("a term must count a group of units at least")
         if self.end <= self.start:
             raise ValueError(f"a term must end later than it starts, not at {self.end} from {self.start}")
-        if required_resources := BASE_RESOURCE_TYPES & self.requirements:
-            names = ", ".join(sorted(resource_type.name for resource_type in required_resources))
-            raise ValueError(f"a term may count mineral fields and geysers, but not require one: {names}")
+        self._validate_base_resources()
         segments = self.weights.segments
         if any(segment.weight < 0 for segment in segments):
             if len(self.groups) > 1:
                 raise ValueError(f"a term of several groups may not hold a negative weight: {segments}")
             if self.requirements:
                 raise ValueError(f"a term with requirements may not hold a negative weight: {segments}")
+
+    def _validate_base_resources(self) -> None:
+        """Raise `ValueError` for a mineral field or a geyser required, or counted by a type that is not one of
+        `BASE_RESOURCE_TYPES`."""
+        for base_resource_type, types_of_its_kind in (
+            (UnitTypeId.MINERAL_FIELD, UnitType.AnyMineralField.type_ids),
+            (UnitTypeId.VESPENE_GEYSER, UnitType.AnyVespeneGeyser.type_ids),
+        ):
+            if required_types := self.required_unit_types & types_of_its_kind:
+                raise ValueError(
+                    f"a term may count mineral fields and geysers, but not require {min(required_types).name}"
+                )
+            if other_types := (self.unit_types & types_of_its_kind) - {base_resource_type}:
+                raise ValueError(
+                    f"a term counts {base_resource_type.name} for every kind of it, not {min(other_types).name}"
+                )
 
     @classmethod
     def from_units(

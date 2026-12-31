@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, final
 
 import numpy as np
@@ -16,26 +16,22 @@ from sc2nachos.state import Supply
 from sc2nachos.units import UnitType
 
 if TYPE_CHECKING:
+    from sc2nachos.extensions.planner._base_resources import BaseResources
     from sc2nachos.extensions.planner._mule_income import MuleIncome
-    from sc2nachos.extensions.planner._plan_inputs import PlannedExpansion
     from sc2nachos.extensions.planner._plan_variables import PlanVariables, UnitUnderWay, WorkerTier
 
 
 @final
 class PlanConstraints:
     """The constraints of one plan's program, that of `variables`: what the game's rules hold them to, and the
-    variables of `mule_income`, the scans kept."""
+    variables of `mule_income`, the scans kept. `base_resources` are the fields and the geysers its workers have."""
 
-    __slots__ = ("_mule_income", "_variables", "base_resources")
+    __slots__ = ("_base_resources", "_mule_income", "_variables")
 
-    base_resources: Mapping[UnitTypeId, RowExpression]
-    """How many of each of `BASE_RESOURCE_TYPES` the bot's bases have in each interval, once `add_to_program` has run.
-    The mineral fields are the state's until each runs out, and those of a townhall done since the plan's start once
-    workers have walked there. The geysers are those with a refinery, done or not, and those free for one."""
-
-    def __init__(self, variables: PlanVariables, mule_income: MuleIncome) -> None:
+    def __init__(self, variables: PlanVariables, mule_income: MuleIncome, base_resources: BaseResources) -> None:
         self._variables = variables
         self._mule_income = mule_income
+        self._base_resources = base_resources
 
     def add_to_program(self) -> None:
         """Add to the variables' program every constraint the game's rules hold them to: what starts is paid for,
@@ -461,12 +457,7 @@ class PlanConstraints:
         variables = self._variables
         inputs = variables.inputs
         intervals = variables.interval_count
-        fields, geysers = self._fields_and_geysers_of_planned_expansions()
-        fields.constant += variables.mineral_fields_of_the_state()
-        self.base_resources = {
-            UnitTypeId.MINERAL_FIELD: fields,
-            UnitTypeId.VESPENE_GEYSER: self._geysers_with_and_without_refinery(geysers),
-        }
+        fields, geysers = self._base_resources.fields_and_new_geysers_for_workers()
         refineries = variables.made_since_start(UnitTypeId.REFINERY)
         refineries.constant += inputs.state.gas_buildings_with_vespene
         workers_and_resources = ((variables.workers.mining, fields), (variables.workers.collecting, refineries))
@@ -495,119 +486,6 @@ class PlanConstraints:
         for index, item in enumerate(inputs.items):
             if item.upgrade is not None:
                 variables.program.add_constraints(variables.starts_over_the_plan(index), upper=1.0)
-
-    def _geysers_with_and_without_refinery(self, geysers_of_new_bases: RowExpression) -> RowExpression:
-        """The state's geysers and `geysers_of_new_bases`, with a refinery or without. A refinery the plan starts or
-        cancels changes nothing in it."""
-        geysers = RowExpression(self._variables.interval_count)
-        geysers.add_expression(geysers_of_new_bases)
-        geysers.constant += self._variables.geysers_of_the_state()
-        return geysers
-
-    def _fields_and_geysers_of_planned_expansions(self) -> tuple[RowExpression, RowExpression]:
-        """The mineral fields and the geysers that the townhalls done since the plan's start bring by each interval's
-        start. One in production that the plan keeps brings what the state says of it, from when it is done. Of those
-        the plan starts, the first done brings the first planned expansion's, and so on. A townhall's fields count only
-        from the economy's `new_base_walk_time` after it is done: of expansions that bring different fields, the fewest
-        any brings.
-
-        Expansions that all bring the same take no variable."""
-        variables = self._variables
-        intervals = variables.interval_count
-        walk = variables.inputs.economy.new_base_walk_time.seconds
-        fields = RowExpression(intervals)
-        geysers = RowExpression(intervals)
-        for unit_under_way in variables.units_under_way:
-            build = unit_under_way.worker_build
-            if build is None:
-                continue
-
-            done_after = unit_under_way.done_after_seconds
-            fields_added = build.mineral_fields_added * variables.done_by(done_after + walk, at_end=False)
-            unit_under_way.add_amount_to(fields, if_kept=fields_added)
-            geysers_added = build.geysers_added * variables.done_by(done_after, at_end=False)
-            unit_under_way.add_amount_to(geysers, if_kept=geysers_added)
-        command_center = variables.item_index_by_unit_type.get(UnitTypeId.COMMAND_CENTER)
-        if command_center is None:
-            return fields, geysers
-
-        done = variables.starts_done(command_center, at_end=False)
-        expansions = variables.inputs.planned_expansions
-        if expansions and walk > 0:
-            walked_to = variables.starts_done(command_center, at_end=False, later_by=walk)
-            still_walking = RowExpression(intervals)
-            still_walking.add_expression(done)
-            still_walking.add_expression(walked_to, -1.0)
-            fields.add_expression(still_walking, -min(expansion.mineral_fields for expansion in expansions))
-        if len(set(expansions)) <= 1:
-            if expansions:
-                fields.add_expression(done, expansions[0].mineral_fields)
-                geysers.add_expression(done, expansions[0].geysers)
-            return fields, geysers
-
-        self._take_planned_expansions_in_order(fields, geysers, done)
-        return fields, geysers
-
-    def _take_planned_expansions_in_order(
-        self, fields: RowExpression, geysers: RowExpression, done: RowExpression
-    ) -> None:
-        """Add to `fields` and `geysers` what planned expansions that bring different counts bring by each interval's
-        start. Each has a variable an interval, how much of it is taken: all of them together as many as `done`, the
-        plan's townhalls done, and each expansion no more than the one before it."""
-        variables = self._variables
-        intervals = variables.interval_count
-        expansions = variables.inputs.planned_expansions
-        each_interval = np.eye(intervals)
-        taken_in_all = RowExpression(intervals)
-        taken = [variables.program.add_variables(intervals, upper=1.0) for _ in expansions]
-        for expansion, taken_of_it in zip(expansions, taken, strict=True):
-            fields.add_coefficients(taken_of_it, each_interval * expansion.mineral_fields)
-            geysers.add_coefficients(taken_of_it, each_interval * expansion.geysers)
-            taken_in_all.add_coefficients(taken_of_it, each_interval)
-        taken_in_all.add_expression(done, -1.0)
-        variables.program.add_constraints(taken_in_all, lower=0.0, upper=0.0)
-        for position in range(1, len(expansions)):
-            self._constrain_expansion_order(
-                expansions[position],
-                taken[position],
-                expansion_before=expansions[position - 1],
-                taken_before=taken[position - 1],
-            )
-
-    def _constrain_expansion_order(
-        self,
-        expansion: PlannedExpansion,
-        taken: VariableBlock,
-        *,
-        expansion_before: PlannedExpansion,
-        taken_before: VariableBlock,
-    ) -> None:
-        """Hold `expansion`, of which `taken` is taken in each interval, no more taken than `expansion_before`, of which
-        `taken_before` is. Where it brings more fields or geysers than the one before, the solver would rather take a
-        share of each than the earlier whole: a whole variable an interval then holds that none of it is taken before
-        all of the one before."""
-        variables = self._variables
-        intervals = variables.interval_count
-        each_interval = np.eye(intervals)
-        if (
-            expansion.mineral_fields <= expansion_before.mineral_fields
-            and expansion.geysers <= expansion_before.geysers
-        ):
-            more_of_it = RowExpression(intervals)
-            more_of_it.add_coefficients(taken, each_interval)
-            more_of_it.add_coefficients(taken_before, -each_interval)
-            variables.program.add_constraints(more_of_it, upper=0.0)
-            return
-
-        is_before_whole = variables.program.add_variables(intervals, upper=1.0, integral=True)
-        any_of_it = RowExpression(intervals)
-        any_of_it.add_coefficients(taken, each_interval)
-        any_of_it.add_coefficients(is_before_whole, -each_interval)
-        variables.program.add_constraints(any_of_it, upper=0.0)
-        not_whole = RowExpression(intervals)
-        not_whole.add_coefficients(is_before_whole, each_interval)
-        not_whole.add_coefficients(taken_before, -each_interval)
-        variables.program.add_constraints(not_whole, upper=0.0)
 
     def _constrain_add_ons_and_morphs(self) -> None:
         """At most one add-on a host, those standing and those in production counted, and at most one morph a command

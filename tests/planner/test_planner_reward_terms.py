@@ -639,10 +639,11 @@ class TestRewardTermsInAPlan:
         assert start_seconds(required, UnitTypeId.MARINE) == start_seconds(without, UnitTypeId.MARINE)
 
     def test_a_term_counts_each_mineral_field_until_it_runs_out(self) -> None:
-        """Two fields for 100 seconds, of which one has 150 minerals left, which two SCVs mine in 70 seconds."""
-        minerals_mined_in_70_seconds = 70 * EconomyModel().minerals_per_full_field_second
+        """Two fields for 100 seconds, of which one is mined out in 71 seconds: it is there at the ends of the first 35
+        intervals of 2 seconds."""
+        minerals_mined_in_71_seconds = 71 * EconomyModel().minerals_per_full_field_second
         state = make_game_start_state(
-            mineral_fields=2, mineral_field_contents=(5000.0, minerals_mined_in_70_seconds), free_geysers=0
+            mineral_fields=2, mineral_field_contents=(5000.0, minerals_mined_in_71_seconds), free_geysers=0
         )
         fields = RewardTerm.from_units(UnitTypeId.MINERAL_FIELD, 1.0)
         plan = make_best_plan(
@@ -659,7 +660,8 @@ class TestRewardTermsInAPlan:
         self, requirements: tuple[UpgradeId, ...]
     ) -> None:
         """Eight fields for 30 seconds, and eight more from 15: 5 until the command center is done and 10 to walk there.
-        It is worth as much where it requires an upgrade the state has."""
+        The interval that ends at 15 counts them too, as it counts a unit done by its end. It is worth as much where it
+        requires an upgrade the state has."""
         state = make_game_start_state(
             upgrades=frozenset({UpgradeId.COMBAT_SHIELD}),
             worker_builds=(
@@ -681,7 +683,7 @@ class TestRewardTermsInAPlan:
             start_limits=START_LIMITS_OF_NO_ECONOMY_STRUCTURES,
         )
 
-        assert plan.reward == pytest.approx(8 * 30 + 8 * 15)
+        assert plan.reward == pytest.approx(8 * 30 + 8 * 16)
 
     @pytest.mark.parametrize(
         ("room_for_scvs", "command_center_starts"),
@@ -717,8 +719,9 @@ class TestRewardTermsInAPlan:
         self, requirements: tuple[UpgradeId, ...], cancellable_types: tuple[UnitTypeId, ...]
     ) -> None:
         """Three geysers for 30 seconds, one free, one with a refinery and one with a refinery going up, and two more
-        from 5, when the command center is done. A second refinery, which has no vespene left, counts for none. It is
-        worth as much where the plan may cancel the refinery going up, whose geyser would be free."""
+        from the interval that ends at 5, when the command center is done. A second refinery, which has no vespene left,
+        counts for none. It is worth as much where the plan may cancel the refinery going up, whose geyser would be
+        free."""
         state = make_game_start_state(
             units={UnitTypeId.SCV: 12, UnitTypeId.COMMAND_CENTER: 1, UnitTypeId.REFINERY: 2},
             upgrades=frozenset({UpgradeId.COMBAT_SHIELD}),
@@ -746,7 +749,7 @@ class TestRewardTermsInAPlan:
             cancellable_types=cancellable_types,
         )
 
-        assert plan.reward == pytest.approx(3 * 30 + 2 * 25)
+        assert plan.reward == pytest.approx(3 * 30 + 2 * 26)
 
     def test_a_term_counts_mineral_fields_and_geysers_together(self) -> None:
         """Room for 22 SCVs at eight fields and two geysers, two a field and three a geyser, of 30."""
@@ -758,14 +761,61 @@ class TestRewardTermsInAPlan:
 
         assert plan.reward == pytest.approx(22 * 10)
 
-    @pytest.mark.parametrize("resource_type", [UnitTypeId.MINERAL_FIELD_RICH, UnitTypeId.VESPENE_GEYSER_RICH])
-    def test_a_term_that_counts_another_type_of_mineral_field_or_geyser_raises(self, resource_type: UnitTypeId) -> None:
-        """One type names every field and one every geyser, whatever its kind, and the others name none."""
-        rich = RewardTerm.from_units(resource_type, 1.0)
-        with pytest.raises(ValueError, match=f"cannot make {resource_type.name}"):
-            make_best_plan(make_game_start_state(), Reward(terms=[rich], half_life=None), horizon_seconds=10)
+    @pytest.mark.parametrize(
+        ("resource_type", "seconds_counted"),
+        [(UnitTypeId.MINERAL_FIELD, 8 * 90 - 70 + 8 * 70), (UnitTypeId.VESPENE_GEYSER, 2 * 90 + 2 * 70)],
+        ids=["mineral fields", "geysers"],
+    )
+    def test_a_term_counts_the_fields_and_geysers_there_are_at_the_horizon_for_the_terminal_time(
+        self, resource_type: UnitTypeId, seconds_counted: float
+    ) -> None:
+        """Three intervals of 10 seconds, the last counting for 60 more. A command center done at 25, with no walk to
+        its fields, brings eight fields and two geysers, which count for those 70 seconds, as the command center does.
+        One of the eight fields the state has is mined out at 25, and counts for none of the 70."""
+        seconds_left_by_field = (1000.0,) * 7 + (25.0,)
+        minerals_per_second = EconomyModel().minerals_per_full_field_second
+        state = make_game_start_state(
+            mineral_field_contents=tuple(seconds * minerals_per_second for seconds in seconds_left_by_field),
+            worker_builds=(
+                WorkerBuild(
+                    unit_type=UnitTypeId.COMMAND_CENTER,
+                    time_left=GameTime(seconds=25),
+                    builder_walks_there=False,
+                    mineral_fields_added=8,
+                    geysers_added=2,
+                ),
+            ),
+        )
+        counted = RewardTerm.from_units(resource_type, 1.0)
+        plan = make_best_plan(
+            state,
+            Reward(terms=[counted], half_life=None, resource_weight=0.0, terminal_time=GameTime(seconds=60)),
+            horizon_seconds=30,
+            grid=TimeGrid.uniform(GameTime(seconds=10)),
+            economy=EconomyModel(new_base_walk_time=GameTime.ZERO),
+            start_limits=START_LIMITS_OF_NO_ECONOMY_STRUCTURES,
+        )
 
-    @pytest.mark.parametrize("resource_type", [UnitTypeId.MINERAL_FIELD, UnitTypeId.VESPENE_GEYSER])
+        assert plan.reward == pytest.approx(seconds_counted)
+
+    @pytest.mark.parametrize(
+        ("other_type", "resource_type"),
+        [
+            (UnitTypeId.MINERAL_FIELD_RICH, UnitTypeId.MINERAL_FIELD),
+            (UnitTypeId.VESPENE_GEYSER_RICH, UnitTypeId.VESPENE_GEYSER),
+        ],
+    )
+    def test_a_term_that_counts_another_type_of_mineral_field_or_geyser_raises(
+        self, other_type: UnitTypeId, resource_type: UnitTypeId
+    ) -> None:
+        with pytest.raises(
+            ValueError, match=f"counts {resource_type.name} for every kind of it, not {other_type.name}"
+        ):
+            RewardTerm.from_units(other_type, 1.0)
+
+    @pytest.mark.parametrize(
+        "resource_type", [UnitTypeId.MINERAL_FIELD, UnitTypeId.MINERAL_FIELD_RICH, UnitTypeId.VESPENE_GEYSER]
+    )
     def test_a_term_that_requires_a_mineral_field_or_a_geyser_raises(self, resource_type: UnitTypeId) -> None:
-        with pytest.raises(ValueError, match=f"not require one: {resource_type.name}$"):
+        with pytest.raises(ValueError, match=f"not require {resource_type.name}$"):
             RewardTerm.from_units(UnitTypeId.SCV, 1.0, requirements=[resource_type])

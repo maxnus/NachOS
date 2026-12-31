@@ -1361,16 +1361,21 @@ file as it was at `807304c`.
     values 20 SCVs to a townhall, mined out or not, so its plans put off a third base, and it tied two ladder games
     (5257347 and 5257484) mined out on two bases.
     - A term's group counts them as `UnitTypeId.MINERAL_FIELD`, which a reward refused before, so no reward means
-      anything else than it did. They are the fields the plan's workers have: the state's until each runs out, and a
-      new base's once workers have walked there. No variable and no row is new but the term's own.
+      anything else than it did: the state's until each runs out, and a new base's once workers have walked there.
     - Geysers count as `UnitTypeId.VESPENE_GEYSER` (the owner, 2026-12-31: "could we support vespene geysers in the
       same way?"): with a refinery or free, so that a refinery adds none, and a new base's from when it is done.
-    - Every kind of field and of geyser counts alike, under the one type, and a term may not require one.
+    - Every kind of field and of geyser counts alike, under the one type. A term may not require one, nor name another
+      type of them.
+    - They count at each interval's end, as units do, and the workers have those of its start (review of #301).
+      `BaseResources` counts both. Where the planned expansions differ, a reward that counts either adds the variables
+      that take them in order a second time.
     - On 24 states of those two games, SCVs worth something up to 2.5 a field in place of 20 a townhall have the next
-      base start sooner in 16 plans, as soon in 7 and later in 1, at 4:00 of a game. With two a field and three a
-      geyser it starts later than with 2.5 a field in 6 of 15 states and as soon in 9, since geysers outlast fields.
-    - Open: a plan takes no geyser to run out, for a term or for its collectors. `PlannerState` holds how many gas
-      buildings have vespene left, not how much.
+      base start sooner in 16 plans and as soon in 8. With two a field and three a geyser it starts later than with
+      2.5 a field in 11 and as soon in 13, since geysers outlast fields.
+    - The planner demo bot values SCVs so, two a field and three a geyser. Three games against the Hard computer won,
+      and three with its old reward: a third base by 5:00 to 7:00 in each, where the old one had two.
+    - Open: a plan assumes that geysers never run out, for a term and for its collectors. `PlannerState` holds how many
+      gas buildings have vespene left, not how much.
 
 ## Risks
 

@@ -94,6 +94,18 @@ class PlanInputs:
     spendable_income_fraction: float
     """The fraction of an interval's income that pays for what starts in it, beside the stock at its start."""
 
+    @property
+    def mineral_fields_coming(self) -> int:
+        """The mineral fields that the townhalls going up and all the `planned_expansions` bring."""
+        going_up = sum(build.mineral_fields_added for build in self.state.worker_builds)
+        return going_up + sum(expansion.mineral_fields for expansion in self.planned_expansions)
+
+    @property
+    def geysers_coming(self) -> int:
+        """The geysers that the townhalls going up and all the `planned_expansions` bring."""
+        going_up = sum(build.geysers_added for build in self.state.worker_builds)
+        return going_up + sum(expansion.geysers for expansion in self.planned_expansions)
+
     def __post_init__(self) -> None:
         self._validate()
 

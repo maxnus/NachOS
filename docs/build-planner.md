@@ -50,11 +50,15 @@ Later seconds count less, by the reward's `half_life`.
   together, a worth between two game times or one that changes with the time, and a worth that needs an upgrade done
   or a unit of some type alive first, as hellions worth more once an armory stands.
   `RewardTerm.from_units` builds one. Handed a list of groups of unit types, it builds a term for units worth
-  something only together, as medivacs are with the infantry they heal. A group may count the mineral fields and
-  the geysers at the bot's bases too, as `UnitTypeId.MINERAL_FIELD` and `UnitTypeId.VESPENE_GEYSER`: SCVs worth
-  something only up to two a field and three a geyser,
-  `RewardTerm.from_units([{UnitTypeId.SCV: 1}, {UnitTypeId.MINERAL_FIELD: 2, UnitTypeId.VESPENE_GEYSER: 3}], 0.9)`, are
-  worth a new base as the fields of the old ones run out. A plan takes no geyser to run out.
+  something only together, as medivacs are with the infantry they heal. A group may also count the mineral
+  fields and the geysers at the bot's bases:
+
+  ```python
+  RewardTerm.from_units([{UnitTypeId.SCV: 1}, {UnitTypeId.MINERAL_FIELD: 2, UnitTypeId.VESPENE_GEYSER: 3}], 0.9)
+  ```
+
+  This values two SCVs for each mineral field and three for each geyser. As fields run out, a new base becomes worth
+  more. A plan assumes that geysers never run out.
 - **`upgrade_weights`** are what each upgrade done is worth.
 - **`time_factor`** is a function of the game time that every second's worth is multiplied by, on top of the
   half-life, or in its place with `half_life=None`. `lambda time: 0.0 if time <= GameTime(minutes=4) else 1.0` makes

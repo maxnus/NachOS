@@ -132,6 +132,13 @@ class PlannerState:
     """How long each of this player's MULEs has left to live, the longest first: none by default. A plan counts what
     each still mines in that time."""
 
+    @property
+    def geysers(self) -> int:
+        """Its geysers, with a gas building or without: the `free_geysers`, those of the `gas_buildings_with_vespene`,
+        and those a gas building is going up on or a worker is on its way to."""
+        gas_buildings_under_way = sum(build.unit_type is UnitTypeId.REFINERY for build in self.worker_builds)
+        return self.free_geysers + self.gas_buildings_with_vespene + gas_buildings_under_way
+
     def __post_init__(self) -> None:
         self._validate()
 
