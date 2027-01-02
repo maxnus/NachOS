@@ -8,18 +8,6 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
   offered but is accepted as an order, and the game runs each unit's own: Move (3794) shows as `Move_Move` (16),
   Attack (3674) runs as `attack_Attack` (23), `BurrowDown` burrows any unit, and a general research id researches the
   next level (#23, #28; tested). NachOS reads each unit's own id as the action's (`AbilityId._REMAPPED_IDS`).
-- One action giving the general stim (3675) to marines and marauders costs each of them two stims, 20 health for a
-  marine and 40 for a marauder, where one type alone pays for one, 10 and 20. The game carries it out as the marine's
-  stim (380) and as the marauder's (253), and reports both, each naming every unit of the action; either of the two
-  stims both types. Two actions in one request, one for each type, cost each unit one stim, by the general id and by
-  each type's own, which NachOS sends. A cloak given to banshees and ghosts in one action costs each its 25 energy once
-  (#307, #308, build 75689).
-- A type's own stim does what the general one does: a move given in the same request goes on, a stim queued behind a
-  move waits for it, and a marine at 10.5 health and a marauder at 20.5 are refused, at 11 and 21 taken. Only the
-  answers to a refusal differ: `NotEnoughLife` where the general id answers `Error`, and `NotSupported` for `Error`
-  before the research (#308, build 75689).
-- A bunker given the general stim costs everyone inside two stims, marines alone too, and given either of its own,
-  `Effect_Stim_Marine_Redirect` (1683) or `Effect_Stim_Marauder_Redirect` (1684), one (#308, build 75689).
 - A liberator ordered to siege (2558) reports 2554 running, and unsieging works the same way, though `remaps_to`
   links neither pair (#23). Ordered at a point, it is a sieged liberator by the next observation, and reports 2554
   aimed at itself, not at the point, while its zone forms: 64 steps, after which it reports no order. Ordered the
@@ -380,9 +368,9 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
   - Both: a move, an attack, a patrol, a stop, a hold, a smart, a gather, a repair, a rally; every burrow and
     unburrow, lift, lowering and raising, uprooting, a tank's, an observer's and an overseer's siege, their unsiege
     and a liberator's, a viking's, a hellion's and a thor's change of mode; a cloak, a pulsar beam, a cloaking field,
-    a stim, a blink, a charge, a lunge, a hold fire, a boost, a prismatic alignment, a tactical jump; an adept's
-    shade, a swarm host's locusts, a baneling's explosion; a cancel of a morph or of a structure going up; an unload,
-    at a point or not.
+    a stim (given to two types at once, below), a blink, a charge, a lunge, a hold fire, a boost, a prismatic
+    alignment, a tactical jump; an adept's shade, a swarm host's locusts, a baneling's explosion; a cancel of a morph
+    or of a structure going up; an unload, at a point or not.
   - Not read: a baneling's attack on structures and an overlord's creep leave nothing to see; a load-all took the
     workers of one command center in one run and of both in the next, and of both flying command centers and both
     planetary fortresses; and two nydus hold one cargo between them, so which of them took or gave a passenger does not
@@ -402,6 +390,21 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
   twice counts once (tool `sweep_orders`). So is a unit that could take it but not now: one unload at a point naming a
   loaded and an empty medivac, in either order, is answered `Success` and the loaded one unloads. Naming only empty
   medivacs, one or two, it is answered `Error`, as it is for one alone (tool `sweep_orders`, `group-verdicts`).
+- One action of the general stim (3675) naming marines and marauders costs each of them two stims: a marine loses 20
+  health and a marauder 40, where a group of one type loses 10 or 20. The game runs the action twice, as the marine's
+  stim (380) and as the marauder's (253), and each run stims every unit named. An action of 380 or of 253 runs once, so
+  it costs every unit one stim, whichever its type, and each type gets its own buff. Too weak for a stim, a marine at
+  10.5 health or a marauder at 20.5, a unit is left out and loses nothing; at 11 and 21 it is stimmed. A cloak given to
+  banshees and ghosts in one action costs each its 25 energy once (#308, build 75689; tested).
+- 380, given to a marauder too, and 253 do what the general stim does besides: a move given in the same request goes on,
+  and a stim queued behind a move waits for it. Only the answers to a refusal differ: `NotEnoughLife` where the general
+  id answers `Error`, and `NotSupported` for `Error` before the research (#308, build 75689).
+- A bunker has a stim of its own for each type, `Effect_Stim_Marine_Redirect` (1683) and `Effect_Stim_Marauder_Redirect`
+  (1684), and is offered both while it holds either type. Each stims everyone inside, whichever their type, so one of
+  them costs everyone one stim, and both, or the general stim, which runs both, cost two. A bunker answers 380 and 253
+  `NotSupported`, and is left out of an action of 380 that names infantry too. Infantry answer 1683 and 1684
+  `NotSupported`, and an action of 1683 naming bunkers and infantry, in either order, is refused for the bunkers too.
+  So NachOS sends infantry 380 and bunkers 1683, in an action each (#308, build 75689; tested).
 - Units each given the same order in a command of their own, all in one request, each carry it out where there is
   room for each: three barracks given a marine trained three, charged 150; two barracks given a reactor built two,
   100/100; two command centers given the orbital both morphed, 300; two SCVs given a depot at a site each both built,

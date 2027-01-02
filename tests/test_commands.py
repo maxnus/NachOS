@@ -38,9 +38,6 @@ _MOVE = AbilityId.MOVE
 _MOVE_RUNS_AS = RawAbilityId.Move_Move
 _ATTACK = AbilityId.ATTACK
 _STIM = AbilityId.STIM
-# The ids a stim goes out under, each type's own.
-_MARINE_STIM = RawAbilityId.Effect_Stim_Marine
-_MARAUDER_STIM = RawAbilityId.Effect_Stim_Marauder
 _HOLD_FIRE = AbilityId.HOLD_FIRE_ON
 _CREEP_TUMOR = AbilityId.BUILD_CREEP_TUMOR
 # An action that goes out with the turn's commands and belongs to none of them.
@@ -633,7 +630,7 @@ class TestOneCommandAUnitATurn:
 
         sent = [command.ability_id for command in _commands(game.flush())]
 
-        assert sent == [_MARINE_STIM, _MOVE.game_id]
+        assert sent == [_STIM.game_id, _MOVE.game_id]
 
     def test_a_command_keeps_the_units_a_later_command_did_not_take(self) -> None:
         game = _Game([ActionResult.SUCCESS, ActionResult.SUCCESS])
@@ -1974,21 +1971,31 @@ class TestCommandsGivenApart:
 
     @pytest.mark.parametrize(
         "commanded_together",
-        [[[1, 2, 3, 4]], [[1], [2], [3], [4]], [[1, 3], [2, 4]]],
-        ids=["one command to all", "a command to each", "a command to each type"],
+        [[[1, 2, 3, 4]], [[1], [2], [3], [4]], [[1, 2], [3, 4]]],
+        ids=["one command to all", "a command to each", "a command to each kind"],
     )
-    def test_marines_and_marauders_stimmed_in_one_turn_go_out_in_an_action_for_each_type(
+    def test_a_bunker_stimmed_in_one_turn_with_infantry_goes_out_in_an_action_of_its_own(
         self, commanded_together: list[list[int]]
     ) -> None:
-        """The game stims every unit of an action naming both types twice (in game)."""
+        """Infantry take the marine's stim, whichever type they are, and bunkers their own. The game refuses a bunker's
+        for every unit of an action that names infantry too (in game)."""
         game = _Game([ActionResult.SUCCESS, ActionResult.NOT_ENOUGH_LIFE])
-        game.observe(0, _marine(1), _marauder(2), _marine(3), _marauder(4))
+        game.observe(
+            0,
+            _marine(1),
+            _marauder(2),
+            make_unit(3, UnitTypeId.BUNKER),
+            make_unit(4, UnitTypeId.BUNKER, at=(20.0, 20.0)),
+        )
 
         for tags in commanded_together:
             game.book.command([game.own(tag) for tag in tags], _STIM)
 
-        assert _sent(game.flush()) == [(_MARINE_STIM, [1, 3], None, False), (_MARAUDER_STIM, [2, 4], None, False)]
-        assert game.refused() == [(tag, _STIM, ActionResult.NOT_ENOUGH_LIFE) for tag in (2, 4)]
+        assert _sent(game.flush()) == [
+            (RawAbilityId.Effect_Stim_Marine, [1, 2], None, False),
+            (RawAbilityId.Effect_Stim_Marine_Redirect, [3, 4], None, False),
+        ]
+        assert game.refused() == [(tag, _STIM, ActionResult.NOT_ENOUGH_LIFE) for tag in (3, 4)]
 
     def test_transports_unloading_where_each_stands_go_out_apart(self) -> None:
         """Each is sent its unload at a point aimed at itself."""
@@ -2158,7 +2165,7 @@ class TestCommandsGivenApart:
 
         assert _sent(game.flush()) == [
             (_MOVE.game_id, [1, 2, 3], (20.0, 21.0), False),
-            (_MARINE_STIM, [4], None, False),
+            (_STIM.game_id, [4], None, False),
         ]
         assert game.refused() == [
             (1, _MOVE, ActionResult.ERROR),
@@ -2597,15 +2604,15 @@ class _AddOnBot:
 class _StimmingBot:
     """A terran bot that researches everything and makes six marines and six marauders by debug command. It stims two of
     each in one command, two of each the turn after in a command to each unit, and the last two of each the turn after
-    that in a command to each type, and keeps the health each unit had as it was stimmed."""
+    that in a command to each type."""
 
     race = Race.TERRAN
 
     def __init__(self, api: Api, _: int) -> None:
         self.api = api
         self.made = False
-        self.groups: list[Units[OwnUnit[Any]]] = []
-        self.health_before: dict[OwnUnit[Any], float] = {}
+        # The health each unit had as it was stimmed, a mapping for each turn that stimmed some.
+        self.health_before_stim: list[dict[OwnUnit[Any], float]] = []
 
     def turn(self, event: TurnEvent) -> None:
         api = self.api
@@ -2616,12 +2623,13 @@ class _StimmingBot:
             api.debug.create_units(UnitTypeId.MARINE, at=site, count=6)
             api.debug.create_units(UnitTypeId.MARAUDER, at=site, count=6)
             self.made = True
-        elif len(infantry) == 12 and len(self.groups) < 3:
-            to_stim = infantry.filter(lambda unit: unit not in self.health_before)
+        elif len(infantry) == 12 and len(self.health_before_stim) < 3:
+            stimmed = {unit for health in self.health_before_stim for unit in health}
+            to_stim = infantry.filter(lambda unit: unit not in stimmed)
             marines = to_stim.of_type(UnitTypeId.MARINE)[:2]
             marauders = to_stim.of_type(UnitTypeId.MARAUDER)[:2]
             group = Units([*marines, *marauders])
-            match len(self.groups):
+            match len(self.health_before_stim):
                 case 0:
                     group.command(_STIM)
                 case 1:
@@ -2630,8 +2638,57 @@ class _StimmingBot:
                 case _:
                     marines.command(_STIM)
                     marauders.command(_STIM)
-            self.groups.append(group)
-            self.health_before.update({unit: unit.health for unit in group})
+            self.health_before_stim.append({unit: unit.health for unit in group})
+
+
+class _BunkerStimmingBot:
+    """A terran bot that researches everything and makes three bunkers, five marines and three marauders by debug
+    command. It loads two marines into one bunker, a marauder into another and two marines and a marauder into the
+    third, and stims all three with the marine and the marauder left outside in one command."""
+
+    race = Race.TERRAN
+    passengers = ((UnitTypeId.MARINE,) * 2, (UnitTypeId.MARAUDER,), (UnitTypeId.MARINE,) * 2 + (UnitTypeId.MARAUDER,))
+
+    def __init__(self, api: Api, _: int) -> None:
+        self.api = api
+        self.made = False
+        self.bunkers: list[OwnUnit[Any]] = []
+        self.outside: list[OwnUnit[Any]] = []
+        # The health of each bunker's passengers, and of the units outside, before the stim.
+        self.health_before_stim: list[list[tuple[str, float]]] = []
+
+    def turn(self, event: TurnEvent) -> None:
+        api = self.api
+        if not self.made:
+            site = api.map.start_location.towards(api.map.playable_area.center, 14.0)
+            api.debug.give_upgrades()
+            for north in (-6.0, 0.0, 6.0):
+                api.debug.create_units(UnitTypeId.BUNKER, at=site + (0.0, north))
+            api.debug.create_units(UnitTypeId.MARINE, at=site + (5.0, 0.0), count=5)
+            api.debug.create_units(UnitTypeId.MARAUDER, at=site + (5.0, 0.0), count=3)
+            self.made = True
+        elif not self.bunkers:
+            bunkers = api.units.own.of_type(UnitTypeId.BUNKER)
+            marines = list(api.units.own.of_type(UnitTypeId.MARINE))
+            marauders = list(api.units.own.of_type(UnitTypeId.MARAUDER))
+            if (len(bunkers), len(marines), len(marauders)) == (3, 5, 3):
+                self.bunkers = list(bunkers)
+                for bunker, passengers in zip(self.bunkers, self.passengers, strict=True):
+                    for unit_type in passengers:
+                        unit = (marines if unit_type is UnitTypeId.MARINE else marauders).pop()
+                        unit.command(AbilityId.SMART, target=bunker)
+                self.outside = [*marines, *marauders]
+        elif not self.health_before_stim and all(
+            len(bunker.passengers) == len(passengers)
+            for bunker, passengers in zip(self.bunkers, self.passengers, strict=True)
+        ):
+            self.health_before_stim = self.health()
+            Units([*self.bunkers, *self.outside]).command(_STIM)
+
+    def health(self) -> list[list[tuple[str, float]]]:
+        """The type and health of each bunker's passengers, and last of the units outside, each in order."""
+        inside = [[(unit.type_id.name, unit.health) for unit in bunker.passengers] for bunker in self.bunkers]
+        return [sorted(units) for units in (*inside, [(unit.type_id.name, unit.health) for unit in self.outside])]
 
 
 class _UnloadingBotUnloadingFirst(_UnloadingBot):
@@ -2754,15 +2811,31 @@ class TestAgainstTheRealGame:
         assert bot.blocked.add_on is not None
 
     def test_marines_and_marauders_stimmed_in_one_turn_each_pay_for_one_stim(self) -> None:
-        """One action naming both types costs each of its units two stims."""
+        """One action of the general stim naming both types costs each of its units two stims."""
         bot, failures = _play_a_minute(_StimmingBot)
 
         print("refused or given up:", failures)
         assert not failures
         lost = [
-            sorted((unit.type_id.name, bot.health_before[unit] - unit.health) for unit in group) for group in bot.groups
+            sorted((unit.type_id.name, health - unit.health) for unit, health in health_before.items())
+            for health_before in bot.health_before_stim
         ]
         assert lost == [[("MARAUDER", 20.0), ("MARAUDER", 20.0), ("MARINE", 10.0), ("MARINE", 10.0)]] * 3
+
+    def test_bunkers_stimmed_with_infantry_cost_everyone_inside_and_outside_one_stim(self) -> None:
+        """A bunker given the general stim costs everyone inside two stims, and refuses the marine's. The bunkers' own
+        is refused for every unit of an action that names one outside too."""
+        bot, failures = _play_a_minute(_BunkerStimmingBot)
+
+        print("refused or given up:", failures)
+        assert not failures
+        lost = [
+            [(name, before - after) for (name, before), (_, after) in zip(was, now, strict=True)]
+            for was, now in zip(bot.health_before_stim, bot.health(), strict=True)
+        ]
+        marine = ("MARINE", 10.0)
+        marauder = ("MARAUDER", 20.0)
+        assert lost == [[marine, marine], [marauder], [marauder, marine, marine], [marauder, marine]]
 
 
 def _play_a_minute[
@@ -2776,6 +2849,7 @@ def _play_a_minute[
         _GroupTrainingBot,
         _AddOnBot,
         _StimmingBot,
+        _BunkerStimmingBot,
     )
 ](
     make_bot: type[BotT],

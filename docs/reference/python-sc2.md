@@ -144,7 +144,7 @@ with it.
   `NotSupported` (in game), so pick a larva from `api.units.own.of_type(UnitType.Larva)` and call
   `larva.train(UnitTypeId.DRONE)`. `hatchery.train(UnitTypeId.DRONE)` and `barracks.research(UpgradeId.STIMPACK)`
   raise `ValueError`, naming what does.
-- **Each unit given a command carries it out.** What every unit of a command carries out, a move, an attack, a burrow,
+- **Each unit given a command carries it out.** What every unit of a command carries out, a move, an attack, a stim,
   goes out as one action naming them all, and so do commands of it given apart to one target in a turn, where
   python-sc2's `combine_actions` joins only neighboring ones ([commands](../commands.md#commands-sent-together));
   anything else, a train, an add-on, a morph or a spell, as an action to each, so three barracks given a marine train

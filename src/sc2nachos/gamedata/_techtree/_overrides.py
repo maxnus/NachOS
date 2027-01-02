@@ -169,14 +169,9 @@ _TRANSPORTS = (UnitTypeId.MEDIVAC, UnitTypeId.WARP_PRISM, UnitTypeId.WARP_PRISM_
 ABILITIES_SENT_AS_ANOTHER: Final[Mapping[AbilityId, Mapping[UnitTypeId, SentAs]]] = MappingProxyType(
     {
         AbilityId.UNLOAD: MappingProxyType(dict.fromkeys(_TRANSPORTS, _UNLOADS_IN_PLACE)),
-        # Given the general stim in one action, marines and marauders each pay for two: the game carries it out as the
-        # marine's and as the marauder's, both times for every unit named (in game, #307).
-        AbilityId.STIM: MappingProxyType(
-            {
-                UnitTypeId.MARINE: SentAs(RawAbilityId.Effect_Stim_Marine),
-                UnitTypeId.MARAUDER: SentAs(RawAbilityId.Effect_Stim_Marauder),
-            }
-        ),
+        # A bunker refuses the marine's and the marauder's stim, and has one of its own for each, either of which stims
+        # everyone inside (in game, #308).
+        AbilityId.STIM: MappingProxyType({UnitTypeId.BUNKER: SentAs(RawAbilityId.Effect_Stim_Marine_Redirect)}),
         # A liberator's siege is `LIBERATOR_SIEGE_AT`, aimed at the zone it guards. A form given its own siege again is
         # sent it too, and the game answers as it does.
         AbilityId.SIEGE: MappingProxyType(

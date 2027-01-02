@@ -215,6 +215,10 @@ def test_a_member_reads_as_itself_and_as_no_member_of_another_enum(enum: type[Id
         (RawAbilityId.SiegeMode_SiegeMode, AbilityId.SIEGE),
         (RawAbilityId.Morph_ObserverMode, AbilityId.UNSIEGE),
         (RawAbilityId.Archon_Warp_Target, AbilityId.MORPH_ARCHON),
+        (RawAbilityId.Effect_Stim, AbilityId.STIM),
+        (RawAbilityId.Effect_Stim_Marauder, AbilityId.STIM),
+        (RawAbilityId.Effect_Stim_Marauder_Redirect, AbilityId.STIM),
+        (RawAbilityId.Effect_Stim_Marine_Redirect, AbilityId.STIM),
     ],
 )
 def test_an_id_a_unit_reports_for_another_reads_as_the_one_commanded(

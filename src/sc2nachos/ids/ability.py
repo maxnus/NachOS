@@ -329,7 +329,9 @@ class AbilityId(IdEnum):
     STARPORT_TRAIN_MEDIVAC = RawAbilityId.StarportTrain_Medivac
     STARPORT_TRAIN_RAVEN = RawAbilityId.StarportTrain_Raven
     STARPORT_TRAIN_VIKING = RawAbilityId.StarportTrain_VikingFighter
-    STIM = RawAbilityId.Effect_Stim
+    # The marine's own, which a marauder takes too: one action of the general `Effect_Stim` naming both types costs each
+    # unit two stims (in game).
+    STIM = RawAbilityId.Effect_Stim_Marine
     STOP = RawAbilityId.Stop
     SUPPLY_DEPOT_LOWER = RawAbilityId.Morph_SupplyDepot_Lower
     SUPPLY_DEPOT_RAISE = RawAbilityId.Morph_SupplyDepot_Raise
@@ -492,8 +494,10 @@ class AbilityId(IdEnum):
                 RawAbilityId.Effect_Spray_Protoss: SPRAY,
                 RawAbilityId.Effect_Spray_Terran: SPRAY,
                 RawAbilityId.Effect_Spray_Zerg: SPRAY,
+                RawAbilityId.Effect_Stim: STIM,
                 RawAbilityId.Effect_Stim_Marauder: STIM,
-                RawAbilityId.Effect_Stim_Marine: STIM,
+                RawAbilityId.Effect_Stim_Marauder_Redirect: STIM,
+                RawAbilityId.Effect_Stim_Marine_Redirect: STIM,
                 RawAbilityId.Stop_Battlecruiser: STOP,
                 RawAbilityId.Stop_Redirect: STOP,
                 RawAbilityId.stop_Stop: STOP,
