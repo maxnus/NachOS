@@ -24,12 +24,14 @@ from sc2nachos.protocol import (
     Transport,
 )
 from sc2nachos.protocol._connection import connect_client
+from sc2nachos.run._api_opponent import ApiOpponent
 from sc2nachos.run._command_line_arguments import _CommandLineArguments
 from sc2nachos.run._game_process import GameProcess
 from sc2nachos.run._installation import Installation
 from sc2nachos.run._map_file import MapFile, MapNotFoundError
 from sc2nachos.run._replay import open_replay_recording
-from sc2nachos.run._runner_checks import check_output_files, check_time_limit
+from sc2nachos.run._runner_checks import check_output_files, check_output_files_differ, check_time_limit
+from sc2nachos.run._two_api_game import play_two_api_game
 from sc2nachos.run._zipped_bot import ZippedBot
 
 # What `run_from_command_line` logs at CRITICAL, with the traceback, for an exception that escapes the game.
@@ -39,7 +41,7 @@ UNCAUGHT_EXCEPTION_MESSAGE = "The game ended on an exception nothing caught"
 def run_local(
     map_file: MapFile | str,
     api: Api[object],
-    opponent: Computer | None = None,
+    opponent: Computer | ApiOpponent | None = None,
     *,
     race: Race,
     name: str | None = None,
@@ -57,24 +59,51 @@ def run_local(
     `map_file` is a file or the name of one under the installation. The api takes the first slot, playing `race` under
     `name`, and without an `opponent` it plays the map alone, which on a melee map, such as the ladder's, ends at once
     in a victory (in game). `realtime` creates the game in real time and plays it so.
+
+    An `ApiOpponent` is another api, which plays in a thread of its own, on a second client. `steps_per_turn`,
+    `realtime`, `time_limit` and `window` are then for both, and a `time_limit` is a tie for both. What is returned is
+    how the game ended for `api`; the opponent reads its own result in its `GameEndEvent`. A player whose api raises
+    leaves the game, which the other then wins, and the exception is raised once both have ended, `api`'s if both
+    raised, the opponent's being logged. Raises `ValueError` if the two are one api, or share a file to write.
+
     `record_to` is a file to record the whole conversation into, and `save_replay_to` one to save the game's replay to,
     as `Api.play` says. Each must be in a folder that exists, or `FileNotFoundError` is raised before the game starts,
     and `IsADirectoryError` if it names a folder; so is `TypeError` for a `time_limit` that is not a `GameTime`. However
     the game ends, the client is stopped and its temporary directory removed. The newest build installed is played, with
     a warning if it is not the one the tech tree was swept on. Raises `RuntimeError` before anything else if `api` has
-    played its game.
+    played its game, and before the game starts if the opponent's has.
     """
     api._check_has_not_played()
     check_output_files(record_to, save_replay_to)
     check_time_limit(time_limit)
+    if isinstance(opponent, ApiOpponent):
+        _check_api_opponent(api, opponent, record_to=record_to, save_replay_to=save_replay_to)
     installation = installation or Installation.find()
     if isinstance(map_file, str):
         map_file = MapFile.find(map_file, installation=installation)
-    # A participant tells the game a client will fill the slot; who fills it is settled at the join.
-    players: list[PlayerSetup] = [Participant()] if opponent is None else [Participant(), opponent]
     base_build = installation.build_to_launch()
     TECH_TREE.warn_if_not_swept_on(base_build)
 
+    if isinstance(opponent, ApiOpponent):
+        return play_two_api_game(
+            map_file,
+            api,
+            opponent,
+            race=race,
+            name=name,
+            steps_per_turn=steps_per_turn,
+            realtime=realtime,
+            time_limit=time_limit,
+            random_seed=random_seed,
+            record_to=record_to,
+            save_replay_to=save_replay_to,
+            installation=installation,
+            base_build=base_build,
+            window=window,
+        )
+
+    # A participant tells the game a client will fill the slot; who fills it is settled at the join.
+    players: list[PlayerSetup] = [Participant()] if opponent is None else [Participant(), opponent]
     with (
         GameProcess.launch(installation, base_build=base_build, window=window) as game,
         closing(connect_client(game.url, record_to)) as client,
@@ -92,6 +121,18 @@ def run_local(
         finally:
             client.leave_game()
             client.quit()
+
+
+def _check_api_opponent(
+    api: Api[object], opponent: ApiOpponent, *, record_to: Path | str | None, save_replay_to: Path | str | None
+) -> None:
+    """Raise, before a game starts, for an `opponent` that cannot play `api`, or whose files cannot be written beside
+    the api's own."""
+    if opponent.api is api:
+        raise ValueError("an api cannot play against itself; make another Api for the opponent")
+    opponent.api._check_has_not_played()
+    check_output_files(opponent.record_to, opponent.save_replay_to)
+    check_output_files_differ(record_to, save_replay_to, opponent.record_to, opponent.save_replay_to)
 
 
 def run_ladder(

@@ -111,9 +111,9 @@ def manage_workers(event):
 ```
 
 NachOS itself never creates or exposes a singleton and holds no module-level mutable state. The singleton is your
-choice, confined to one line of your own code. An api plays one game, so a bot plays a game per process, as on a
-ladder, and two bots playing each other run in a process each. A program that plays several games in one process,
-such as a script reading replays, makes an api for each.
+choice, confined to one line of your own code. An api plays one game, so a bot with one global api plays a game per
+process, as on a ladder. A program that plays several games in one process, such as a script reading replays, or two
+bots against each other, makes an api for each.
 
 Your own helpers live in your own modules, as ordinary functions and objects, and there is no mixin to inherit. A
 feature a bot opts into, NachOS's or anyone's, is an extension: `Api(extensions=Extensions)` builds the bot's own
@@ -129,6 +129,9 @@ from sc2nachos import Computer, Difficulty, Race, run_local
 
 run_local("PylonAIE_v4", api, Computer(Race.ZERG, Difficulty.VERY_HARD), race=Race.TERRAN)
 ```
+
+The opponent may be another api instead, `ApiOpponent(enemy_api, race=Race.PROTOSS)`, which plays on a second game
+client ([playing against another api](https://github.com/maxnus/NachOS/blob/main/docs/testing.md#playing-against-another-api)).
 
 ## Documentation
 

@@ -1,8 +1,8 @@
 """NachOS — an event-driven StarCraft II bot API for Python.
 
 A bot makes one `Api`, subscribes handlers to the events a game hands out with `Api.on`, and plays through a runner:
-`run_local` against the built-in computer, or `run_from_command_line` for the ladder and local games alike. Each turn
-it reads its units from `Api.units` and commands them through `Api.commands`.
+`run_local` against the built-in computer or another api, or `run_from_command_line` for the ladder and local games
+alike. Each turn it reads its units from `Api.units` and commands them through `Api.commands`.
 
 The [README](https://github.com/maxnus/NachOS#readme) says how to get started and lists the guides.
 """
@@ -17,6 +17,7 @@ from sc2nachos.geometry import Circle, Footprint, Point, Rectangle
 from sc2nachos.ids import AbilityId, BuffId, UnitTypeId, UpgradeId
 from sc2nachos.match import AIBuild, Computer, Difficulty, Race, Result
 from sc2nachos.run import (
+    ApiOpponent,
     ReplayPlayback,
     open_replay,
     open_replay_recording,
@@ -32,6 +33,7 @@ __all__ = [
     "AIBuild",
     "AbilityId",
     "Api",
+    "ApiOpponent",
     "BuffId",
     "Circle",
     "Computer",

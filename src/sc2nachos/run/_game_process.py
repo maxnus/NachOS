@@ -28,6 +28,26 @@ def free_port() -> int:
     return int(port)
 
 
+def free_ports(count: int) -> list[int]:
+    """`count` different ports nothing is listening on, for the clients of a game of two to reach each other on, which
+    they do over UDP as well as TCP (in game)."""
+    ports: list[int] = []
+    while len(ports) < count:
+        if (port := free_port()) not in ports and _is_free_over_udp(port):
+            ports.append(port)
+    return ports
+
+
+def _is_free_over_udp(port: int) -> bool:
+    """Whether `port` on the loopback interface can be bound over UDP now."""
+    with socket.socket(type=socket.SOCK_DGRAM) as probe:
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
 def launch_command(
     executable: Path,
     *,
