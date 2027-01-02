@@ -13,13 +13,13 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
   stim (380) and as the marauder's (253), and reports both, each naming every unit of the action; either of the two
   stims both types. Two actions in one request, one for each type, cost each unit one stim, by the general id and by
   each type's own, which NachOS sends. A cloak given to banshees and ghosts in one action costs each its 25 energy once
-  (#307, build 75689).
+  (#307, #308, build 75689).
 - A type's own stim does what the general one does: a move given in the same request goes on, a stim queued behind a
   move waits for it, and a marine at 10.5 health and a marauder at 20.5 are refused, at 11 and 21 taken. Only the
   answers to a refusal differ: `NotEnoughLife` where the general id answers `Error`, and `NotSupported` for `Error`
-  before the research (#307, build 75689).
+  before the research (#308, build 75689).
 - A bunker given the general stim costs everyone inside two stims, marines alone too, and given either of its own,
-  `Effect_Stim_Marine_Redirect` (1683) or `Effect_Stim_Marauder_Redirect` (1684), one (#307, build 75689).
+  `Effect_Stim_Marine_Redirect` (1683) or `Effect_Stim_Marauder_Redirect` (1684), one (#308, build 75689).
 - A liberator ordered to siege (2558) reports 2554 running, and unsieging works the same way, though `remaps_to`
   links neither pair (#23). Ordered at a point, it is a sieged liberator by the next observation, and reports 2554
   aimed at itself, not at the point, while its zone forms: 64 steps, after which it reports no order. Ordered the
