@@ -402,9 +402,10 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
 - A bunker has a stim of its own for each type, `Effect_Stim_Marine_Redirect` (1683) and `Effect_Stim_Marauder_Redirect`
   (1684), and is offered both while it holds either type. Each stims everyone inside, whichever their type, so one of
   them costs everyone one stim, and both, or the general stim, which runs both, cost two. A bunker answers 380 and 253
-  `NotSupported`, and is left out of an action of 380 that names infantry too. Infantry answer 1683 and 1684
-  `NotSupported`, and an action of 1683 naming bunkers and infantry, in either order, is refused for the bunkers too.
-  So NachOS sends infantry 380 and bunkers 1683, in an action each (#308, build 75689; tested).
+  `NotSupported`, and is left out of an action of 380 or of the general stim that names infantry too. Infantry answer
+  1683 and 1684 `NotSupported`, and an action of 1683 naming bunkers and infantry, in either order, is refused for the
+  bunkers too. A bunker that holds nobody, or nobody with a stim, is only left out of an action of 1683 naming a loaded
+  one. So NachOS sends infantry 380 and bunkers 1683, in an action each (#308, build 75689; tested).
 - Units each given the same order in a command of their own, all in one request, each carry it out where there is
   room for each: three barracks given a marine trained three, charged 150; two barracks given a reactor built two,
   100/100; two command centers given the orbital both morphed, 300; two SCVs given a depot at a site each both built,
