@@ -595,8 +595,8 @@ class TestSplitByDistance:
 
     def test_of_no_units_there_is_no_cluster_and_of_one_unit_one(self) -> None:
         assert Units[Unit[Any]]().split_by_distance(5.0) == ()
-        unit = _marines_at((4.0, 4.0))
-        assert unit.split_by_distance(5.0) == (unit,)
+        lone_marine = _marines_at((4.0, 4.0))
+        assert lone_marine.split_by_distance(5.0) == (lone_marine,)
 
     def test_the_clusters_come_by_their_first_units_and_each_keeps_its_order(self) -> None:
         """Of two clusters the left one, and in each the left unit, comes later in the collection."""
