@@ -28,6 +28,15 @@ Part of [how the game behaves](README.md), which says how each entry was seen.
   python-sc2 bot given the same start port joined NachOS's game and played in lockstep (#14).
 - In a game of two clients, a step passes only once both have requested it, and each join waits for the other (tool
   `_sandbox`, #37).
+- In a game of two clients, the first port of each pair is listened on over UDP, and the second over TCP. With the
+  guest's second port taken, its join is refused as `NetworkError`, and the host's goes on waiting (tested). With either
+  first port taken, or the host's second, neither join was answered in the 35 seconds watched (#306).
+- In a stepped game of two clients, a player that stops stepping without leaving, or whose connection closes without a
+  leave, keeps the other waiting for its step, for as long as was watched, 30 seconds (#306). A realtime game runs on
+  without it (tested).
+- A player that leaves a game of two before the other has read the game's info and tables: in a stepped game the other
+  reads them, plays its first turns and wins; in a realtime one the game has ended by then, and refuses the tables with
+  "Not supported if game has already ended" (#306).
 - A realtime game advances by itself; only a stepped game needs step requests (stated).
 - An unset `random_seed` lets the game pick one, and 0 is a real seed (stated).
 

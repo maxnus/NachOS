@@ -1,7 +1,8 @@
 # Testing a bot
 
 A bot is tested without a game client in two ways: a test of code that reads units makes the units it needs
-([making units for a unit test](#making-units-for-a-unit-test)), and the whole bot plays a recorded game.
+([making units for a unit test](#making-units-for-a-unit-test)), and the whole bot plays a recorded game. With one, it
+can also play another api ([playing against another api](#playing-against-another-api)).
 
 A bot runs from start to end with no game client by playing a recorded game. The bot is the player recorded, and its
 handlers run on every recorded observation, a turn at each, whether the game was played stepped, `steps_per_turn` steps
@@ -165,3 +166,41 @@ def test_the_marine_attacks_the_nearer_zergling() -> None:
 ```
 
 Code that reads the api is tested by playing a recorded game, as above.
+
+## Playing against another api
+
+`run_local` plays an api against another one, which needs StarCraft II installed:
+
+```python
+from sc2nachos import AbilityId, Api, ApiOpponent, Race, run_local
+from sc2nachos.events import TurnEvent
+
+from my_bot import api
+
+enemy_api = Api()
+
+
+@enemy_api.on(TurnEvent, once=True)
+def rush(_: TurnEvent) -> None:
+    enemy_api.units.own.workers.command(AbilityId.ATTACK, target=enemy_api.map.opponent_start_locations[0])
+
+
+result = run_local("PylonAIE_v4", api, ApiOpponent(enemy_api, race=Race.PROTOSS), race=Race.TERRAN)
+```
+
+Each api plays on a game client of its own, which takes about 1 GB of memory. `steps_per_turn`, `realtime`, `time_limit`
+and `window` are for both, and `ApiOpponent` takes the opponent's `name`, `record_to` and `save_replay_to`.
+
+`run_local` returns how the game ended for `api`, once both have ended. The opponent reads its own result in its
+`GameEndEvent`. However one side's game ends, the other's ends too:
+- **An api that leaves the game** loses it, and the other wins a step or two later.
+- **An api that raises** leaves the game, so the other wins it. Then `run_local` raises the exception, either api's; if
+  both raised, it raises `api`'s and logs the opponent's.
+- **The time limit** is a tie for both.
+- **A lost connection**, such as a game client that died, raises `ConnectionClosedError`, and the other's client is
+  stopped.
+
+The two share one process:
+- Their handlers take turns on the processor, so a slow one slows both, and their logs mix.
+- Both are `Api` instances, so a bot whose modules share one api made at import can play another bot this way, but not
+  itself.

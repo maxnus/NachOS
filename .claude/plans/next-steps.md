@@ -427,6 +427,10 @@ The issue, discussion or pull request named holds the reasons, and the alternati
   suite, as AGENTS.md says, and `-n 4` in CI and the release (the owner, over making it the default and over keeping
   CI serial). Each worker's in-game clients take ports of a block of its own (the owner, review of #235, over leaving
   `free_port`'s window and over a fix in the library).
+- **A local game between two apis is `run_local` with an `ApiOpponent`** (the owner, 2027-01-02), over a runner of its
+  own returning both results, which would repeat all of `run_local`'s options. Both play one `steps_per_turn`, since at
+  1 and 16 the time limit read a tie for one and a victory for the other. An opponent's exception is raised, over logged
+  with the victory it gave the api returned.
 
 ### Extensions
 
@@ -530,6 +534,14 @@ Code the owner chose to keep as it is, which a review could otherwise propose to
 
 ## Next
 
+- **A local game between two bots**, in three steps (the owner, 2027-01-02). Step 1 is done, #306: `run_local` takes an
+  `ApiOpponent`, both apis in one process, each on a client of its own ("Running, recordings and replays" above). Next:
+  - Step 2, in AvocaDOS once a release carries step 1: its fight bench plays through it, in place of a game it sets up
+    itself. Its results must stay within their error. `tools/_sandbox.py` stays as it is, as it drives clients with no
+    api.
+  - Step 3, to plan on its own with the owner: two bots, each in a process of its own, as a bot playing itself or an
+    older version takes. NachOS would start both clients, create the game and run each bot's command with the ladder's
+    arguments, and stop the one left over. Open: how it learns the result of a bot that writes no `--ResultFile`.
 - **A template for NachOS bots**, a GitHub template repository, planned in [bot-template-plan.md](bot-template-plan.md)
   (the owner, 2026-12-29: "Yes, plan it"). The zip builder and the release workflow move into NachOS and the upload into
   aiarena-api, so that the template and AvocaDOS call the same code. Each of its "Open" is settled with the owner before

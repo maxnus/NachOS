@@ -13,8 +13,10 @@ difference that rests on what the game does links there for its evidence.
   `client.game_step` defaults to 4. It is set for a game and cannot be changed during one.
 - **`Computer()` defaults to very hard, with a random race and build.** python-sc2's `Computer` requires a race
   and defaults to easy.
-- **A game holds one bot and at most one computer.** Every current map has two slots, and the game silently drops
-  extra players. Two bots cannot share a process.
+- **A game holds one bot, and a computer or another bot at most.** Every current map has two slots, and the game
+  silently drops extra players. python-sc2's `run_game(map, [Bot(...), Bot(...)])` is
+  `run_local(map, api, ApiOpponent(enemy_api, race=Race.PROTOSS), race=Race.TERRAN)`, each bot with an api of its own
+  ([playing against another api](../testing.md#playing-against-another-api)).
 - **`run_local`'s `time_limit` calls the game a tie at the first turn at or past the limit.** python-sc2's
   `game_time_limit` waits for the first turn strictly past it. `run_ladder` takes no limit: a bot ends a ladder
   game early only by leaving it, with `api.leave_game()`, which concedes it.

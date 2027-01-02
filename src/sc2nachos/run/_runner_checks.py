@@ -16,6 +16,14 @@ def check_output_files(record_to: Path | str | None, save_replay_to: Path | str 
         check_file_to_write(Path(save_replay_to), "save the replay into")
 
 
+def check_output_files_differ(*files: Path | str | None) -> None:
+    """Raise `ValueError`, before a game starts, if two of the `files` given are one."""
+    paths = [Path(file).resolve() for file in files if file is not None]
+    for index, path in enumerate(paths):
+        if path in paths[:index]:
+            raise ValueError(f"{path} cannot hold two of the game's recordings and replays")
+
+
 def check_time_limit(time_limit: GameTime | None) -> None:
     """Raise `TypeError`, before a game starts, for a `time_limit` that is not a `GameTime`."""
     if time_limit is not None:

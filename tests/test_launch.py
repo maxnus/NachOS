@@ -23,7 +23,7 @@ from sc2nachos.run import (
     UnsupportedPlatformError,
     free_port,
 )
-from sc2nachos.run._game_process import launch_command
+from sc2nachos.run._game_process import free_ports, launch_command
 
 # A map from the current AIE ladder pool, for the test games.
 _LADDER_MAP = "PylonAIE_v4"
@@ -261,6 +261,16 @@ class TestProcess:
         port = free_port()
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", port))
+
+    def test_several_free_ports_are_different_and_free_over_udp_too(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Drawn from `free_port`, which the in-game tests replace to give each worker ports of its own."""
+        first, second = free_ports(2)
+        with socket.socket(type=socket.SOCK_DGRAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            taken = listener.getsockname()[1]
+            drawn = iter([first, first, taken, second])
+            monkeypatch.setattr("sc2nachos.run._game_process.free_port", lambda: next(drawn))
+            assert free_ports(2) == [first, second]
 
     def test_terminating_stops_the_client_and_takes_its_directory(
         self, tmp_path: Path, sleeper: "subprocess.Popen[bytes]"

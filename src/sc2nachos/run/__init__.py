@@ -1,6 +1,7 @@
 """Playing a game on a client this library starts, or on one a ladder started, playing a replay back, and finding
 StarCraft II on this machine and starting it."""
 
+from sc2nachos.run._api_opponent import ApiOpponent
 from sc2nachos.run._game_process import GameLaunchError, GameProcess, free_port
 from sc2nachos.run._installation import (
     MINIMUM_BASE_BUILD,
@@ -15,6 +16,7 @@ from sc2nachos.run._runners import run_from_command_line, run_ladder, run_local,
 
 __all__ = [
     "MINIMUM_BASE_BUILD",
+    "ApiOpponent",
     "GameLaunchError",
     "GameProcess",
     "GameVersionError",
