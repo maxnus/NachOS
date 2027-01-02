@@ -38,6 +38,9 @@ _MOVE = AbilityId.MOVE
 _MOVE_RUNS_AS = RawAbilityId.Move_Move
 _ATTACK = AbilityId.ATTACK
 _STIM = AbilityId.STIM
+# The ids a stim goes out under, each type's own.
+_MARINE_STIM = RawAbilityId.Effect_Stim_Marine
+_MARAUDER_STIM = RawAbilityId.Effect_Stim_Marauder
 _HOLD_FIRE = AbilityId.HOLD_FIRE_ON
 _CREEP_TUMOR = AbilityId.BUILD_CREEP_TUMOR
 # An action that goes out with the turn's commands and belongs to none of them.
@@ -152,6 +155,11 @@ class _Game:
 def _marine(tag: int, *orders: raw_pb2.UnitOrder, at: tuple[float, float] = (10.0, 10.0)) -> raw_pb2.Unit:
     """One of this player's marines, carrying out `orders`."""
     return make_unit(tag, UnitTypeId.MARINE, at=at, orders=orders)
+
+
+def _marauder(tag: int) -> raw_pb2.Unit:
+    """One of this player's marauders."""
+    return make_unit(tag, UnitTypeId.MARAUDER)
 
 
 def _barracks(tag: int, *orders: raw_pb2.UnitOrder) -> raw_pb2.Unit:
@@ -625,7 +633,7 @@ class TestOneCommandAUnitATurn:
 
         sent = [command.ability_id for command in _commands(game.flush())]
 
-        assert sent == [_STIM.game_id, _MOVE.game_id]
+        assert sent == [_MARINE_STIM, _MOVE.game_id]
 
     def test_a_command_keeps_the_units_a_later_command_did_not_take(self) -> None:
         game = _Game([ActionResult.SUCCESS, ActionResult.SUCCESS])
@@ -1964,6 +1972,24 @@ class TestCommandsGivenApart:
             (RawAbilityId.Morph_LiberatorAAMode, [2], None, False),
         ]
 
+    @pytest.mark.parametrize(
+        "commanded_together",
+        [[[1, 2, 3, 4]], [[1], [2], [3], [4]], [[1, 3], [2, 4]]],
+        ids=["one command to all", "a command to each", "a command to each type"],
+    )
+    def test_marines_and_marauders_stimmed_in_one_turn_go_out_in_an_action_for_each_type(
+        self, commanded_together: list[list[int]]
+    ) -> None:
+        """The game stims every unit of an action naming both types twice (in game)."""
+        game = _Game([ActionResult.SUCCESS, ActionResult.NOT_ENOUGH_LIFE])
+        game.observe(0, _marine(1), _marauder(2), _marine(3), _marauder(4))
+
+        for tags in commanded_together:
+            game.book.command([game.own(tag) for tag in tags], _STIM)
+
+        assert _sent(game.flush()) == [(_MARINE_STIM, [1, 3], None, False), (_MARAUDER_STIM, [2, 4], None, False)]
+        assert game.refused() == [(tag, _STIM, ActionResult.NOT_ENOUGH_LIFE) for tag in (2, 4)]
+
     def test_transports_unloading_where_each_stands_go_out_apart(self) -> None:
         """Each is sent its unload at a point aimed at itself."""
         game = _Game([ActionResult.SUCCESS] * 2)
@@ -2132,7 +2158,7 @@ class TestCommandsGivenApart:
 
         assert _sent(game.flush()) == [
             (_MOVE.game_id, [1, 2, 3], (20.0, 21.0), False),
-            (_STIM.game_id, [4], None, False),
+            (_MARINE_STIM, [4], None, False),
         ]
         assert game.refused() == [
             (1, _MOVE, ActionResult.ERROR),
@@ -2568,6 +2594,46 @@ class _AddOnBot:
             self.given_again = True
 
 
+class _StimmingBot:
+    """A terran bot that researches everything and makes six marines and six marauders by debug command. It stims two of
+    each in one command, two of each the turn after in a command to each unit, and the last two of each the turn after
+    that in a command to each type, and keeps the health each unit had as it was stimmed."""
+
+    race = Race.TERRAN
+
+    def __init__(self, api: Api, _: int) -> None:
+        self.api = api
+        self.made = False
+        self.groups: list[Units[OwnUnit[Any]]] = []
+        self.health_before: dict[OwnUnit[Any], float] = {}
+
+    def turn(self, event: TurnEvent) -> None:
+        api = self.api
+        infantry = api.units.own.of_type([UnitTypeId.MARINE, UnitTypeId.MARAUDER])
+        if not self.made:
+            site = api.map.start_location.towards(api.map.playable_area.center, 12.0)
+            api.debug.give_upgrades()
+            api.debug.create_units(UnitTypeId.MARINE, at=site, count=6)
+            api.debug.create_units(UnitTypeId.MARAUDER, at=site, count=6)
+            self.made = True
+        elif len(infantry) == 12 and len(self.groups) < 3:
+            to_stim = infantry.filter(lambda unit: unit not in self.health_before)
+            marines = to_stim.of_type(UnitTypeId.MARINE)[:2]
+            marauders = to_stim.of_type(UnitTypeId.MARAUDER)[:2]
+            group = Units([*marines, *marauders])
+            match len(self.groups):
+                case 0:
+                    group.command(_STIM)
+                case 1:
+                    for unit in group:
+                        unit.command(_STIM)
+                case _:
+                    marines.command(_STIM)
+                    marauders.command(_STIM)
+            self.groups.append(group)
+            self.health_before.update({unit: unit.health for unit in group})
+
+
 class _UnloadingBotUnloadingFirst(_UnloadingBot):
     unload_first = True
 
@@ -2687,6 +2753,17 @@ class TestAgainstTheRealGame:
         assert bot.free.add_on is not None
         assert bot.blocked.add_on is not None
 
+    def test_marines_and_marauders_stimmed_in_one_turn_each_pay_for_one_stim(self) -> None:
+        """One action naming both types costs each of its units two stims."""
+        bot, failures = _play_a_minute(_StimmingBot)
+
+        print("refused or given up:", failures)
+        assert not failures
+        lost = [
+            sorted((unit.type_id.name, bot.health_before[unit] - unit.health) for unit in group) for group in bot.groups
+        ]
+        assert lost == [[("MARAUDER", 20.0), ("MARAUDER", 20.0), ("MARINE", 10.0), ("MARINE", 10.0)]] * 3
+
 
 def _play_a_minute[
     BotT: (
@@ -2698,6 +2775,7 @@ def _play_a_minute[
         _ProductionBot,
         _GroupTrainingBot,
         _AddOnBot,
+        _StimmingBot,
     )
 ](
     make_bot: type[BotT],

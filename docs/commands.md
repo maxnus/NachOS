@@ -27,8 +27,8 @@ scv.command(AbilityId.SCV_BUILD_SUPPLY_DEPOT, target=site, force=True)
 - **The units** of a collection each carry the command out, and a unit held twice counts once; a collection of none
   raises `ValueError`, and one holding a unit of another player `TypeError`. Units picked by hand make one:
   `Units([bunker, medivac])`. An ability every unit of a command carries out goes out as one action naming them all: a
-  move, an attack, a burrow, a lift, a stim, a toggle, a siege of tanks or an unload (`AbilityData.multi_unit`, from
-  what the game was seen to do).
+  move, an attack, a burrow, a lift, a stim of marines, a toggle, a siege of tanks or an unload
+  (`AbilityData.multi_unit`, from what the game was seen to do).
   The game spreads such a group around the target point, where an action to each stacks them on the point, and commands
   of such an ability given apart to one target go out as one action too
   ([commands sent together](#commands-sent-together)). Any other ability goes out as an action to each unit, since one
@@ -117,6 +117,10 @@ a point replaces them:
 medivac.command(AbilityId.MOVE, target=retreat)
 Units([bunker, medivac]).command(AbilityId.UNLOAD)  # all three actions go out
 ```
+
+`STIM` goes out as the marine's and as the marauder's own, in an action for each type, since one action naming both
+types would cost each of its units two stims
+([in game](reference/game-behavior/abilities-and-orders.md#ids-what-a-unit-is-offered-ordered-and-runs)).
 
 `SIEGE` and `UNSIEGE` are custom ids, which the game has no ability for: `SIEGE` goes out as the tank's, the
 observer's or the overseer's own, aimed at nothing, and `UNSIEGE` as theirs or the liberator's. A liberator's siege

@@ -863,6 +863,15 @@ class TestARecordedGamesTables:
         unload_at = data.abilities[AbilityId.UNLOAD_AT]
         assert unload_at.command_behavior_for(UnitTypeId.MEDIVAC) is CommandBehavior.REPLACES
 
+    def test_a_stim_goes_out_to_every_type_that_has_it_as_that_type_s_own(self, path: Path) -> None:
+        """The general stim stims every unit of an action twice where the action names both types (in game)."""
+        stim = _tables(path).abilities[AbilityId.STIM]
+        assert stim.sent_as == {
+            UnitTypeId.MARINE: SentAs(RawAbilityId.Effect_Stim_Marine),
+            UnitTypeId.MARAUDER: SentAs(RawAbilityId.Effect_Stim_Marauder),
+        }
+        assert stim.sent_as.keys() == stim.performers
+
     def test_the_siege_is_a_custom_id_taking_nothing_and_the_liberator_s_its_own_at_a_point(self, path: Path) -> None:
         """Each type's own siege makes its sieged form; the liberator's is aimed at its zone, so it is an id of its own,
         and the unsiege is one for all four."""

@@ -157,6 +157,9 @@ reads; any other ability goes out as a command to each unit. After a patch, `uv 
 group-abilities-terran group-abilities-protoss group-abilities-zerg` gives each ability that costs nothing to two units
 at once: one it classes `both` belongs there, one it classes `one` does not, and one it classes `no trace` or
 differently from run to run needs a closer look. A new ability goes to a group a command each until it is listed.
+The two units are of one type, so the sweep misses what one action naming two types does: given a stim, each unit pays
+twice, so `ABILITIES_SENT_AS_ANOTHER` in the same file sends each type its own. Try a new ability that several types
+share and pay for in health or energy on two types at once.
 `ABILITIES_JOINING_OTHER_COMMANDS`, beside it, is the table less those whose commands given apart must stay apart,
 which `AbilityData.joins_other_commands` reads: one whose group is part of what a command does, as an archon's merge's
 two templar are, or that an action naming several was not seen to carry out for each, as a load-all.

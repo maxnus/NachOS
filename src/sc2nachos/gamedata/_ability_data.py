@@ -246,11 +246,11 @@ class AbilityData:
     costs the same for each. An ability that makes nothing costs nothing."""
     multi_unit: bool
     """Whether every unit one action names carries it out, so that `Units.command` gives it to several in one
-    action: a move, an attack, a burrow, a lift, a stim, a toggle, a tank's siege or an unload (tool `sweep_orders`).
-    Any other ability one unit of an action carries out, and `command` gives it to each unit in an action of its own:
-    what costs minerals or vespene, a build, an add-on, a train, a research or a morph (in game); every spell but a
-    toggle; a landing, a load or a liberator's siege; and an ability no one has seen a group carry out. Commands of it
-    given apart may go out as one action too, as `joins_other_commands` says."""
+    action: a move, an attack, a burrow, a lift, a marine's stim, a toggle, a tank's siege or an unload (tool
+    `sweep_orders`). Any other ability one unit of an action carries out, and `command` gives it to each unit in an
+    action of its own: what costs minerals or vespene, a build, an add-on, a train, a research or a morph (in game);
+    every spell but a toggle; a landing, a load or a liberator's siege; and an ability no one has seen a group carry
+    out. Commands of it given apart may go out as one action too, as `joins_other_commands` says."""
     joins_other_commands: bool
     """Whether commands of it given apart in one turn go out as one action where they are aimed at the same unit, or
     at the same point as the game keeps it, and queued alike, as one command to all their units would: every ability
@@ -268,9 +268,10 @@ class AbilityData:
     where they differ; `command_behavior_for` gives each unit type's."""
     sent_as: Mapping[UnitTypeId, SentAs] = field(hash=False)
     """The game's ability it goes out as for each unit type named, and what that is aimed at; any other type is sent
-    the ability itself. `UNLOAD` goes out to a medivac as its unload at a point aimed at the medivac, and a
-    custom id names every type it can be given to: `SIEGE` a tank's siege mode and an observer's surveillance mode,
-    aimed at nothing. Empty for most abilities."""
+    the ability itself. `UNLOAD` goes out to a medivac as its unload at a point aimed at the medivac, and `STIM` to a
+    marine and to a marauder as that type's own, since one action naming both types would cost each unit two stims (in
+    game). A custom id names every type it can be given to: `SIEGE` a tank's siege mode and an observer's surveillance
+    mode, aimed at nothing. Empty for most abilities."""
     _behaviors_by_performer: Mapping[UnitTypeId, CommandBehavior] = field(repr=False, compare=False)
 
     @property
