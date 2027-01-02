@@ -321,6 +321,13 @@ class TestTheTownhallStandingOnIt:
         )
         expansion, units = self._expansion_with(hatchery)
         assert expansion.townhall is units.by_tag(200)
+        assert not expansion.has_own_townhall
+
+    def test_this_player_s_counts_finished_or_going_up(self) -> None:
+        finished, _ = self._expansion_with(make_unit(200, UnitTypeId.COMMAND_CENTER, at=(25.5, 23.5)))
+        assert finished.has_own_townhall
+        going_up, _ = self._expansion_with(make_unit(200, UnitTypeId.HATCHERY, at=(24.5, 24.5), build_progress=0.25))
+        assert going_up.has_own_townhall
 
     @pytest.mark.parametrize(
         "townhall",
@@ -334,6 +341,7 @@ class TestTheTownhallStandingOnIt:
     def test_there_is_none_unless_one_stands_on_the_center(self, townhall: raw_pb2.Unit | None) -> None:
         expansion, _ = self._expansion_with(*(() if townhall is None else (townhall,)))
         assert expansion.townhall is None
+        assert not expansion.has_own_townhall
 
 
 class TestItsFreeGeysers:

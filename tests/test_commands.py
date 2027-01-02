@@ -827,6 +827,57 @@ class TestCommandsSince:
         with pytest.raises(ValueError, match="kept for 60 seconds before the last observation"):
             game.own(1).commands(since=GameTime.ZERO)
 
+    def test_of_an_ability_or_any_of_several_they_are_those_sent_then_those_staged(self) -> None:
+        game = _Game([ActionResult.SUCCESS, ActionResult.SUCCESS])
+        game.observe(0, _marine(1))
+        stim = game.book.command(game.own(1), _STIM)
+        move = game.book.command(game.own(1), _MOVE, target=(20.0, 21.0))
+        game.flush()
+        game.observe(16, _marine(1))
+        attack = game.book.command(game.own(1), _ATTACK, target=(30.0, 31.0))
+        second_stim = game.book.command(game.own(1), _STIM)
+        marine = game.own(1)
+
+        assert marine.commands(_STIM, since=GameTime.ZERO) == (stim, second_stim)
+        assert marine.commands(_STIM, since=GameTime(steps=1)) == (second_stim,)
+        assert marine.commands({_MOVE, _ATTACK}, since=GameTime.ZERO) == (move, attack)
+        assert marine.commands([_MOVE], since=GameTime.ZERO) == (move,)
+        assert marine.commands(None, since=GameTime.ZERO) == (stim, move, attack, second_stim)
+
+    def test_of_an_ability_never_given_or_of_none_there_are_none(self) -> None:
+        game = _Game([ActionResult.SUCCESS])
+        game.observe(0, _marine(1))
+        game.book.command(game.own(1), _MOVE, target=(20.0, 21.0))
+        game.flush()
+        game.observe(16, _marine(1))
+        game.book.command(game.own(1), AbilityId.STOP)
+
+        assert game.own(1).commands(_STIM, since=GameTime.ZERO) == ()
+        assert game.own(1).commands({_STIM, _ATTACK}, since=GameTime.ZERO) == ()
+        assert game.own(1).commands((), since=GameTime.ZERO) == ()
+
+    def test_an_ability_is_the_one_given_though_another_of_the_game_s_went_out(self) -> None:
+        """A bunker is sent a stim of its own, and a unit's stim is found under any id of the game's that reads as
+        one."""
+        game = _Game([ActionResult.SUCCESS])
+        game.observe(0, make_unit(1, UnitTypeId.BUNKER))
+        stim = game.book.command(game.own(1), _STIM)
+        (sent,) = _commands(game.flush())
+        game.observe(16, make_unit(1, UnitTypeId.BUNKER))
+
+        assert sent.ability_id == RawAbilityId.Effect_Stim_Marine_Redirect
+        for stim_of_the_game in (RawAbilityId.Effect_Stim, RawAbilityId.Effect_Stim_Marine, sent.ability_id):
+            assert game.own(1).commands(AbilityId.read(stim_of_the_game), since=GameTime.ZERO) == (stim,)
+
+    def test_a_since_too_far_back_raises_whatever_the_abilities(self) -> None:
+        game = _Game()
+        game.observe(0, _marine(1))
+        game.observe(1345, _marine(1))
+
+        for abilities in (_STIM, ()):
+            with pytest.raises(ValueError, match="kept for 60 seconds before the last observation"):
+                game.own(1).commands(abilities, since=GameTime.ZERO)
+
 
 class TestACommandAUnitIsAlreadyCarryingOut:
     """An unqueued command equal to a unit's first order is answered `SUCCESS` and carries nothing out, but drops

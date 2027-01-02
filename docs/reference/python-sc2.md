@@ -121,7 +121,7 @@ with it.
 | `unit.move(p)`, `unit.attack(t)`, `unit(AbilityId.X, target)` | `unit.command(AbilityId.MOVE, target=p)`, or `units.command(...)` for several at once |
 | `unit.train(t)`, `unit.warp_in(t, p)`, `unit.build(t, p)`, `unit.research(u)` | `unit.train(t)`, `unit.train(t, target=p)` for a warp gate, `unit.build(t, target=p)`, `unit.research(u)`, or `units.train(t)` and so on for several at once ([commands](../commands.md#training-building-and-researching)) |
 | `bot.do(action)`, `await bot._do_actions(...)` | `unit.command(...)` or `units.command(...)`, sent once the turn's handlers have run |
-| nothing | `unit.command(..., force=True)`, `unit.staged_commands`, `unit.pending_commands`, `unit.commands(since=t)` |
+| nothing | `unit.command(..., force=True)`, `unit.staged_commands`, `unit.pending_commands`, `unit.commands(since=t)`, `unit.commands(a, since=t)` for one ability or several |
 | `bot.do(action, queue=True)` | `unit.command(..., queued=True)` |
 | `unit.orders`, `unit.is_idle` | the same, each order an `Order`, which python-sc2 calls a `UnitOrder` |
 | `unit.orders[0]`, `unit.order_target` | `unit.current_order`, `None` for an idle unit, and its `target`, or `known_target` |
@@ -346,6 +346,7 @@ with it.
 | `units.visible` | `units.visible` |
 | nothing, a collection being new every step | `units.alive`, `units.dead`, `units.listed` and `units.not_listed`, for a collection kept from an earlier observation |
 | `units.closer_than(d, p)`, `further_than(d, p)` | `units.within(d, of=p)`, a point, a unit or several, which counts a unit at exactly `d`, and `units.beyond(d, of=p)` |
+| nothing | `units.split_by_distance(d)`, a collection for each cluster of units more than `d` from every other |
 | `units.filter(lambda u: u.position in area)` | `units.inside(areas)`, `units.outside(areas)`, one area or several |
 | `units \| other`, `units - other`, `units.sorted(key, reverse)` | `units.combined_with(other)` and `units.without(other)`, by NachOS id, `other` one unit or several, and `units.sorted(key, reverse=...)`, `reverse` keyword-only, each a collection |
 | `units.closest_n_units(p, n)` | `units.closest_n_to(n, p)`, `p` a point or a unit, as in `closest_to`, `sorted_by_distance_to` and `closest_distance_to` |
@@ -545,7 +546,7 @@ with it.
 | `expansion_locations_list` | `[expansion.center for expansion in api.expansions]` |
 | `expansion_locations_dict` | each expansion's `mineral_fields` and `geysers`, its units for the whole game |
 | `get_next_expansion()` | the first of `api.expansions` whose `townhall` is `None` |
-| `owned_expansions` | `[expansion for expansion in api.expansions if isinstance(expansion.townhall, OwnUnit)]` |
+| `owned_expansions` | `[expansion for expansion in api.expansions if expansion.has_own_townhall]` |
 
 - **A wall is `None` rather than an exception**, on a ramp whose top, as NachOS reads it, is not 2 wide, or which does
   not climb along a diagonal. python-sc2 works from its own `upper`, which can differ: on three mains of the pool

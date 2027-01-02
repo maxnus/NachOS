@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from typing import TYPE_CHECKING, Any, TypeVar, cast, final, overload
 
@@ -485,6 +486,38 @@ class Units(Sequence[U]):
         """The units farther than `distance` from `of`, a point or a unit, and from every one of several: those
         `within` leaves out. Raises `ValueError` as `within` does."""
         return self.without(self.within(distance, of=of))
+
+    def split_by_distance(self, max_gap: float) -> tuple[Units[U], ...]:
+        """The units split into clusters more than `max_gap` apart, measured between positions: two units at most
+        `max_gap` apart are in one cluster, and so are two joined through any chain of such units, however far apart.
+
+        The clusters come in the order of their first units, and each keeps the order of its units. Empty for no units.
+        Raises `ValueError` for a `max_gap` that is negative or not a number.
+        """
+        if not max_gap >= 0:
+            raise ValueError(f"a distance is at least 0, not {max_gap}")
+        max_gap_squared = max_gap * max_gap
+        # The x, y and index of each unit in no cluster yet, sorted by x, so that a unit is measured only to those
+        # within `max_gap` of it along x.
+        unclustered = sorted((unit._position[0], unit._position[1], index) for index, unit in enumerate(self._units))
+        clusters: list[list[int]] = []
+        while unclustered:
+            cluster = [unclustered.pop()]
+            # The loop also walks the units it adds to the cluster, so it ends once none has another near it.
+            for x, y, _ in cluster:
+                start = bisect_left(unclustered, (x - max_gap,))
+                stop = bisect_right(unclustered, (x + max_gap, math.inf))
+                too_far = []
+                for candidate in unclustered[start:stop]:
+                    dx = candidate[0] - x
+                    dy = candidate[1] - y
+                    if dx * dx + dy * dy <= max_gap_squared:
+                        cluster.append(candidate)
+                    else:
+                        too_far.append(candidate)
+                unclustered[start:stop] = too_far
+            clusters.append(sorted(index for _, _, index in cluster))
+        return tuple(Units(self._units[index] for index in cluster) for cluster in sorted(clusters))
 
     def sorted(self, key: Callable[[U], Any], *, reverse: bool = False) -> Units[U]:
         """The units in the order of `key`, ascending unless `reverse`. Units of equal key keep their order."""
