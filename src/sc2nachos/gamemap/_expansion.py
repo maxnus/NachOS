@@ -8,8 +8,6 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 import numpy
 import scipy.ndimage
-from scipy.sparse import coo_array
-from scipy.sparse.csgraph import connected_components
 
 from sc2nachos.gamedata._footprints import FOOTPRINTS
 from sc2nachos.gamedata._unit_type import UnitType
@@ -78,6 +76,13 @@ class Expansion:
             if footprint is not None and self.center in footprint.bounding_box(at=townhall.position):
                 return townhall
         return None
+
+    @property
+    def has_own_townhall(self) -> bool:
+        """Whether a townhall of this player's stands on it now, finished or going up: whether its `townhall` is this
+        player's. One in the air stands nowhere."""
+        townhall = self.townhall
+        return townhall is not None and townhall.is_own
 
     @property
     def free_geysers(self) -> Units[Unit[UnitType.AnyVespeneGeyser]]:
@@ -313,33 +318,13 @@ def _resources_of_each_base(
     """The mineral fields and geysers of each base: each group of resources lying within
     `_MAX_RESOURCE_SPACING_WITHIN_A_BASE` of one another, through any chain of them, with
     `_MIN_MINERAL_FIELDS_PER_EXPANSION` to `_MAX_MINERAL_FIELDS_PER_EXPANSION` mineral fields."""
-    field_count = len(mineral_fields)
     bases = []
-    for group_indices in _resource_groups(_resource_positions(mineral_fields, geysers)):
-        group_fields = Units(mineral_fields[index] for index in group_indices if index < field_count)
-        group_geysers = Units(geysers[index - field_count] for index in group_indices if index >= field_count)
+    for group in Units((*mineral_fields, *geysers)).split_by_distance(_MAX_RESOURCE_SPACING_WITHIN_A_BASE):
+        group_fields = group.of_type(UnitType.AnyMineralField)
+        group_geysers = group.of_type(UnitType.AnyVespeneGeyser)
         if _MIN_MINERAL_FIELDS_PER_EXPANSION <= len(group_fields) <= _MAX_MINERAL_FIELDS_PER_EXPANSION:
             bases.append((group_fields, group_geysers))
     return bases
-
-
-def _resource_positions(
-    mineral_fields: Units[Unit[UnitType.AnyMineralField]], geysers: Units[Unit[UnitType.AnyVespeneGeyser]]
-) -> ndarray:
-    """The positions of `mineral_fields` and then `geysers`, one row each."""
-    return numpy.array([unit.position for unit in (*mineral_fields, *geysers)], dtype=float).reshape(-1, 2)
-
-
-def _resource_groups(positions: ndarray) -> list[list[int]]:
-    """The indices into `positions` of each group of resources lying within `_MAX_RESOURCE_SPACING_WITHIN_A_BASE` of
-    one another, through any chain of them."""
-    if not len(positions):
-        return []
-    distances = numpy.linalg.norm(positions[:, numpy.newaxis] - positions[numpy.newaxis], axis=-1)
-    close_pairs = numpy.nonzero(distances <= _MAX_RESOURCE_SPACING_WITHIN_A_BASE)
-    closeness = coo_array((numpy.ones(len(close_pairs[0])), close_pairs), shape=(len(positions), len(positions)))
-    group_count, group_of_resource = connected_components(closeness, directed=False)
-    return [numpy.flatnonzero(group_of_resource == group).tolist() for group in range(group_count)]
 
 
 def _townhall_centers_of_base(

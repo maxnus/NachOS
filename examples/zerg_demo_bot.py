@@ -469,7 +469,7 @@ class Army:
 
     def _defense_location(self) -> Point:
         """Where the army waits: toward the map's center from this player's townhall furthest from its start."""
-        taken = [expansion for expansion in api.expansions if isinstance(expansion.townhall, OwnUnit)]
+        taken = [expansion for expansion in api.expansions if expansion.has_own_townhall]
         base = taken[-1].center if taken else api.map.start_location
         return base.towards(api.map.playable_area.center, 7)
 

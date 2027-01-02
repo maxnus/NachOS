@@ -221,7 +221,8 @@ The issue, discussion or pull request named holds the reasons, and the alternati
   one method with a flag per stage, since the common case is staged and pending together; and over an issued-only
   history, which no question needs. Pending is a timer, never checked against the observations; matching sent
   commands against reported orders is a step of its own (Next). `commands` keeps 60 seconds of game time and raises
-  for a `since` further back, so no bot reads a cut-short answer.
+  for a `since` further back, so no bot reads a cut-short answer. It takes `abilities` first, as `is_doing` does, for
+  the commands of those alone (the owner, 2027-01-02).
 - **Several units are commanded through their collection, and the book is private** (the owner, 2026-12-12, review of
   #265): `units.command(...)`, `units.train(...)` and `units.build(...)` on `Units`, `api.staged_commands` and
   `api.staged_cost` on the api, and no `api.commands` nor public `CommandBook`. Over a shorthand `api.command`, a

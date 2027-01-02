@@ -170,13 +170,13 @@ command is pending for as long as it may take to show, which holds what the unit
 rally or a MULE, whose effect may not show yet either.
 
 `unit.commands(since=time)` gives every command given to the unit since `time` that went out to it and that the game
-did not refuse, then the staged ones, for up to 60 seconds of game time back. A bot that stims a marine once in a
+did not refuse, then the staged ones, for up to 60 seconds of game time back, and
+`unit.commands(abilities, since=time)` those of one ability, or of any of several. A bot that stims a marine once in a
 stim's length checks it, and not the buff, which may show late:
 
 ```python
 for marine in marines:
-    recent = marine.commands(since=api.time - STIM_LASTS)
-    if not any(command.ability is AbilityId.STIM for command in recent):
+    if not marine.commands(AbilityId.STIM, since=api.time - STIM_LASTS):
         marine.command(AbilityId.STIM)
 ```
 

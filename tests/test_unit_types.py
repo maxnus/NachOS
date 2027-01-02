@@ -372,6 +372,7 @@ def _collections_are_typed_by_unit_type(units: Units[Unit[Any]], own: Units[OwnU
     assert_type(units.own.of_type(UnitType.Worker), Units[OwnUnit[UnitType.Worker]])
     assert_type(units.of_type(UnitType.AnyMineralField), Units[Unit[UnitType.AnyMineralField]])
     assert_type(own.excluding_type(UnitType.Marine), Units[OwnUnit[Any]])
+    assert_type(own.of_type(UnitType.Marine).split_by_distance(5.0), tuple[Units[OwnUnit[UnitType.Marine]], ...])
     assert_type(units.of_type(UnitType.Marine, UnitTypeId.MARAUDER), Units[Unit[Any]])
 
 

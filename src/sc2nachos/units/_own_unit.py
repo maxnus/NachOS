@@ -112,17 +112,29 @@ class OwnUnit[K: UnitType.AnyType](Unit[K]):
         """
         return self._tracker.command_book._pending_for(self)
 
-    def commands(self, *, since: GameTime) -> tuple[Command, ...]:
+    def commands(
+        self, abilities: AbilityId | Collection[AbilityId] | None = None, *, since: GameTime
+    ) -> tuple[Command, ...]:
         """The commands given to the unit at or after `since`, oldest first: those that went out to it and that the game
         did not refuse, then `staged_commands`. A command replaced since is still among them, and one the game took and
         later gave up on, which `api.action_failures` lists; one not sent to the unit since it was already carrying it
         out is not. A command sent to several units in one action counts as sent to each if the game took it, which it
         does if any of them could.
 
+        With `abilities`, one ability or several, only the commands whose `Command.ability` is among them. That is the
+        ability a command was given with, whichever of the game's abilities went out: `STIM` for a bunker's stim, and
+        `BARRACKS_TRAIN_MARINE` for a marine `train` has a barracks make. An empty collection gives none.
+
         Raises `ValueError` for a `since` more than 60 seconds of game time before the last observation, for which the
         commands are no longer kept.
         """
-        return self._tracker.command_book._commands_since(self, since)
+        commands = self._tracker.command_book._commands_since(self, since)
+        if abilities is None:
+            return commands
+
+        if isinstance(abilities, AbilityId):
+            return tuple(command for command in commands if command.ability is abilities)
+        return tuple(command for command in commands if command.ability in abilities)
 
     @property
     def orders(self) -> tuple[Order, ...]:

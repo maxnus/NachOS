@@ -1,5 +1,6 @@
 """A collection of units, each query checked against a unit-by-unit computation."""
 
+import itertools
 import math
 import random
 from collections.abc import Callable
@@ -550,6 +551,79 @@ class TestWhereTheyAre:
     def test_an_area_is_not_a_point(self) -> None:
         with pytest.raises(TypeError):
             _assorted_own_units(3).closest_to(Circle((0, 0), 1))  # pyright: ignore[reportArgumentType]
+
+
+def _marines_at(*positions: tuple[float, float]) -> Units[Unit[Any]]:
+    """A marine at each of `positions`, tagged from 1 up in their order."""
+    return _observed_units(*(UnitReport(tag, UnitTypeId.MARINE, at=at) for tag, at in enumerate(positions, start=1)))
+
+
+def _clusters_by_joining_pairs(units: Units[Unit[Any]], max_gap: float) -> list[list[int]]:
+    """The tags of each cluster of `units`, by taking every pair at most `max_gap` apart and joining the clusters of
+    its two units."""
+    cluster_of = {unit.tag: [unit.tag] for unit in units}
+    for unit, other in itertools.combinations(units, 2):
+        one, two = cluster_of[unit.tag], cluster_of[other.tag]
+        if one is not two and unit.distance_to(other) <= max_gap:
+            one += two
+            cluster_of.update(dict.fromkeys(two, one))
+    place = {unit.tag: index for index, unit in enumerate(units)}
+    clusters = {id(cluster): sorted(cluster, key=place.__getitem__) for cluster in cluster_of.values()}
+    return sorted(clusters.values(), key=lambda cluster: place[cluster[0]])
+
+
+class TestSplitByDistance:
+    def test_a_chain_of_near_units_is_one_cluster_though_its_ends_are_further_apart(self) -> None:
+        units = _marines_at((0.0, 5.0), (9.0, 5.0), (3.0, 5.0), (6.0, 5.0), (20.0, 5.0))
+        chain, alone = units.split_by_distance(3.5)
+        assert _tags(chain) == [1, 2, 3, 4]
+        assert _tags(alone) == [5]
+
+    @pytest.mark.parametrize("other", [(15.0, 10.0), (10.0, 5.0), (13.0, 14.0), (6.0, 7.0)])
+    def test_units_exactly_the_gap_apart_are_one_cluster(self, other: tuple[float, float]) -> None:
+        units = _marines_at((10.0, 10.0), other)
+        assert units.split_by_distance(5.0) == (units,)
+        assert units.split_by_distance(math.nextafter(5.0, 0.0)) == (units[:1], units[1:])
+
+    def test_without_a_gap_only_units_on_one_spot_are_one_cluster(self) -> None:
+        units = _marines_at((4.0, 4.0), (4.5, 4.0), (4.0, 4.0))
+        assert [_tags(cluster) for cluster in units.split_by_distance(0.0)] == [[1, 3], [2]]
+
+    def test_an_endless_gap_leaves_the_units_together(self) -> None:
+        units = _assorted_own_units(20)
+        assert units.split_by_distance(math.inf) == (units,)
+
+    def test_of_no_units_there_is_no_cluster_and_of_one_unit_one(self) -> None:
+        assert Units[Unit[Any]]().split_by_distance(5.0) == ()
+        unit = _marines_at((4.0, 4.0))
+        assert unit.split_by_distance(5.0) == (unit,)
+
+    def test_the_clusters_come_by_their_first_units_and_each_keeps_its_order(self) -> None:
+        """Of two clusters the left one, and in each the left unit, comes later in the collection."""
+        units = _marines_at((31.0, 5.0), (11.0, 5.0), (30.0, 5.0), (10.0, 5.0))
+        assert [_tags(cluster) for cluster in units.split_by_distance(2.0)] == [[1, 3], [2, 4]]
+        assert [_tags(cluster) for cluster in Units(reversed(units)).split_by_distance(2.0)] == [[4, 2], [3, 1]]
+
+    def test_it_splits_any_player_s_units(self) -> None:
+        """Every unit of every alliance stands on one spot."""
+        units = _units_of_every_alliance()
+        assert units.split_by_distance(1.0) == (units,)
+
+    @pytest.mark.parametrize("max_gap", [0.5, 2.0, 2.5, 5.0, 12.0])
+    @pytest.mark.parametrize("seed", range(5))
+    def test_the_clusters_are_those_of_joining_every_near_pair(self, seed: int, max_gap: float) -> None:
+        """On half tiles, where many pairs are exactly `max_gap` apart, and anywhere."""
+        rng = random.Random(seed)
+        on_half_tiles = _marines_at(*((rng.randrange(80) / 2, rng.randrange(80) / 2) for _ in range(80)))
+        for units in (on_half_tiles, _assorted_own_units(80, seed=seed)):
+            clusters = units.split_by_distance(max_gap)
+            assert [_tags(cluster) for cluster in clusters] == _clusters_by_joining_pairs(units, max_gap)
+
+    @pytest.mark.parametrize("max_gap", [-1.0, math.nan])
+    @pytest.mark.parametrize("count", [0, 3])
+    def test_a_gap_that_is_negative_or_not_a_number_raises(self, count: int, max_gap: float) -> None:
+        with pytest.raises(ValueError, match="a distance is at least 0"):
+            _assorted_own_units(count).split_by_distance(max_gap)
 
 
 class TestTotals:
