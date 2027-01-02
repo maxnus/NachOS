@@ -76,8 +76,11 @@ field that names the dead one stay empty.
 **An action several unit types perform has one id, and each type's own is not curated.** The game offers a barracks
 `Lift_Barracks` and a starport `Lift_Starport`, each reports its own while it runs it, and either takes `Lift` as an
 order and runs its own (in game). NachOS curates `Lift` as `LIFT` and reads each type's own as it, from
-`AbilityId._REMAPPED_IDS`. Where the game's table gives a `remaps_to`, it says which; collapse a family only where its
-members do one thing for different performers. A leveled research keeps one id per level, since each makes its own
+`AbilityId._REMAPPED_IDS`. `STIM` alone is a type's own, the marine's, which reads the general one: an action of that
+charges marines and marauders named together twice
+([game behavior](../reference/game-behavior/abilities-and-orders.md#one-command-to-several-units)). Where the game's
+table gives a `remaps_to`, it says which; collapse a family only where its members do one thing for different
+performers. A leveled research keeps one id per level, since each makes its own
 upgrade, and its general id is not curated: nothing is offered it. The generic cancel's members are one action too:
 a unit is offered one at a time, and `Cancel` does it (tool `sweep_orders`, `cancels-whole`). A tool that looks for a
 curated id among what the game offers looks for each game id the id stands for, and for its own: a barracks is offered
@@ -157,6 +160,9 @@ reads; any other ability goes out as a command to each unit. After a patch, `uv 
 group-abilities-terran group-abilities-protoss group-abilities-zerg` gives each ability that costs nothing to two units
 at once: one it classes `both` belongs there, one it classes `one` does not, and one it classes `no trace` or
 differently from run to run needs a closer look. A new ability goes to a group a command each until it is listed.
+The sweep gives two units of one type the id they are offered, so it misses what one action of an action's general id
+does to two types at once, which for a stim is to charge each twice. Try that by hand for a new ability that several
+types share and pay for in health or energy.
 `ABILITIES_JOINING_OTHER_COMMANDS`, beside it, is the table less those whose commands given apart must stay apart,
 which `AbilityData.joins_other_commands` reads: one whose group is part of what a command does, as an archon's merge's
 two templar are, or that an action naming several was not seen to carry out for each, as a load-all.

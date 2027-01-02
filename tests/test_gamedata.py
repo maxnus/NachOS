@@ -863,6 +863,14 @@ class TestARecordedGamesTables:
         unload_at = data.abilities[AbilityId.UNLOAD_AT]
         assert unload_at.command_behavior_for(UnitTypeId.MEDIVAC) is CommandBehavior.REPLACES
 
+    def test_a_stim_is_the_marine_s_for_a_marauder_too_and_goes_out_to_a_bunker_as_its_own(self, path: Path) -> None:
+        stim = _tables(path).abilities[AbilityId.STIM]
+        assert stim.id.game_id == RawAbilityId.Effect_Stim_Marine
+        assert {UnitTypeId.MARINE, UnitTypeId.MARAUDER} <= stim.performers
+        assert stim.sent_as == {UnitTypeId.BUNKER: SentAs(RawAbilityId.Effect_Stim_Marine_Redirect)}
+        for unit_type in (UnitTypeId.MARINE, UnitTypeId.MARAUDER, UnitTypeId.BUNKER):
+            assert stim.command_behavior_for(unit_type) is CommandBehavior.KEEPS_ORDERS, unit_type.name
+
     def test_the_siege_is_a_custom_id_taking_nothing_and_the_liberator_s_its_own_at_a_point(self, path: Path) -> None:
         """Each type's own siege makes its sieged form; the liberator's is aimed at its zone, so it is an id of its own,
         and the unsiege is one for all four."""

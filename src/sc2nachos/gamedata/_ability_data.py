@@ -268,9 +268,9 @@ class AbilityData:
     where they differ; `command_behavior_for` gives each unit type's."""
     sent_as: Mapping[UnitTypeId, SentAs] = field(hash=False)
     """The game's ability it goes out as for each unit type named, and what that is aimed at; any other type is sent
-    the ability itself. `UNLOAD` goes out to a medivac as its unload at a point aimed at the medivac, and a
-    custom id names every type it can be given to: `SIEGE` a tank's siege mode and an observer's surveillance mode,
-    aimed at nothing. Empty for most abilities."""
+    the ability itself. `UNLOAD` goes out to a medivac as its unload at a point aimed at the medivac, and `STIM` to a
+    bunker as one of the bunker's own. A custom id names every type it can be given to: `SIEGE` a tank's siege mode and
+    an observer's surveillance mode, aimed at nothing. Empty for most abilities."""
     _behaviors_by_performer: Mapping[UnitTypeId, CommandBehavior] = field(repr=False, compare=False)
 
     @property

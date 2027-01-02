@@ -118,6 +118,11 @@ medivac.command(AbilityId.MOVE, target=retreat)
 Units([bunker, medivac]).command(AbilityId.UNLOAD)  # all three actions go out
 ```
 
+`STIM` goes out to a bunker as the bunker's own, which stims everyone inside, and to marines and marauders alike as the
+marine's. Each unit pays for one stim, where one action of the game's general stim costs a bunker's passengers two, and
+marines and marauders named together two each
+([in game](reference/game-behavior/abilities-and-orders.md#one-command-to-several-units)).
+
 `SIEGE` and `UNSIEGE` are custom ids, which the game has no ability for: `SIEGE` goes out as the tank's, the
 observer's or the overseer's own, aimed at nothing, and `UNSIEGE` as theirs or the liberator's. A liberator's siege
 takes a point, its zone, and only one of two liberators given one carries it out, so it is an id of its own,
